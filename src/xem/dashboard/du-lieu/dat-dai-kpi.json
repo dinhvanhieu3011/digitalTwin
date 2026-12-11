@@ -1,0 +1,42 @@
+[
+  {
+    "nhan": "Tỷ lệ lấp đầy (diện tích)",
+    "giaTri": 84.93,
+    "donVi": "%",
+    "phu": "76 / 91 lô",
+    "mucDo": null,
+    "thanh": 0.85
+  },
+  {
+    "nhan": "Đất trống sẵn sàng",
+    "giaTri": 48.57,
+    "donVi": "ha",
+    "phu": "9 lô",
+    "mucDo": null,
+    "thanh": null
+  },
+  {
+    "nhan": "Giữ chỗ / đặt cọc",
+    "giaTri": 23.44,
+    "donVi": "ha",
+    "phu": "6 lô",
+    "mucDo": null,
+    "thanh": null
+  },
+  {
+    "nhan": "Giá thuê niêm yết TB",
+    "giaTri": 111.11,
+    "donVi": "USD/m²",
+    "phu": "đến 2068 · chưa VAT",
+    "mucDo": null,
+    "thanh": null
+  },
+  {
+    "nhan": "Đang đàm phán",
+    "giaTri": 8,
+    "donVi": "khách hàng",
+    "phu": "đang đàm phán thuê lô",
+    "mucDo": null,
+    "thanh": null
+  }
+]

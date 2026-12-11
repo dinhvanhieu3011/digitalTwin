@@ -1,0 +1,110 @@
+[
+  {
+    "ma": "CN-L-01",
+    "ha": 7.36,
+    "kichThuoc": "417 × 211 m",
+    "gia": 98,
+    "sanSang": {
+      "dien": true,
+      "nuoc": true,
+      "nuocThai": true,
+      "vienThong": true
+    }
+  },
+  {
+    "ma": "CN-L-04",
+    "ha": 2.55,
+    "kichThuoc": "219 × 231 m",
+    "gia": 119,
+    "sanSang": {
+      "dien": true,
+      "nuoc": true,
+      "nuocThai": true,
+      "vienThong": true
+    }
+  },
+  {
+    "ma": "CN-S-09",
+    "ha": 1.98,
+    "kichThuoc": "229 × 109 m",
+    "gia": 104,
+    "sanSang": {
+      "dien": true,
+      "nuoc": true,
+      "nuocThai": true,
+      "vienThong": true
+    }
+  },
+  {
+    "ma": "CN-XL-01",
+    "ha": 10.11,
+    "kichThuoc": "440 × 396 m",
+    "gia": 112,
+    "sanSang": {
+      "dien": true,
+      "nuoc": false,
+      "nuocThai": true,
+      "vienThong": true
+    }
+  },
+  {
+    "ma": "CN-XL-04",
+    "ha": 7.97,
+    "kichThuoc": "411 × 222 m",
+    "gia": 103,
+    "sanSang": {
+      "dien": true,
+      "nuoc": false,
+      "nuocThai": true,
+      "vienThong": true
+    }
+  },
+  {
+    "ma": "CC-02",
+    "ha": 3.25,
+    "kichThuoc": "322 × 124 m",
+    "gia": 124,
+    "sanSang": {
+      "dien": true,
+      "nuoc": true,
+      "nuocThai": true,
+      "vienThong": false
+    }
+  },
+  {
+    "ma": "CN-S-10",
+    "ha": 0.99,
+    "kichThuoc": "105 × 105 m",
+    "gia": 105,
+    "sanSang": {
+      "dien": true,
+      "nuoc": false,
+      "nuocThai": true,
+      "vienThong": true
+    }
+  },
+  {
+    "ma": "CN-XL-03",
+    "ha": 12.21,
+    "kichThuoc": "471 × 295 m",
+    "gia": 118,
+    "sanSang": {
+      "dien": false,
+      "nuoc": true,
+      "nuocThai": true,
+      "vienThong": false
+    }
+  },
+  {
+    "ma": "CN-M-07",
+    "ha": 2.15,
+    "kichThuoc": "110 × 238 m",
+    "gia": 117,
+    "sanSang": {
+      "dien": false,
+      "nuoc": false,
+      "nuocThai": true,
+      "vienThong": true
+    }
+  }
+]
