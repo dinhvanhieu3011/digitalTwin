@@ -11,13 +11,15 @@ import { createStore, renameWithRetry, ID_RE } from '../store.mjs';
 import { buildEngineLayers } from './layers.mjs';
 import { docGiaoThong } from './layer-giao-thong.mjs';
 import { buildCongTrinhLayer } from './layer-cong-trinh.mjs';
+import { docHaTang, MANG_BO_MON } from './ha-tang-doc.mjs';
+import { buildHaTangLayers } from './layer-ha-tang.mjs';
 import { enuToEcef, ellipsoidHeight } from './georef.mjs';
 import { DANG_DUNG, inputMtimes, writeJsonAtomic } from './io.mjs';
 
 export { DANG_DUNG, inputMtimes, writeJsonAtomic };
 
 /** Lớp `tat-ca` tham chiếu (theo thứ tự này); `mat-phang`, `lo` không bao giờ nằm trong `tat-ca`. */
-export const TAT_CA_LAYERS = ['duong-nuoc', 'nha', 'cay-den', 'cong-trinh'];
+export const TAT_CA_LAYERS = ['duong-nuoc', 'nha', 'cay-den', 'cong-trinh', 'thiet-bi'];
 /** caoDo khi du-an.json không có. */
 export const CAO_DO_MAC_DINH = Object.freeze({ geoidN: 0, sanNen: 0, nguon: 'mặc định' });
 /** Số cảnh báo của validator giữ trong meta.canhBao (tổng số vẫn ghi). */
@@ -232,6 +234,26 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
       log: m => { if (String(m).startsWith(SKIP_PREFIX)) boQua++; log(m); },
     });
     if (ct) layers['cong-trinh'] = ct;
+    // hạ tầng ngầm: không có thư mục ifc/ha-tang → bỏ qua, bộ dựng chạy như trước
+    const haTangDoc = await docHaTang(dataRoot, duAn);
+    let haTang = null;
+    if (haTangDoc) {
+      const ht = await buildHaTangLayers(haTangDoc, { outDir: tmp, caoDoGoc: canh.duAn?.ifc?.caoDoGoc ?? 0 });
+      Object.assign(layers, ht.layers);
+      // đồ thị mạng chép nguyên văn: <bản>/mang/<bộ môn>.json (máy chủ phục vụ mọi file dưới v<rev>)
+      const mang = [];
+      for (const bm of MANG_BO_MON) {
+        const src = path.join(dataRoot, 'du-an', duAn, 'ifc', 'ha-tang', `mang-${bm}.json`);
+        if (!existsSync(src)) continue;
+        await fs.mkdir(path.join(tmp, 'mang'), { recursive: true });
+        await fs.copyFile(src, path.join(tmp, 'mang', `${bm}.json`));
+        mang.push(bm);
+      }
+      // boMon / quyHoach: mã bộ môn có lớp ngam-<mã> / qh-<mã> (thiet-bi, qh-thiet-bi không thuộc bộ môn nào, tên cố định)
+      const co = tien => Object.keys(ht.layers).filter(l => l.startsWith(tien) && l !== `${tien}thiet-bi`).map(l => l.slice(tien.length));
+      haTang = { boMon: co('ngam-'), quyHoach: co('qh-'), mang, stats: ht.stats };
+      log(`hạ tầng ngầm: ${Object.keys(ht.layers).length} lớp, ${ht.stats.tamGiac} tam giác, bỏ qua ${ht.stats.boQua}`);
+    }
     if (!Object.keys(layers).length) throw new Error('không lớp nào có đối tượng');
 
     // transform ENU→ECEF ở gốc từng lớp
@@ -293,6 +315,7 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
         geometricError: roots[lop].geometricError,
       }])),
       tatCa: inTatCa,
+      ...(haTang ? { haTang } : {}),
       dauVao,
       canhBao,
       stats,

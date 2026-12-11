@@ -12,10 +12,13 @@ after(() => Promise.all(TMP.map(d => fs.rm(d, { recursive: true, force: true }))
 const tmp = async () => { const d = await fs.mkdtemp(path.join(os.tmpdir(), 'tiles-io-')); TMP.push(d); return d; };
 const readJson = async p => JSON.parse(await fs.readFile(p, 'utf8'));
 
-test('inputRels: 5 tệp của dự án + thư viện mô hình + mảnh giao thông IFC; publish.mjs dùng đúng hàm này', () => {
+test('inputRels: 5 tệp của dự án + thư viện mô hình + mảnh giao thông IFC + hạ tầng ngầm; publish.mjs dùng đúng hàm này', () => {
   assert.deepEqual(inputRels('mau'), [
     'du-an/mau/du-an.json', 'du-an/mau/nen.json', 'du-an/mau/lo.json', 'du-an/mau/cong-trinh.json', 'du-an/mau/khao-sat.json', 'mo-hinh/thu-vien.json',
     'du-an/mau/ifc/giao-thong-hien-trang.json',
+    ...['thoat-mua', 'cap-nuoc', 'tai-su-dung', 'thoat-thai', 'dien-trung-the', 'dien-ha-the', 'chieu-sang', 'thong-tin', 'cay-xanh'].map(f => `du-an/mau/ifc/ha-tang/${f}.json`),
+    ...['thoat-mua', 'cap-nuoc', 'tai-su-dung', 'thoat-thai', 'dien-trung-the'].map(f => `du-an/mau/ifc/ha-tang/mang-${f}.json`),
+    'du-an/mau/ifc/cao-do-lo.json',
   ]);
   const io = { inputMtimes };
   assert.equal(publish.inputMtimes, io.inputMtimes, 'publish.mjs tái xuất cùng hàm, không chép danh sách');

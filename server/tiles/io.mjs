@@ -3,6 +3,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { renameWithRetry } from '../store.mjs';
+import { FILE_HA_TANG, MANG_BO_MON } from './ha-tang-doc.mjs';
 
 /** `loi` khi dự án đang có lần dựng khác giữ khoá. */
 export const DANG_DUNG = 'đang dựng';
@@ -11,7 +12,12 @@ export const MAX_LOI = 300;
 
 /** Các tệp đầu vào của dự án (đường dẫn tương đối dataRoot, '/'), theo thứ tự cố định. Nguồn duy nhất của danh sách này. */
 export function inputRels(duAn) {
-  return ['du-an.json', 'nen.json', 'lo.json', 'cong-trinh.json', 'khao-sat.json'].map(f => `du-an/${duAn}/${f}`).concat('mo-hinh/thu-vien.json', `du-an/${duAn}/ifc/giao-thong-hien-trang.json`);
+  const ha = `du-an/${duAn}/ifc/ha-tang`;
+  return ['du-an.json', 'nen.json', 'lo.json', 'cong-trinh.json', 'khao-sat.json'].map(f => `du-an/${duAn}/${f}`).concat(
+    'mo-hinh/thu-vien.json', `du-an/${duAn}/ifc/giao-thong-hien-trang.json`,
+    // hạ tầng ngầm (Task 3): file bộ môn, đồ thị mạng, cao độ lô — đổi một file là máy chủ dựng lại
+    FILE_HA_TANG.map(f => `${ha}/${f}.json`), MANG_BO_MON.map(f => `${ha}/mang-${f}.json`), `du-an/${duAn}/ifc/cao-do-lo.json`,
+  ).flat();
 }
 
 /** mtimeMs của các tệp đầu vào (khoá: inputRels); tệp không có bị bỏ. Đây là `meta.json.dauVao` của mỗi phiên bản. */

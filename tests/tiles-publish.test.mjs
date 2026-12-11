@@ -292,7 +292,7 @@ test('(h) tat-ca: chỉ 4 lớp, không mat-phang/lo; vị trí ECEF qua tat-ca 
   assert.equal(tatCa.root.transform, undefined);
   const uris = tatCa.root.children.map(c => c.content.uri);
   assert.ok(!uris.some(u => /mat-phang|\/lo\//.test(u)));
-  assert.deepEqual(uris.map(u => u.split('/')[1]), TAT_CA_LAYERS);
+  assert.deepEqual(uris.map(u => u.split('/')[1]), TAT_CA_LAYERS.filter(l => l !== 'thiet-bi'), 'dự án mẫu không có hạ tầng ngầm → không có thiet-bi');
   const p = [12.5, -40, 3.25]; // điểm cục bộ bất kỳ trong hệ của tile (ENU: x Đông, y Bắc, z lên)
   for (const { file, tile, computed } of out) {
     const direct = (await resolveExternal(file)).ts.root.transform; // tileset lớp nạp thẳng: computed = transform của gốc

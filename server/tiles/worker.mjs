@@ -1,5 +1,6 @@
-// Điểm vào dựng tile (spec 5.4): CLI `node server/tiles/worker.mjs --du-an <id> [--data <dir>]` hoặc tiến trình con (fork).
-// Thư mục dữ liệu mặc định: SABAN_DATA (rỗng = không đặt) hoặc `data`. In một dòng tóm tắt ra stdout; nhật ký dựng ra stderr.
+// Điểm vào dựng tile (spec 5.4): CLI `node server/tiles/worker.mjs --du-an <id> [--data <dir>] [--giu <n>]` hoặc tiến trình con (fork).
+// `--giu <n>`: số phiên bản giữ lại sau khi công bố (số nguyên ≥ 1, mặc định 3 của buildProject) — dựng tay trên dữ liệu thật dùng
+// `--giu 20` để không xoá bản cũ. Thư mục dữ liệu mặc định: SABAN_DATA (rỗng = không đặt) hoặc `data`. In một dòng tóm tắt ra stdout; nhật ký dựng ra stderr.
 // Ghi data/tiles/<duAn>/trang-thai.json: { dangDung: true, batDau } khi bắt đầu, { dangDung: false, loi, rev, ketThuc } khi xong —
 // CHỈ khi lấy được khoá dựng (lần dựng đang giữ khoá sở hữu tệp này; không lấy được khoá → thoát 1, không đụng trang-thai.json).
 // `loi` trong trang-thai.json đã qua sanitizeLoi (danh mục /3d/ công khai nó: không lộ đường dẫn máy chủ, tối đa 300 ký tự); thông
@@ -20,20 +21,24 @@ async function writeStatus(dataRoot, duAn, value) {
 }
 
 async function main(argv) {
+  const DUNG = 'dùng: node server/tiles/worker.mjs --du-an <id> [--data <dir>] [--giu <n>]';
   let args;
   try {
-    args = parseArgs({ args: argv, options: { 'du-an': { type: 'string' }, data: { type: 'string' } } }).values;
+    args = parseArgs({ args: argv, options: { 'du-an': { type: 'string' }, data: { type: 'string' }, giu: { type: 'string' } } }).values;
   } catch (e) {
-    return { loi: e.message };
+    // `--giu -1` / `--giu` (thiếu giá trị): parseArgs ném lỗi tiếng Anh → in cách dùng
+    return { loi: /--giu/.test(e.message) ? DUNG : e.message };
   }
   const duAn = args['du-an'];
-  if (!duAn || !ID_RE.test(duAn)) return { loi: 'dùng: node server/tiles/worker.mjs --du-an <id> [--data <dir>]' };
+  if (!duAn || !ID_RE.test(duAn)) return { loi: DUNG };
+  if (args.giu !== undefined && !/^[1-9]\d{0,5}$/.test(args.giu)) return { loi: DUNG };
+  const keep = args.giu === undefined ? undefined : Number(args.giu);
   const dataRoot = args.data || process.env.SABAN_DATA || 'data';
   let locked = false;
   let r;
   try {
     r = await buildProject({
-      dataRoot, duAn, log: m => console.error(m),
+      dataRoot, duAn, keep, log: m => console.error(m),
       hooks: { onLocked: async () => { locked = true; await writeStatus(dataRoot, duAn, { dangDung: true, batDau: new Date().toISOString() }); } },
     });
   } catch (e) {

@@ -63,7 +63,7 @@ cỡ cửa sổ qua ngưỡng 1600 px. Chạy bằng bộ dựng hình phần m�
 | `src/xem/main.js` | Điểm vào của trang: cảnh 3D, nạp tile, chọn lô, cầu nối sang dashboard |
 | `src/xem/dashboard/` | Dashboard React: `logic.js` (danh sách phân hệ), `man/` (mỗi phân hệ một màn), `components/`, `du-lieu/` (JSON minh hoạ) |
 | `src/scene/`, `src/saban/` | Ánh sáng, vật liệu, xe chạy, ảnh vệ tinh, phép chiếu |
-| `server/tiles/` | Bộ dựng 3D Tiles từ `data/du-an/` (`npm run tiles:build`) |
+| `server/tiles/` | Bộ dựng 3D Tiles từ `data/du-an/` (`npm run tiles:build -- --du-an <id> [--giu <n>]`; `--giu` = số bản giữ lại, mặc định 3, dựng trên dữ liệu thật nên dùng `--giu 20`) |
 | `scripts/ifc/` | Chuyển IFC sang dữ liệu trung gian (Python, chạy tay ở máy dev) |
 | `sample_html/` | Bộ mẫu 11 màn dùng làm chuẩn bố cục |
 | `models/` | Mô hình GLB gốc |
