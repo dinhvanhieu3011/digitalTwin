@@ -99,7 +99,7 @@ tests/e2e/dashboard.mjs                                           # SỬA: thêm
     // loại có trục: ong | co | cong (cống thoát mưa) | ong-luon
     { "ma": "<GlobalId>", "lop": "IfcPipeSegment", "loai": "ong", "tenLoai": "HDPE_DN225",
       "dn": 225, "vatLieu": "HDPE", "trangThai": "da-lam",
-      "truc": [[x, y, z], [x, y, z]],          // tâm hai đầu; co chữ T: 3 điểm, điểm giữa là tâm nối
+      "truc": [[x, y, z], [x, y, z]],          // tâm hai đầu, luôn đúng 2 điểm; co ≥ 3 cổng và cống nhiều khúc tách thành nhiều đối tượng cùng mã gốc: "ma#1", "ma#2"…
       "banKinh": 0.1125, "dai": 12.31, "caoDoDay": 1.101 },
     // loại điểm: van | ho-ga | cua-xa | tru-cuu-hoa | hop-tuoi | tram-bom | rmu | tba | tu-dien | den | cot | cay | bui | khac
     { "ma": "<GlobalId>", "lop": "IfcValve", "loai": "van", "tenLoai": "Van cổng D250", "dn": 250,
