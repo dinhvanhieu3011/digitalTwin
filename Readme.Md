@@ -71,6 +71,16 @@ cỡ cửa sổ qua ngưỡng 1600 px. Chạy bằng bộ dựng hình phần m�
 Thêm một phân hệ: viết màn trong `src/xem/dashboard/man/`, khai trong bảng `MAN` của `App.jsx`, đổi `coMan: true` cho mục đó
 trong `PHAN_HE` (`logic.js`).
 
+### Môi trường Python cho IFC
+
+Chỉ cần khi chuyển IFC sang dữ liệu trung gian (`scripts/ifc/`), chạy tay ở máy dev:
+
+```
+python -m venv .venv-ifc
+.venv-ifc/Scripts/pip install -r scripts/ifc/requirements.txt
+.venv-ifc/Scripts/python -m pytest scripts/ifc/tests -q
+```
+
 ## Tiến độ
 
 | Đợt | Nội dung | Trạng thái |
