@@ -1,7 +1,8 @@
-"""Đồ thị mạng từ đối tượng hạ tầng: cạnh = ống / ống luồn / cống, nút = chỗ nối, thiết bị điểm, đầu hở.
+"""Đồ thị mạng dựng từ HÌNH HỌC của đối tượng hạ tầng (không dùng quan hệ cổng: Revit cho quan hệ cổng vỡ vụn).
 
-Hai nguồn: quan hệ nối cổng (`tu_cong`, mạng có `IfcRelConnectsPorts`) và hình học (`tu_hinh_hoc`, thoát nước mưa không có quan hệ cổng).
-Toạ độ mét cục bộ như file trung gian của `ha_tang`.
+Cạnh = một đoạn `ong` / `ong-luon` / `cong` (bị chia ở chỗ có đầu ống khác hoặc thiết bị chạm vào thân); nút = chỗ nối, thiết bị, đầu hở.
+`co` (chân co, te) chỉ để nối: sau khi ghép, mỗi chân co co lại thành một điểm, không thành cạnh.
+Toạ độ mét cục bộ như file trung gian của `ha_tang`. Chỉ cần numpy + shapely.
 """
 import math
 from collections import Counter
@@ -9,186 +10,182 @@ from collections import Counter
 import numpy as np
 import shapely
 
-import ha_tang
-
 LOAI_CANH = ('ong', 'ong-luon', 'cong')
-# loại đối tượng điểm thành nút có `ma`; hộp tưới cây là van
-THIET_BI = {'van': 'van', 'hop-tuoi': 'van', 'ho-ga': 'ho-ga', 'cua-xa': 'cua-xa', 'tru-cuu-hoa': 'tru-cuu-hoa',
-            'tram-bom': 'tram-bom', 'rmu': 'rmu', 'tba': 'tba'}
+THIET_BI = ('van', 'ho-ga', 'cua-xa', 'tru-cuu-hoa', 'hop-tuoi', 'tram-bom', 'rmu', 'tba')
+DU_Z = 1.0  # m: khoảng nới thêm (ngoài bán kính ống) của khoảng cao độ khi xét đầu ống chạm thân ống khác
 
 
 class _Nhom:
-    """Union-find trên các đầu mối (đầu cạnh, thiết bị, co); không gộp hai đầu của cùng một cạnh, không gộp hai thiết bị."""
+    """Union-find trên các điểm thô."""
 
     def __init__(self):
-        self.cha, self.canh, self.tb = {}, {}, {}
+        self.cha = []
 
-    def them(self, k, canh=None, thiet_bi=False):
-        self.cha[k] = k
-        self.canh[k] = {canh} if canh is not None else set()
-        self.tb[k] = 1 if thiet_bi else 0
+    def them(self):
+        self.cha.append(len(self.cha))
+        return len(self.cha) - 1
 
     def goc(self, k):
-        while self.cha[k] != k:
-            self.cha[k] = self.cha[self.cha[k]]
-            k = self.cha[k]
+        c = self.cha
+        while c[k] != k:
+            c[k] = c[c[k]]
+            k = c[k]
         return k
 
     def gop(self, a, b):
-        """True nếu gộp được (hai nhóm khác nhau và không vi phạm ràng buộc)."""
         a, b = self.goc(a), self.goc(b)
-        if a == b or self.canh[a] & self.canh[b] or (self.tb[a] and self.tb[b]):
-            return False
-        self.cha[b] = a
-        self.canh[a] |= self.canh[b]
-        self.tb[a] += self.tb[b]
-        return True
+        if a != b:
+            self.cha[max(a, b)] = min(a, b)  # gốc nhỏ nhất: thứ tự ổn định
 
 
-def _tb_tam(o):
-    """Tâm thiết bị điểm: giữa hộp bao theo chiều cao (vt là tâm mặt đáy)."""
-    return [o['vt'][0], o['vt'][1], o['vt'][2] + o['kt'][2] / 2]
+def _chieu(p, a, b):
+    """Hình chiếu 2D của các điểm p (m,2) lên đoạn a→b (n,2), từng cặp: (t trong [0,1], khoảng cách 2D)."""
+    d = b - a
+    l2 = (d * d).sum(axis=1)
+    t = np.where(l2 > 1e-12, ((p - a) * d).sum(axis=1) / np.where(l2 > 1e-12, l2, 1.0), 0.0)
+    t = np.clip(t, 0.0, 1.0)
+    gan = a + d * t[:, None]
+    return t, np.hypot(*(p - gan).T), np.sqrt(l2)
 
 
-def _lam_tron(p):
-    return [round(float(v), 4) for v in p]
+def _lam_tron(v, n=4):
+    return round(float(v), n)
 
 
-def _xuat(ten_bo_mon, nguon, nhom, canh, thiet_bi, vt_dau, vt_tb, vt_hub, ghep, ngo_ghep):
-    """Nhóm đầu mối → định dạng `mang-*.json`.
+def tu_hinh_hoc(doi_tuong, ngo_ghep=1.0, ngo_thiet_bi=1.0, bo_mon=None):
+    """Đồ thị từ hình học (`nguon: "hinh-hoc"`), định dạng `mang-*.json`.
 
-    canh: [đối tượng]; thiet_bi: {khoá: đối tượng}; vt_dau[(i, 0|1)] / vt_tb[khoá] / vt_hub[khoá] là toạ độ."""
-    nhom_nut = {}
-    for k in nhom.cha:  # thứ tự thêm vào: đầu cạnh, thiết bị, co
-        nhom_nut.setdefault(nhom.goc(k), []).append(k)
-    nut, id_nut = [], {}
-    for goc, ks in nhom_nut.items():
-        dau = [k for k in ks if k[0] == 'e']
-        tb = [k for k in ks if k[0] == 'd']
-        hub = [k for k in ks if k[0] == 'h']
-        if not dau and not tb:
-            continue
-        if tb:
-            o = thiet_bi[tb[0]]
-            loai, ma, p = THIET_BI[o['loai']], o['ma'], vt_tb[tb[0]]
+    - Đầu của mỗi đoạn (cạnh hoặc chân co) nối với đoạn khác nếu cách ≤ `ngo_ghep` (2D, và cao độ trong khoảng của đoạn kia):
+      gần một đầu thì ghép hai đầu; ngược lại (vào thân) thì chia đoạn kia tại hình chiếu (`tach`).
+    - Thiết bị nối với mọi đoạn đi qua trong bán kính `hypot(kt[0], kt[1]) / 2 + ngo_thiet_bi` (2D), tại điểm gần nhất.
+    - Chân co co lại thành một điểm; nút: vị trí = trung bình các điểm gộp; cạnh hai đầu cùng nút bị bỏ (`vong`)."""
+    doan = [o for o in doi_tuong if o['loai'] in LOAI_CANH or (o['loai'] == 'co' and 'truc' in o)]
+    tb = [o for o in doi_tuong if o['loai'] in THIET_BI and 'vt' in o]
+    n = len(doan)
+    nhom = _Nhom()
+    A = np.array([o['truc'][0] for o in doan], float).reshape(-1, 3)
+    B = np.array([o['truc'][-1] for o in doan], float).reshape(-1, 3)
+    r = np.array([o.get('banKinh') or 0.0 for o in doan], float)
+    z_thap, z_cao = np.minimum(A[:, 2], B[:, 2]) - r - DU_Z, np.maximum(A[:, 2], B[:, 2]) + r + DU_Z
+    vi_tri = []  # toạ độ điểm thô (None: điểm trung gian không tính vào trung bình)
+    for k in range(2 * n):  # điểm thô 2i = đầu A, 2i+1 = đầu B
+        nhom.them()
+        vi_tri.append((A if k % 2 == 0 else B)[k // 2])
+    cat = [[] for _ in range(n)]  # đoạn i → [(t, điểm thô cần ghép vào chỗ cắt)]
+    tach = 0
+
+    def vao_doan(j, t, l2, diem_tho, nguong, dem_tach):
+        """Điểm thô nối vào đoạn j tại tham số t: gần đầu thì ghép với đầu, ngược lại ghi nhận chỗ cắt."""
+        nonlocal tach
+        if t * l2 <= nguong:
+            nhom.gop(diem_tho, 2 * j)
+        elif (1 - t) * l2 <= nguong:
+            nhom.gop(diem_tho, 2 * j + 1)
         else:
-            loai, ma = ('cuoi' if len(dau) == 1 else 'noi'), None
-            p = np.mean([vt_hub[k] for k in hub], axis=0) if hub else np.mean([vt_dau[(k[1], k[2])] for k in dau], axis=0)
+            cat[j].append((float(t), diem_tho))
+            tach += dem_tach
+
+    if n:
+        cay = shapely.STRtree(shapely.linestrings(np.stack([A[:, :2], B[:, :2]], axis=1)))
+        # --- đầu đoạn chạm đoạn khác
+        diem_dau = np.vstack([A, B])[np.argsort(np.r_[np.arange(n) * 2, np.arange(n) * 2 + 1])]  # theo thứ tự điểm thô
+        q, j = cay.query(shapely.points(diem_dau[:, :2]), predicate='dwithin', distance=ngo_ghep)
+        giu = q // 2 != j
+        q, j = q[giu], j[giu]
+        if len(q):
+            t, kc, l2 = _chieu(diem_dau[q, :2], A[j, :2], B[j, :2])
+            zq = diem_dau[q, 2]
+            ok = (kc <= ngo_ghep + 1e-9) & (zq >= z_thap[j]) & (zq <= z_cao[j])
+            for qi, ji, ti, li in zip(q[ok].tolist(), j[ok].tolist(), t[ok].tolist(), l2[ok].tolist()):
+                vao_doan(ji, ti, li, qi, ngo_ghep, 1)
+    # --- thiết bị
+    hub = []  # điểm thô của từng thiết bị (không có vị trí tính trung bình)
+    for o in tb:
+        hub.append(nhom.them())
+        vi_tri.append(None)
+    cham = [False] * len(tb)
+    if n and tb:
+        vt = np.array([o['vt'][:2] for o in tb], float)
+        ban = np.array([math.hypot(o['kt'][0], o['kt'][1]) / 2 + ngo_thiet_bi for o in tb], float)
+        q, j = cay.query(shapely.points(vt), predicate='dwithin', distance=ban)
+        if len(q):
+            t, _, l2 = _chieu(vt[q], A[j, :2], B[j, :2])
+            for qi, ji, ti, li in zip(q.tolist(), j.tolist(), t.tolist(), l2.tolist()):
+                cham[qi] = True
+                vao_doan(ji, ti, li, hub[qi], ban[qi], 0)
+
+    # --- chia đoạn tại các chỗ cắt (chỗ cắt cách nhau ≤ ngo_ghep dọc đoạn gộp làm một)
+    manh = []  # (chỉ số đoạn, điểm thô a, điểm thô b, t0, t1)
+    for i in range(n):
+        dai3 = float(np.linalg.norm(B[i] - A[i]))
+        nhom_cat = []
+        for t, dt in sorted(cat[i]):
+            if nhom_cat and (t - nhom_cat[-1][-1][0]) * dai3 <= ngo_ghep:
+                nhom_cat[-1].append((t, dt))
+            else:
+                nhom_cat.append([(t, dt)])
+        moc = [(0.0, 2 * i)]
+        for g in nhom_cat:
+            t = sum(x[0] for x in g) / len(g)
+            k = nhom.them()
+            vi_tri.append(A[i] + (B[i] - A[i]) * t)
+            for _, dt in g:
+                nhom.gop(k, dt)
+            moc.append((t, k))
+        moc.append((1.0, 2 * i + 1))
+        manh += [(i, a[1], b[1], a[0], b[0]) for a, b in zip(moc, moc[1:])]
+
+    # --- co lại chân co; chỉ còn cạnh của ống / cống / ống luồn
+    canh_tho = []
+    for i, ka, kb, t0, t1 in manh:
+        if doan[i]['loai'] == 'co':
+            nhom.gop(ka, kb)
+        else:
+            canh_tho.append((i, ka, kb, t0, t1))
+
+    # --- nút
+    cac_nhom = {}
+    for k in range(len(nhom.cha)):
+        cac_nhom.setdefault(nhom.goc(k), []).append(k)
+    ds_canh, vong, bac = [], 0, Counter()
+    for i, ka, kb, t0, t1 in canh_tho:
+        a, b = nhom.goc(ka), nhom.goc(kb)
+        if a == b:
+            vong += 1
+            continue
+        o = doan[i]
+        bac[a] += 1
+        bac[b] += 1
+        dai = o['dai'] if (t0, t1) == (0.0, 1.0) else _lam_tron((t1 - t0) * o['dai'], 3)
+        z0, z1 = o['truc'][0][2], o['truc'][-1][2]
+        ds_canh.append((o, a, b, dai, z0 + (z1 - z0) * t0, z0 + (z1 - z0) * t1))
+    thiet_bi_cua = {}
+    for h, o in zip(hub, tb):
+        thiet_bi_cua.setdefault(nhom.goc(h), []).append(o)
+    id_nut, nut, roi = {}, [], 0
+    for goc in sorted(set(bac) | set(thiet_bi_cua)):
+        ds_tb = thiet_bi_cua.get(goc, [])
+        diem = [vi_tri[k] for k in cac_nhom[goc] if vi_tri[k] is not None]
+        p = np.mean(diem, axis=0) if diem else np.array([ds_tb[0]['vt'][0], ds_tb[0]['vt'][1], ds_tb[0]['vt'][2] + ds_tb[0]['kt'][2] / 2])
+        if ds_tb:
+            loai, ma, khac = ds_tb[0]['loai'], ds_tb[0]['ma'], [o['ma'] for o in ds_tb[1:]]
+            if not bac[goc]:
+                roi += len(ds_tb)
+        else:
+            loai, ma, khac = ('noi' if bac[goc] >= 2 else 'cuoi'), None, []
         id_nut[goc] = len(nut)
-        nut.append({'id': len(nut), 'loai': loai, 'ma': ma, **dict(zip('xyz', _lam_tron(p)))})
-    ds_canh = []
-    for i, o in enumerate(canh):
-        ds_canh.append({'id': i, 'ma': o['ma'], 'a': id_nut[nhom.goc(('e', i, 0))], 'b': id_nut[nhom.goc(('e', i, 1))],
-                        'dn': o.get('dn'), 'dai': o['dai'], 'zA': o['truc'][0][2], 'zB': o['truc'][-1][2],
-                        'trangThai': o.get('trangThai')})
-    g = {'boMon': ten_bo_mon, 'nguon': nguon, 'nut': nut, 'canh': ds_canh, 'ghep': ghep, 'ngoGhep': ngo_ghep}
+        nut.append({'id': len(nut), 'loai': loai, 'ma': ma, 'maKhac': khac, 'x': _lam_tron(p[0]), 'y': _lam_tron(p[1]), 'z': _lam_tron(p[2])})
+    canh = [{'id': i, 'ma': o['ma'], 'a': id_nut[a], 'b': id_nut[b], 'dn': o.get('dn'), 'dai': dai,
+             'zA': _lam_tron(za), 'zB': _lam_tron(zb), 'trangThai': o.get('trangThai')}
+            for i, (o, a, b, dai, za, zb) in enumerate(ds_canh)]
+    g = {'boMon': bo_mon, 'nguon': 'hinh-hoc', 'ngoGhep': ngo_ghep, 'ngoThietBi': ngo_thiet_bi,
+         'nut': nut, 'canh': canh, 'tach': tach, 'thietBiRoi': roi, 'vong': vong}
     g['thanhPhan'] = thanh_phan(g)
     return g
 
 
-def _khoi_tao(doi_tuong, bo_mon):
-    canh = [o for o in doi_tuong if o['loai'] in LOAI_CANH]
-    thiet_bi = {('d', o['ma']): o for o in doi_tuong if o['loai'] in THIET_BI}
-    nhom = _Nhom()
-    vt_dau, vt_tb = {}, {}
-    for i, o in enumerate(canh):
-        for e, p in enumerate((o['truc'][0], o['truc'][-1])):
-            nhom.them(('e', i, e), canh=i)
-            vt_dau[(i, e)] = p
-    for k, o in thiet_bi.items():
-        nhom.them(k, thiet_bi=True)
-        vt_tb[k] = _tb_tam(o)
-    return canh, thiet_bi, nhom, vt_dau, vt_tb
-
-
-def tu_cong(f, doi_tuong, local, bo_mon=None):
-    """Đồ thị từ `IfcRelConnectsPorts` (`nguon: "cong"`).
-
-    Nút `noi` tại mỗi chỗ nối (co không thành cạnh: các ống qua co gặp nhau tại một nút đặt ở trọng tâm cổng của co);
-    thiết bị điểm là nút mang `ma`; đầu ống không nối gì là nút `cuoi`."""
-    canh, thiet_bi, nhom, vt_dau, vt_tb = _khoi_tao(doi_tuong, bo_mon)
-    cong, noi = ha_tang.do_thi_cong(f, local)
-    cong_cua = {}
-    for pid, (eid, p) in cong.items():
-        cong_cua.setdefault(eid, []).append((pid, p))
-    dau_cua = {}   # id phần tử → [(chỉ số cạnh)] của ống/cống thuộc phần tử đó
-    for i, o in enumerate(canh):
-        try:
-            dau_cua.setdefault(f.by_guid(o['ma'].split('#')[0]).id(), []).append(i)
-        except RuntimeError:
-            continue
-    tb_cua = {}
-    for k in thiet_bi:
-        try:
-            tb_cua[f.by_guid(k[1]).id()] = k
-        except RuntimeError:
-            continue
-    vt_hub = {}
-    khoa = {}  # id cổng → đầu mối
-    for eid, ports in cong_cua.items():
-        if eid in dau_cua:
-            for pid, p in ports:  # cổng gắn vào đầu trục gần nhất của phần tử
-                kc = min(((i, e) for i in dau_cua[eid] for e in (0, 1)), key=lambda ie: math.dist(p, vt_dau[ie]))
-                khoa[pid] = ('e',) + kc
-        elif eid in tb_cua:
-            for pid, _ in ports:
-                khoa[pid] = tb_cua[eid]
-            vt_tb[tb_cua[eid]] = list(np.mean([p for _, p in ports], axis=0))
-        else:
-            k = ('h', eid)
-            for pid, _ in ports:
-                khoa[pid] = k
-            vt_hub[k] = list(np.mean([p for _, p in ports], axis=0))
-    for k in vt_hub:
-        nhom.them(k)
-    for a, b in noi:
-        if a in khoa and b in khoa:
-            nhom.gop(khoa[a], khoa[b])
-    return _xuat(bo_mon, 'cong', nhom, canh, thiet_bi, vt_dau, vt_tb, vt_hub, 0, None)
-
-
-def tu_hinh_hoc(doi_tuong, ngo_ghep=0.5, bo_mon=None):
-    """Đồ thị ghép đầu trục với nhau và với tâm thiết bị điểm trong `ngo_ghep` mét (3D) (`nguon: "hinh-hoc"`).
-
-    Cặp gần nhất ghép trước; hai đầu cùng một cạnh và hai thiết bị không ghép với nhau. `ghep` = số lần ghép."""
-    canh, thiet_bi, nhom, vt_dau, vt_tb = _khoi_tao(doi_tuong, bo_mon)
-    khoa = [('e', i, e) for i in range(len(canh)) for e in (0, 1)] + list(thiet_bi)
-    toa = np.array([vt_dau[(k[1], k[2])] if k[0] == 'e' else vt_tb[k] for k in khoa], float).reshape(-1, 3)
-    ghep = 0
-    if len(khoa) > 1:
-        diem = shapely.points(toa[:, :2])
-        q, t = shapely.STRtree(diem).query(diem, predicate='dwithin', distance=ngo_ghep)
-        giu = q < t
-        q, t = q[giu], t[giu]
-        cach = np.linalg.norm(toa[q] - toa[t], axis=1)
-        for j in np.argsort(cach, kind='stable'):
-            if cach[j] <= ngo_ghep and nhom.gop(khoa[q[j]], khoa[t[j]]):
-                ghep += 1
-    return _xuat(bo_mon, 'hinh-hoc', nhom, canh, thiet_bi, vt_dau, vt_tb, {}, ghep, ngo_ghep)
-
-
-def thanh_phan(g):
-    """Số thành phần liên thông (nút rời tính là một thành phần); đồ thị rỗng → 0."""
-    cha = {}
-
-    def goc(x):
-        while cha[x] != x:
-            cha[x] = cha[cha[x]]
-            x = cha[x]
-        return x
-    for n in g['nut']:
-        cha[n['id']] = n['id']
-    for c in g['canh']:
-        cha.setdefault(c['a'], c['a'])
-        cha.setdefault(c['b'], c['b'])
-        cha[goc(c['a'])] = goc(c['b'])
-    return len({goc(x) for x in cha})
-
-
-def ty_le_lon_nhat(g):
-    """Thành phần nhiều cạnh nhất chiếm bao nhiêu phần số cạnh (0 khi không có cạnh)."""
-    if not g['canh']:
-        return 0.0
+def _thanh_phan_canh(g):
+    """{gốc: tổng chiều dài} cho các thành phần liên thông có ít nhất một cạnh."""
     cha = {}
 
     def goc(x):
@@ -198,5 +195,19 @@ def ty_le_lon_nhat(g):
         return x
     for c in g['canh']:
         cha[goc(c['a'])] = goc(c['b'])
-    dem = Counter(goc(c['a']) for c in g['canh'])
-    return max(dem.values()) / len(g['canh'])
+    dai = Counter()
+    for c in g['canh']:
+        dai[goc(c['a'])] += c.get('dai') or 0.0
+    return dai
+
+
+def thanh_phan(g):
+    """Số thành phần liên thông có ít nhất một cạnh (nút rời, thiết bị rời không tính); đồ thị rỗng → 0."""
+    return len(_thanh_phan_canh(g))
+
+
+def ty_le_lon_nhat(g):
+    """Thành phần dài nhất chiếm bao nhiêu phần tổng chiều dài cạnh (0 khi không có cạnh)."""
+    dai = _thanh_phan_canh(g)
+    tong = sum(dai.values())
+    return max(dai.values()) / tong if tong > 0 else 0.0
