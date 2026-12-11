@@ -148,6 +148,13 @@ def ifc_mau_nhieu_phan(tmp_path):
     # tủ điện: đế 0,5×0,5×1,0 m, cột 0,2×0,2×3,0 m chồng lên trên
     xep = _ban_do(f, ctx, [_hop_khoi(f, 500, 500, 1000, (0, 0, 0)), _hop_khoi(f, 200, 200, 3000, (0, 0, 1000))])
     _them_mapped(f, 'IfcBuildingElementProxy', 'TuDien:TuDien:3', xep, (e0 + 40000, n0, 800.0))
+    # cống ống tròn thường: ống 7,0×1,0×1,0 m dọc x và hai đầu nối 1,0×1,3×1,3 m ở hai đầu
+    ong_noi = _ban_do(f, ctx, [_hop_khoi(f, 7000, 1000, 1000, (3500, 0, 0)), _hop_khoi(f, 1000, 1300, 1300, (-500, 0, -150)),
+                               _hop_khoi(f, 1000, 1300, 1300, (7500, 0, -150))])
+    _them_mapped(f, 'IfcBuildingElementProxy', 'Cong:D1000:4', ong_noi, (e0 + 60000, n0, 500.0))
+    # cống ngắn: phần dài nhất (1,6 m) còn ngắn hơn 4 × bán kính (2,0 m) nhưng vẫn giữ; vòng đệm nhỏ bỏ
+    cut = _ban_do(f, ctx, [_hop_khoi(f, 1600, 1000, 1000, (800, 0, 0)), _hop_khoi(f, 300, 800, 800, (1750, 0, 100))])
+    _them_mapped(f, 'IfcBuildingElementProxy', 'Cong:D1000:5', cut, (e0 + 80000, n0, 500.0))
     duong_dan = str(tmp_path / 'nhieu-phan.ifc')
     f.write(duong_dan)
     return duong_dan

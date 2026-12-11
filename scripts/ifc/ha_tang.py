@@ -315,20 +315,27 @@ def _ong(d, el, loai, ten, bo_mon):
     return [_doi_tuong_truc(el, loai, ten, bo_mon, truc, r, None)]
 
 def _cong(d, el, ten, bo_mon, canh_bao):
-    """Cống: mỗi phần của hình gốc một trục; nhiều phần thì `ma#1`, `ma#2`…. Phần cong quá mức thì ghi cảnh báo, vẫn giữ."""
+    """Cống: mỗi phần dài của hình gốc một trục (`ma#1`, `ma#2`… khi còn nhiều phần).
+
+    Phần ngắn hơn 4 × bán kính (đầu nối, vòng đệm) bỏ đi, trừ phần dài nhất; trả về (đối tượng, số phần phụ đã bỏ).
+    Phần cong quá mức thì ghi cảnh báo, vẫn giữ."""
     dn = doc_dn(ten_loai(ten))
     cho_hop = 'than_cong' in _chuan(ten).lower() or 'thancong' in _chuan(ten).lower()
-    cac = d.truc_cac_phan(el, d.vi_tri(el))
-    kq = []
-    for i, (pts, r, lech) in enumerate(cac, 1):
+    phan = []
+    for pts, r, lech in d.truc_cac_phan(el, d.vi_tri(el)):
         if dn is not None and not cho_hop:
             r = dn / 2000
+        phan.append((pts, r, lech, math.dist(pts[0], pts[1])))
+    dai_nhat = max(range(len(phan)), key=lambda i: phan[i][3])
+    giu = [x for i, x in enumerate(phan) if i == dai_nhat or x[3] >= 4 * x[1]]
+    kq = []
+    for i, (pts, r, lech, _) in enumerate(giu, 1):
         if lech > max(3 * r, 1.0):
             canh_bao.append(f'{el.GlobalId} ({ten_loai(ten)}): hình không thẳng, độ lệch p95 {lech:.2f} m so với trục')
-        ma = el.GlobalId if len(cac) == 1 else f'{el.GlobalId}#{i}'
+        ma = el.GlobalId if len(giu) == 1 else f'{el.GlobalId}#{i}'
         kq.append(_doi_tuong_truc(el, 'cong', ten, bo_mon, d.cuc_bo(pts), r, dn, ma=ma))
     d.ban_kinh[el.id()] = max(o['banKinh'] for o in kq)
-    return kq
+    return kq, len(phan) - len(giu)
 
 def _ban_kinh_noi(d, port):
     """Bán kính lớn nhất của các ống nối vào cổng này; không có → None."""
@@ -378,7 +385,7 @@ def doc_doi_tuong(ifc_path, bo_mon, local):
     """File IFC → (danh sách đối tượng theo định dạng trung gian, chưa có `trangThai`; thongKe)."""
     f = ifcopenshell.open(ifc_path)
     d = _Doc(f, local)
-    ket_qua, tru_hoan, bo_qua, canh_bao = [], [], 0, []
+    ket_qua, tru_hoan, bo_qua, canh_bao, phan_phu = [], [], 0, [], 0
     for el in f.by_type('IfcElement'):
         if el.is_a('IfcOpeningElement'):
             continue
@@ -396,7 +403,8 @@ def doc_doi_tuong(ifc_path, bo_mon, local):
             if loai in ('ong', 'ong-luon'):
                 kq = _ong(d, el, loai, ten, bo_mon)
             elif loai == 'cong':
-                kq = _cong(d, el, ten, bo_mon, canh_bao)
+                kq, bo = _cong(d, el, ten, bo_mon, canh_bao)
+                phan_phu += bo
             else:
                 kq = _diem(d, el, loai, ten, bo_mon)
         except Exception as e:  # hình hỏng: bỏ phần tử, ghi cảnh báo
@@ -417,5 +425,5 @@ def doc_doi_tuong(ifc_path, bo_mon, local):
         else:
             ket_qua += kq
     thong_ke = {'tong': len(ket_qua), 'theoLoai': dict(Counter(o['loai'] for o in ket_qua)),
-                'theoTrangThai': {}, 'boQua': bo_qua, 'canhBao': canh_bao}
+                'theoTrangThai': {}, 'boQua': bo_qua, 'phanPhu': phan_phu, 'canhBao': canh_bao}
     return ket_qua, thong_ke

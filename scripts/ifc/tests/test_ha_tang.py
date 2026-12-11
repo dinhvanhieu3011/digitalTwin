@@ -164,6 +164,7 @@ def test_cong_nhieu_khuc_tach_theo_phan(ifc_mau_nhieu_phan):
     assert abs(a[1][0] - a[0][0]) == pytest.approx(5.0, abs=0.05) and abs(a[1][1] - a[0][1]) < 0.05
     assert abs(b[1][1] - b[0][1]) == pytest.approx(5.0, abs=0.05) and abs(b[1][0] - b[0][0]) < 0.05
     assert not [c for c in tk['canhBao'] if 'CongNgang_So99' in c]
+    assert len(chu_l) == 2
     assert all(len(o['truc']) == 2 for o in chu_l)
 
 
@@ -181,3 +182,22 @@ def test_hop_bao_diem_gom_moi_phan_cua_hinh_goc(ifc_mau_nhieu_phan):
     assert tu['kt'][2] == pytest.approx(4.0, abs=0.01)
     assert tu['kt'][0] == pytest.approx(0.5, abs=0.01)
     assert tu['vt'][2] == pytest.approx(0.8, abs=0.01)
+
+
+def test_cong_bo_dau_noi_giu_ong_chinh(ifc_mau_nhieu_phan):
+    ds, tk = ha_tang.doc_doi_tuong(ifc_mau_nhieu_phan, 'thoat-mua', local_tinh_tien)
+    ong = [o for o in ds if o['tenLoai'] == 'Cong:D1000' and o['dai'] > 3]
+    assert len(ong) == 1 and '#' not in ong[0]['ma']
+    a, b = ong[0]['truc']
+    assert ong[0]['dai'] == pytest.approx(7.0, abs=0.05)
+    assert abs(b[1] - a[1]) < 0.05 and abs(b[0] - a[0]) == pytest.approx(7.0, abs=0.05)
+    assert ong[0]['banKinh'] == pytest.approx(0.5)
+    assert tk['phanPhu'] == 3  # hai đầu nối của ống 7 m + một vòng đệm của cống ngắn
+    assert tk['boQua'] == 0
+
+
+def test_cong_phan_dai_nhat_ngan_van_giu(ifc_mau_nhieu_phan):
+    ds, _ = ha_tang.doc_doi_tuong(ifc_mau_nhieu_phan, 'thoat-mua', local_tinh_tien)
+    ngan = [o for o in ds if o['tenLoai'] == 'Cong:D1000' and o['dai'] < 3]
+    assert len(ngan) == 1 and '#' not in ngan[0]['ma']
+    assert ngan[0]['dai'] == pytest.approx(1.6, abs=0.05)  # < 4 × bán kính nhưng là phần dài nhất
