@@ -304,3 +304,20 @@ test('duong-ht: adoptMesh gán vật liệu dùng chung có polygonOffset −2/�
   assert.equal(ma.receiveShadow, true);
   assert.equal(ma.geometry.getAttribute('aRoad'), undefined);
 });
+
+test('hạ tầng: vật liệu `ngam` đục, `ngam-qh` trong suốt 0,35 không ghi chiều sâu; cả hai màu đỉnh, hai mặt; qh không đổ bóng', () => {
+  const mats = makeMats();
+  assert.ok(ADOPTED.includes('ngam') && ADOPTED.includes('ngam-qh'));
+  const a = mats.ngam, q = mats['ngam-qh'];
+  assert.equal(a.transparent, false); assert.equal(a.opacity, 1); assert.equal(a.depthWrite, true);
+  assert.equal(q.transparent, true); assert.equal(q.opacity, 0.35); assert.equal(q.depthWrite, false);
+  for (const m of [a, q]) { assert.equal(m.vertexColors, true); assert.equal(m.side, THREE.DoubleSide); }
+  for (const [ten, bong] of [['ngam', true], ['ngam-qh', false]]) {
+    const goc = new THREE.MeshStandardMaterial({ vertexColors: true });
+    goc.name = ten;
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), goc);
+    adoptMesh(mesh, mats);
+    assert.equal(mesh.material, mats[ten], ten);
+    assert.equal(mesh.castShadow, bong, `${ten} đổ bóng: ${bong}`);
+  }
+});

@@ -1,13 +1,13 @@
 // Thuộc tính đối tượng của tile tại chỗ bấm (spec 5.6) — thuần THREE, không DOM.
 // Bộ dựng ghi mỗi primitive có đối tượng: thuộc tính đỉnh `_FEATURE_ID_0` (GLTFLoader: `_feature_id_0`) + EXT_mesh_features trỏ
 // bảng thuộc tính (EXT_structural_metadata) — lớp `nha` (ma_lo, nguon, chieu_cao), `lo` (ma_lo, loai_dat, mat_do, tang_cao; −1 =
-// thiếu), `cong_trinh` (ma_cho_dat, ma_mo_hinh, ten_mo_hinh, loai). GLTFMeshFeaturesExtension / GLTFStructuralMetadataExtension của
+// thiếu), `cong_trinh` (ma_cho_dat, ma_mo_hinh, ten_mo_hinh, loai), `ha_tang` (lớp ngam-*, qh-*, thiet-bi: ma, bo_mon, loai, ten_loai,
+// dn, vat_lieu, cao_do_day, chieu_dai, trang_thai — thẻ thông tin: che-do-nhin.js hangDoiTuong). GLTFMeshFeaturesExtension / GLTFStructuralMetadataExtension của
 // 3d-tiles-renderer (qua GLTFExtensionsPlugin, metadata: true) gắn `mesh.userData.meshFeatures` / `.structuralMetadata`; đọc hàng
 // bảng bằng getPropertyTableData. Mã đối tượng đọc thẳng từ thuộc tính đỉnh (không qua MeshFeatures.getFeatures: hàm đó luôn
 // dựng WebGLRenderer riêng để đọc texture id, kể cả khi id là thuộc tính).
 
 const FID = '_feature_id_0';
-const MISSING = -1;
 
 /** Mã đối tượng tại giao điểm raycast (đỉnh gần nhất của tam giác trúng, theo barycoord) | null. */
 export function featureIdAt(hit) {
@@ -21,7 +21,7 @@ export function featureIdAt(hit) {
 }
 
 /**
- * Đối tượng tại giao điểm raycast: { cls (tên lớp của bảng: 'nha' | 'lo' | 'cong_trinh'…), id, row } | null (mesh không có
+ * Đối tượng tại giao điểm raycast: { cls (tên lớp của bảng: 'nha' | 'lo' | 'cong_trinh' | 'ha_tang'…), id, row } | null (mesh không có
  * thuộc tính / không có bảng). Cột không ghi (chuỗi rỗng hết) trả mặc định của lớp ('').
  */
 export function featureOf(hit) {
@@ -46,37 +46,6 @@ export function rowsOf(mesh) {
   const out = [];
   for (let i = 0; i < table.count; i++) out.push(sm.getPropertyTableData(info.propertyTable, i));
   return out;
-}
-
-const fmt = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
-const missing = v => v == null || v === '' || v === MISSING || (typeof v === 'number' && !Number.isFinite(v));
-const show = (v, unit = '') => (missing(v) ? '—' : typeof v === 'number' ? `${fmt.format(v)}${unit}` : String(v));
-const NGUON = { survey: 'khảo sát (khoanh từ ảnh)', 'uoc-tinh': 'ước tính (bộ dựng)' };
-const LOAI = { 'cong-trinh': 'công trình', khac: 'khác', cay: 'cây', den: 'đèn' };
-
-/** Thẻ thông tin { title, lines: [[nhãn, giá trị]] } của featureOf(…) | null. */
-export function cardOf(f) {
-  if (!f) return null;
-  const r = f.row || {};
-  if (f.cls === 'nha') {
-    return {
-      title: missing(r.ma_lo) ? 'Nhà' : `Nhà — lô ${r.ma_lo}`,
-      lines: [['Nguồn', NGUON[r.nguon] ?? show(r.nguon)], ['Chiều cao', r.chieu_cao > 0 ? show(r.chieu_cao, ' m') : '—']], // bộ dựng ghi 0 khi thiếu
-    };
-  }
-  if (f.cls === 'lo') {
-    return {
-      title: missing(r.ma_lo) ? 'Lô' : `Lô ${r.ma_lo}`,
-      lines: [['Loại đất', show(r.loai_dat)], ['Mật độ xây dựng', show(r.mat_do, ' %')], ['Tầng cao', show(r.tang_cao)]],
-    };
-  }
-  if (f.cls === 'cong_trinh') {
-    return {
-      title: missing(r.ten_mo_hinh) ? (missing(r.ma_mo_hinh) ? 'Công trình' : String(r.ma_mo_hinh)) : String(r.ten_mo_hinh),
-      lines: [['Loại', LOAI[r.loai] ?? show(r.loai)], ['Mã chỗ đặt', show(r.ma_cho_dat)]],
-    };
-  }
-  return { title: String(f.cls), lines: Object.entries(r).map(([k, v]) => [k, show(v)]) };
 }
 
 // Khoá đỉnh = giá trị LƯU của POSITION (không giải lượng tử, không làm tròn). Tile thật: Int16 chuẩn hoá, phép giải lượng tử nằm ở

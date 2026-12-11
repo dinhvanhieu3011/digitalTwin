@@ -58,6 +58,30 @@ test('lệnh chưa đăng ký: không ném, bayToiLo → false', async () => {
   assert.equal(cn.lenh.doiCheDo, undefined, 'không còn doiCheDo');
 });
 
+test('trạng thái mặc định: cheDoNhin 3d, 7 lớp ngầm bật, quyHoach false, doiTuongChon null', () => {
+  const t = taoCauNoi().get();
+  assert.equal(t.cheDoNhin, '3d');
+  assert.deepEqual(t.lopNgam, {
+    'thoat-mua': true, 'cap-nuoc': true, 'tai-su-dung': true, 'thoat-thai': true, 'dien-trung-the': true, 'dien-ha-the': true, 'thong-tin': true,
+  });
+  assert.equal(t.quyHoach, false);
+  assert.equal(t.doiTuongChon, null);
+  assert.equal(t.haTang, null);
+  assert.equal(t.matCat, null);
+  // mỗi cầu nối một bảng lớp riêng
+  assert.notEqual(taoCauNoi().get().lopNgam, t.lopNgam);
+});
+
+test('lệnh mới chưa đăng ký: không ném', () => {
+  const cn = taoCauNoi();
+  for (const ten of ['datCheDoNhin', 'batLopNgam', 'batQuyHoach', 'chonDoiTuong']) assert.equal(typeof cn.lenh[ten], 'function', ten);
+  cn.lenh.datCheDoNhin('ngam');
+  cn.lenh.batLopNgam('cap-nuoc', false);
+  cn.lenh.batQuyHoach(true);
+  cn.lenh.chonDoiTuong(null);
+  assert.equal(cn.get().cheDoNhin, '3d', 'no-op: không đổi trạng thái');
+});
+
 test('dangKyLenh thay hàm thật', async () => {
   const cn = taoCauNoi();
   const goi = [];

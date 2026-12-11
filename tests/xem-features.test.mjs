@@ -1,4 +1,4 @@
-// features.js: đọc thuộc tính đối tượng (EXT_mesh_features + EXT_structural_metadata) của tile tại chỗ bấm, thẻ thông tin, viền lô.
+// features.js: đọc thuộc tính đối tượng (EXT_mesh_features + EXT_structural_metadata) của tile tại chỗ bấm, viền lô.
 // GLB dựng bằng writeGlb THẬT (features), đọc bằng GLTFLoader + phần mở rộng metadata của 3d-tiles-renderer 0.5.4 (như trang xem).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +9,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { GLTFStructuralMetadataExtension, GLTFMeshFeaturesExtension } from '3d-tiles-renderer/plugins';
 import { writeGlb } from '../server/tiles/gltf-out.mjs';
 import { NHA_FEATURES, LO_FEATURES } from '../server/tiles/layer-sources.mjs';
-import { featureIdAt, featureOf, cardOf, boundaryEdges, featureTriangles } from '../src/xem/features.js';
+import { featureIdAt, featureOf, boundaryEdges, featureTriangles } from '../src/xem/features.js';
+import { HA_TANG_FEATURES } from '../server/tiles/layer-ha-tang.mjs';
 
 async function parse(buf) {
   const l = new GLTFLoader();
@@ -61,15 +62,9 @@ test('nhà: bấm trúng hộp thứ hai → id 1 + đúng hàng của bảng nh
     assert.equal(f.id, i);
     assert.deepEqual({ ...f.row, chieu_cao: Math.round(f.row.chieu_cao * 10) / 10 }, rows[i]);
   }
-  const c = cardOf(featureOf(down(40, 0).intersectObject(scene, true)[0]));
-  assert.equal(c.title, 'Nhà — lô CN-02');
-  assert.deepEqual(c.lines, [['Nguồn', 'ước tính (bộ dựng)'], ['Chiều cao', '8 m']]);
-  const c2 = cardOf(featureOf(down(80, 0).intersectObject(scene, true)[0]));
-  assert.equal(c2.title, 'Nhà');
-  assert.deepEqual(c2.lines, [['Nguồn', 'khảo sát (khoanh từ ảnh)'], ['Chiều cao', '30 m']]);
 });
 
-test('lô: cột chuỗi rỗng hết bị bỏ khỏi bảng → mặc định ""; −1 → "—"; viền theo từng lô kể cả cạnh chung', async () => {
+test('lô: cột chuỗi rỗng hết bị bỏ khỏi bảng → mặc định ""; −1 giữ nguyên; viền theo từng lô kể cả cạnh chung', async () => {
   // hai lô kề nhau (cạnh chung x = 50) + một lô rời
   const rows = [
     { ma_lo: 'CN-01', loai_dat: '', mat_do: 60, tang_cao: 5 },
@@ -86,12 +81,11 @@ test('lô: cột chuỗi rỗng hết bị bỏ khỏi bảng → mặc định 
   const f1 = featureOf(down(100, 10).intersectObject(scene, true)[0]);
   assert.equal(f1.cls, 'lo');
   assert.deepEqual(f1.row, { ma_lo: 'CX-02', loai_dat: '', mat_do: -1, tang_cao: -1 });
-  assert.deepEqual(cardOf(f1), { title: 'Lô CX-02', lines: [['Loại đất', '—'], ['Mật độ xây dựng', '—'], ['Tầng cao', '—']] });
   const f0 = featureOf(down(-20, 20).intersectObject(scene, true)[0]);
-  assert.deepEqual(cardOf(f0).lines, [['Loại đất', '—'], ['Mật độ xây dựng', '60 %'], ['Tầng cao', '5']]);
+  assert.deepEqual(f0.row, { ma_lo: 'CN-01', loai_dat: '', mat_do: 60, tang_cao: 5 });
   const f2 = featureOf(down(400, 0).intersectObject(scene, true)[0]);
   assert.equal(f2.id, 2);
-  assert.deepEqual(cardOf(f2).lines[1], ['Mật độ xây dựng', '12,5 %']);
+  assert.equal(f2.row.mat_do, 12.5);
 
   // toạ độ trả về ở hệ của hình (đã lượng tử: ma trận nút giữ phép giải lượng tử) → áp matrixWorld của mesh để về hệ cảnh
   const mesh = meshes(scene)[0];
@@ -109,13 +103,14 @@ test('lô: cột chuỗi rỗng hết bị bỏ khỏi bảng → mặc định 
   for (let i = 0; i < t.length; i += 3) { const x = w(t, i).x; assert.ok(x >= 50 - 0.05 && x <= 150 + 0.05, `đỉnh trong lô 1 (x ${x})`); }
 });
 
-test('công trình: lớp cong_trinh → thẻ tên mẫu + loại; mesh không có feature → null', async () => {
+test('công trình: lớp cong_trinh → đúng hàng; mesh không có feature → null', async () => {
   const rows = [{ ma_cho_dat: 'ct-9', ma_mo_hinh: 'kho-01', ten_mo_hinh: 'Kho lạnh 2 tầng', loai: 'cong-trinh' }];
   const m = new THREE.Mesh(box(0, 0, 20, 9, 30, 0), new THREE.MeshStandardMaterial());
   const plain = new THREE.Mesh(new THREE.BoxGeometry(5, 5, 5).translate(100, 2.5, 0), new THREE.MeshStandardMaterial());
   const scene = await parse((await writeGlb([m, plain], { features: { name: 'cong_trinh', ids: 'ids', props: rows } })).buf);
   const f = featureOf(down(0, 0).intersectObject(scene, true)[0]);
-  assert.deepEqual(cardOf(f), { title: 'Kho lạnh 2 tầng', lines: [['Loại', 'công trình'], ['Mã chỗ đặt', 'ct-9']] });
+  assert.equal(f.cls, 'cong_trinh');
+  assert.deepEqual(f.row, rows[0]);
   const hit = down(100, 0).intersectObject(scene, true)[0];
   assert.ok(hit);
   assert.equal(featureIdAt(hit), null);
@@ -202,10 +197,18 @@ test('viền lô trên tile lượng tử cỡ thật (~1000 m, đỉnh cách nh
   assert.ok(Math.abs(gotB - perimB) < 0.005 * perimB, `viền lô chọn ${gotB.toFixed(2)} m ≈ chu vi B ${perimB.toFixed(2)} m`);
 });
 
-test('thẻ nhà: chiều cao 0 (mặc định của bộ dựng khi thiếu) hoặc không phải số → "—"', () => {
-  for (const h of [0, NaN, -1, null]) {
-    const c = cardOf({ cls: 'nha', id: 0, row: { ma_lo: 'CN-01', nguon: 'survey', chieu_cao: h } });
-    assert.deepEqual(c.lines[1], ['Chiều cao', '—'], `chieu_cao ${h}`);
+test('hạ tầng: lớp ha_tang (bảng của layer-ha-tang.mjs) → cls "ha_tang", đúng hàng; giá trị thiếu giữ quy ước bộ dựng', async () => {
+  const rows = [
+    { ma: 'ONG-1', bo_mon: 'cap-nuoc', loai: 'ong', ten_loai: 'HDPE_DN225', dn: 225, vat_lieu: 'HDPE', cao_do_day: 1.25, chieu_dai: 12.5, trang_thai: 'da-lam' },
+    { ma: 'VAN-2', bo_mon: 'cap-nuoc', loai: 'van', ten_loai: 'Van cổng D250', dn: -1, vat_lieu: '', cao_do_day: -9999, chieu_dai: -1, trang_thai: 'chua-lam' },
+  ];
+  const m = new THREE.Mesh(mergeGeometries([box(0, 0, 1, 0.3, 12, 0), box(30, 0, 1, 1, 1, 1)]).translate(0, -1.5, 0), new THREE.MeshStandardMaterial());
+  m.material.name = 'ngam';
+  const scene = await parse((await writeGlb([m], { features: { name: HA_TANG_FEATURES.name, ids: 'ids', props: rows, types: HA_TANG_FEATURES.types } })).buf);
+  for (const [x, i] of [[0, 0], [30, 1]]) {
+    const f = featureOf(down(x, 0).intersectObject(scene, true)[0]);
+    assert.equal(f.cls, 'ha_tang');
+    assert.equal(f.id, i);
+    assert.deepEqual({ ...f.row, cao_do_day: Math.round(f.row.cao_do_day * 100) / 100, chieu_dai: Math.round(f.row.chieu_dai * 10) / 10 }, rows[i]);
   }
-  assert.deepEqual(cardOf({ cls: 'nha', id: 0, row: { ma_lo: '', nguon: 'survey', chieu_cao: 12.5 } }).lines[1], ['Chiều cao', '12,5 m']);
 });

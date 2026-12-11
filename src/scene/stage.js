@@ -166,6 +166,80 @@ export class Stage {
   }
 
 
+  // ---------------- nhìn thẳng xuống (2D), giới hạn nghiêng ----------------
+  /** Khoảng cách camera phối cảnh cho cùng khung nhìn với camera trực giao ở mức zoom `zoom` (nửa chiều cao khung = ortho.top / zoom). */
+  _khoangCachTuongDuong(zoom = this.ortho.zoom) {
+    return this.ortho.top / (Math.max(1e-6, zoom) * Math.tan((this.persp.fov * Math.PI) / 360));
+  }
+  _zoomTuongDuong(d) {
+    return this.ortho.top / (Math.max(1e-6, d) * Math.tan((this.persp.fov * Math.PI) / 360));
+  }
+  /**
+   * on: camera trực giao (`ortho`, dùng chung với setStyle('isometric')) nhìn thẳng xuống, Bắc lên trên, cùng tâm và cùng khung nhìn
+   * với camera phối cảnh; khoá nghiêng (góc cực 0) và xoay, vẫn kéo / cuộn được. off: camera phối cảnh về đúng tâm, khoảng cách
+   * tương đương mức zoom hiện tại, hướng và độ nghiêng như trước khi bật (kẹp theo setTiltLimit). Đổi camera: bộ nạp tile tự nhận
+   * camera mới ở khung hình sau (trang xem: tick), các phép chọn dùng this.camera.
+   */
+  setTopDown(on) {
+    on = !!on;
+    if (on === !!this._topDown) return;
+    this._fly?.done();
+    const c = this.controls, target = c.target.clone();
+    if (on) {
+      const sph = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(target));
+      this._topDown = { phi: sph.phi, theta: sph.theta };
+      this.resize();
+      this.ortho.zoom = this._zoomTuongDuong(sph.radius);
+      this.ortho.updateProjectionMatrix();
+      this.camera = this.ortho;
+      c.object = this.ortho;
+      c.minPolarAngle = c.maxPolarAngle = 0;
+      c.enableRotate = false;
+      this._datTopDown();
+    } else {
+      const { phi, theta } = this._topDown;
+      this._topDown = null;
+      const d = Math.max(c.minDistance, Math.min(c.maxDistance, this._khoangCachTuongDuong()));
+      this.camera = this.persp;
+      c.object = this.persp;
+      c.minPolarAngle = 0;
+      c.maxPolarAngle = this._tilt ?? 1.38;
+      c.enableRotate = true;
+      this.persp.position.copy(target).add(new THREE.Vector3().setFromSphericalCoords(d, Math.min(phi, c.maxPolarAngle), theta));
+      this.persp.lookAt(target);
+      this.persp.updateMatrixWorld();
+      c.update();
+    }
+  }
+  /** Camera trực giao ngay trên tâm, ở độ cao = khoảng cách tương đương (ảnh vệ tinh, sương chọn mức chi tiết theo khoảng cách). */
+  _datTopDown() {
+    const c = this.controls, o = this.ortho;
+    o.zoom = Math.max(this._zoomTuongDuong(c.maxDistance), Math.min(this._zoomTuongDuong(c.minDistance), o.zoom));
+    o.updateProjectionMatrix();
+    const d = this._khoangCachTuongDuong();
+    o.position.set(c.target.x, c.target.y + d, c.target.z + d * 1e-6); // góc cực ≈ 0, Bắc (−z) lên trên
+    o.up.set(0, 1, 0);
+    o.lookAt(c.target);
+    o.updateMatrixWorld();
+  }
+  /** Góc cực lớn nhất của camera (rad; 1,38 = mặc định, > π/2 = được xuống dưới mặt đất). Áp ngay: camera vượt giới hạn bị kéo về. */
+  setTiltLimit(rad) {
+    if (!Number.isFinite(rad)) return;
+    this._tilt = rad;
+    if (this._topDown) return; // đang nhìn thẳng xuống: khoá 0, giới hạn áp khi tắt
+    const c = this.controls;
+    c.maxPolarAngle = rad;
+    const off = this.camera.position.clone().sub(c.target);
+    const sph = new THREE.Spherical().setFromVector3(off);
+    if (sph.phi > rad) {
+      this._fly?.done();
+      sph.phi = rad;
+      this.camera.position.copy(c.target).add(new THREE.Vector3().setFromSpherical(sph));
+      this.camera.lookAt(c.target);
+    }
+    c.update();
+  }
+
   // ---------------- bay máy quay ----------------
   /** Bay tới (x, y): dist = khoảng cách camera, pitch = độ nghiêng (độ, 0 = nhìn thẳng xuống). Người dùng kéo/cuộn ⇒ resolve sớm. */
   flyTo({ x, y, dist, pitch, ms = 1200 }) {
@@ -188,8 +262,12 @@ export class Stage {
     const f = this._fly, k = Math.min(1, (performance.now() - f.t0) / f.ms), e = k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
     const c = this.controls;
     c.target.lerpVectors(f.from.t, f.to.t, e);
-    this.camera.position.copy(c.target).add(new THREE.Vector3().setFromSphericalCoords(lerp(f.from.r, f.to.r, e), lerp(f.from.phi, f.to.phi, e), f.theta));
-    this.camera.lookAt(c.target);
+    const r = lerp(f.from.r, f.to.r, e);
+    if (this._topDown) { this.ortho.zoom = this._zoomTuongDuong(r); this._datTopDown(); }
+    else {
+      this.camera.position.copy(c.target).add(new THREE.Vector3().setFromSphericalCoords(r, lerp(f.from.phi, f.to.phi, e), f.theta));
+      this.camera.lookAt(c.target);
+    }
     if (k >= 1) f.done();
   }
 
@@ -309,6 +387,7 @@ export class Stage {
     U.uTime.value += dt;
     if (this._fly) this._stepFly();
     this.controls.update();
+    if (this._topDown) this._datTopDown();
     if (this.rain.visible) this._stepRain(dt);
     this.tick(dt);
     this.renderer.render(this.scene, this.camera);

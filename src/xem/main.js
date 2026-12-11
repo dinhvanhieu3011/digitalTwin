@@ -2,8 +2,9 @@
 // (Traffic từ mang-duong.json) + lớp Dashboard React phủ lên trên. Không gọi API ghi nào.
 //   /?du-an=<id, mặc định songkhoai>[&phan-he=<mã phân hệ>][&nen=ve-tinh|so-do]
 // Tile được đặt về hệ cục bộ của cảnh (frame.js) nên dùng chung camera, Stage, imagery. Ba bộ nạp TilesRenderer: `tat-ca`
-// (đường-nước, nhà, cây-đèn, công trình), `lo` (viền lô + bấm chọn lô), `mat-phang` (chỉ nền Sơ đồ). Mỗi tile nạp xong: adoptScene
-// gắn lại vật liệu vá shader dùng chung (cửa sổ, vạch đường, sóng nước, đèn đêm).
+// (đường-nước, nhà, cây-đèn, công trình, thiết bị hạ tầng nổi), `lo` (viền lô + bấm chọn lô), `mat-phang` (chỉ nền Sơ đồ); lớp hạ
+// tầng ngầm `ngam-*` / `qh-*` / `qh-thiet-bi` nạp / gỡ theo chế độ nhìn (ngam.js). Mỗi tile nạp xong: adoptScene gắn lại vật liệu
+// vá shader dùng chung (cửa sổ, vạch đường, sóng nước, đèn đêm, hạ tầng).
 import '../font/inter.css';
 import './xem.css';
 import * as THREE from 'three';
@@ -24,6 +25,8 @@ import { phanLoaiNha } from './nha.js';
 import { bboxOfVung, areaRingOf, radiusOf } from './vung.js';
 import { hashSeed } from '../geo.js';
 import { taoCauNoi } from './dashboard/cau-noi.js';
+import { CHE_DO_NHIN, BO_MON, cauHinhCanh } from './che-do-nhin.js';
+import { taoNgam } from './ngam.js';
 import { docPhanHe, duRong } from './dashboard/logic.js';
 import { layDuLieu } from './dashboard/du-lieu.js';
 import { moDashboard } from './dashboard/index.jsx';
@@ -32,7 +35,7 @@ const $ = id => document.getElementById(id);
 const host = $('stage');
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;      // = server/index.mjs ID_RE
 const DU_AN_MAC_DINH = 'songkhoai';
-const LOP_RE = /\/(duong-nuoc|nha|cay-den|cong-trinh|mat-phang|lo)\/tileset\.json$/;
+const LOP_RE = /\/(duong-nuoc|nha|cay-den|cong-trinh|mat-phang|lo|ngam-[a-z-]+|qh-[a-z-]+|thiet-bi)\/tileset\.json$/;
 const EDGE_SODO = '#b4ae9f', HILITE = '#ff7a45';
 const EDGE_Y = 0.07; // viền lô cao hơn mặt lô (0,15 m) → 0,22 m như trang sửa
 
@@ -71,6 +74,7 @@ function apDungCheDo() {
   $('hep').hidden = hien;
   apDungLop();
   apDungMau();
+  apDungCheDoNhin();
 }
 // Tô màu lô (toMauLo của màn Đất đai) chỉ có hiệu lực khi Dashboard đang hiện: cửa sổ hẹp lại (React vẫn gắn, #dashboard bị ẩn) thì
 // lớp phủ biến mất; rộng lại thì áp lại bảng đã yêu cầu. `mauDaAp` = bảng đã áp lên cảnh (tránh dựng lại thừa).
@@ -161,7 +165,7 @@ const FETCH_PLUGIN = () => ({
 // ---------------- nạp ----------------
 const mats = makeMats();
 let stage = null, imagery = null, groupMatrix = null, base = '', meta = null, provider = null;
-let lotEdgeMat = null, hiFillMat = null, hiLineMat = null, hilite = null, lo3d = null;
+let lotEdgeMat = null, hiFillMat = null, hiNgamMat = null, hiLineMat = null, hilite = null, lo3d = null;
 let homePts = [];
 const pending = { building: false };
 
@@ -177,7 +181,8 @@ function makeTiles(lop, { metadata = true } = {}) {
   t.group.name = `_3dtiles-${lop}`;
   t.addEventListener('load-model', ({ scene }) => {
     adoptScene(scene, mats);
-    if (lop === 'tat-ca' && !lopHieuLuc().nha) apDungNha(scene, false); // tile nạp sau khi đã tắt Nhà xưởng
+    ngam?.nhanTile(scene); // mặt đất nạp khi đang ở chế độ Ngầm: nhận độ mờ hiện hành
+    if (lop === 'tat-ca' && !lopHieuLuc().nha) apDungNha(scene, false); // tile nạp sau khi đã tắt Nhà xưởng (hoặc đang ở Ngầm)
     if (lop === 'lo') { adoptLots(scene); lo3d?.themTile(scene); }
   });
   t.addEventListener('dispose-model', ({ scene }) => {
@@ -256,9 +261,11 @@ function onTileset(tileset, url) {
 // GLB theo ảnh (vật liệu riêng từng mẫu), không có mesh nào dùng mats.nha. Áp qua MỌI tile đã nạp (forEachLoadedModel, kể cả tile
 // đệm đã rời nhóm do LOD), và lại khi tile hiện (tile-visibility-change) hoặc vừa nạp (load-model) — không có đường nào để mesh nhà
 // lộ ra khi lớp đang tắt, hay kẹt ẩn khi lớp bật.
+let nhaTheoCheDo = true; // false ở chế độ nhìn ẩn nhà (Ngầm): ngam.apDungMatDat → datNha
 function lopHieuLuc() {
   const t = cauNoi.get();
-  return dashboardHien(t) ? lopYeuCau : LOP_BAT_HET;
+  const w = dashboardHien(t) ? lopYeuCau : LOP_BAT_HET;
+  return nhaTheoCheDo || !w.nha ? w : { ...w, nha: false };
 }
 function laNha(o) {
   if (o.userData.xemLaNha !== undefined) return o.userData.xemLaNha;
@@ -288,6 +295,36 @@ cauNoi.dangKyLenh({
     apDungLop();
     cauNoi.set({ lopBat: { ...lopYeuCau } });
   },
+});
+
+// ---------------- chế độ nhìn (3D / 2D / Ngầm / Mặt cắt) + lớp hạ tầng ngầm ----------------
+// Đồng bộ một chiều từ cầu nối. Cửa sổ hẹp (Dashboard ẩn, không còn nút để thoát chế độ): áp như '3d', vẫn nhớ chế độ đã chọn;
+// rộng lại thì áp lại. `cheDoDaAp` = khoá trạng thái đã áp (tránh dựng lại thừa khi trạng thái khác đổi).
+let ngam = null, cheDoDaAp = null;
+const cheDoHieuLuc = t => (dashboardHien(t) ? t.cheDoNhin : '3d');
+function apDungCheDoNhin() {
+  if (!stage || !ngam) return;
+  const t = cauNoi.get();
+  const cd = cheDoHieuLuc(t);
+  const khoa = JSON.stringify([cd, t.lopNgam, t.quyHoach]);
+  if (khoa === cheDoDaAp) return;
+  cheDoDaAp = khoa;
+  const k = cauHinhCanh(cd);
+  ngam.dongBo({ ...t, cheDoNhin: cd }, meta.haTang);
+  // vào 2D: đổi camera trước (nhớ hướng, độ nghiêng); ra: đặt giới hạn nghiêng trước để camera phối cảnh trả về đã kẹp
+  if (k.trucGiao) { stage.setTopDown(true); stage.setTiltLimit(k.gocNghiengToiDa); } else { stage.setTiltLimit(k.gocNghiengToiDa); stage.setTopDown(false); }
+  ngam.apDungMatDat(k.matDatMo, k.hienNha);
+  const lopChon = xem.picked?.lop;
+  if (lopChon && lopChon !== 'tat-ca' && !ngam.lopDangCo().includes(lopChon)) boChon(); // lớp của đối tượng đang chọn vừa bị gỡ
+}
+cauNoi.dangKyLenh({
+  datCheDoNhin(ma) { if (CHE_DO_NHIN.includes(ma)) cauNoi.set({ cheDoNhin: ma }); },
+  batLopNgam(ma, bat) {
+    if (!BO_MON.some(b => b.ma === ma)) return;
+    cauNoi.set({ lopNgam: { ...cauNoi.get().lopNgam, [ma]: !!bat } });
+  },
+  batQuyHoach(bat) { cauNoi.set({ quyHoach: !!bat }); },
+  chonDoiTuong(v) { if (v == null) boChon(); },
 });
 
 let network = null, networkAsked = false;
@@ -320,6 +357,8 @@ function afterFirstFrame() {
 // ---------------- lớp phụ không có trong bản dựng, hoặc gốc lớp hỏng ----------------
 // lo, mat-phang không thuộc tat-ca: thiếu thì trang vẫn chạy, chỉ tắt viền + chọn lô (lo) hoặc nền Sơ đồ (mat-phang).
 const TEN_LOP = { lo: 'lô đất', 'mat-phang': 'mặt phẳng (nền Sơ đồ)' };
+const tenLop = l => TEN_LOP[l] ?? `hạ tầng ${l}`;
+const hauQua = l => (l === 'lo' ? 'tắt viền và chọn lô' : l === 'mat-phang' ? 'tắt nền Sơ đồ' : 'không hiện lớp này');
 xem.degraded = [];
 const layerOk = lop => !!meta?.layers?.[lop] && !xem.degraded.includes(lop);
 function degrade(lops, { dispose = false } = {}) {
@@ -342,7 +381,7 @@ function degrade(lops, { dispose = false } = {}) {
     cauNoi.set({ soDoDuoc: false });
     if (xem.nen === 'so-do') setNen('ve-tinh');
   }
-  toast(`Bản dựng không có lớp ${fresh.map(l => TEN_LOP[l]).join(', ')} — ${fresh.map(l => (l === 'lo' ? 'tắt viền và chọn lô' : 'tắt nền Sơ đồ')).join(', ')}.`);
+  toast(`Bản dựng không có lớp ${fresh.map(tenLop).join(', ')} — ${fresh.map(hauQua).join(', ')}.`);
 }
 
 const LOI_MAY_CHU = {
@@ -449,7 +488,8 @@ function clearHilite() {
   hilite.traverse(o => o.geometry?.dispose());
   hilite = null;
 }
-function hiliteMesh(mesh, id) {
+/** Lớp phủ tam giác của đối tượng `id` trên `mesh`. Mặc định cho lô (ma trận qua nhóm lô, nâng trên mặt lô). */
+function hiliteMesh(mesh, id, { matran = lo3d.matranThe(mesh), nang = EDGE_Y + 0.05, vatLieu = hiFillMat } = {}) {
   clearHilite();
   const tris = featureTriangles(mesh.geometry, id);
   if (!tris.length) return;
@@ -460,22 +500,34 @@ function hiliteMesh(mesh, id) {
   const g = new THREE.Group();
   g.name = '_lo-chon';
   g.matrixAutoUpdate = false;
-  g.matrix.copy(lo3d.matranThe(mesh)).premultiply(new THREE.Matrix4().makeTranslation(0, EDGE_Y + 0.05, 0)); // có cả ma trận nhóm khi tile (đang đệm) chưa/không nằm trong nhóm
-  const f = new THREE.Mesh(fill, hiFillMat); f.renderOrder = 5;
+  g.matrix.copy(matran).premultiply(new THREE.Matrix4().makeTranslation(0, nang, 0)); // lô: có cả ma trận nhóm khi tile (đang đệm) chưa/không nằm trong nhóm
+  const f = new THREE.Mesh(fill, vatLieu); f.renderOrder = 5;
   const l = new THREE.LineSegments(line, hiLineMat); l.renderOrder = 6;
   g.add(f, l);
   stage.scene.add(g);
   hilite = g;
 }
+/** Chọn đối tượng hạ tầng (featureOf cls 'ha_tang'): tô sáng + doiTuongChon; bỏ chọn lô. */
+function chonHaTang(hit, f, lop) {
+  xem.picked = { ...f, lop };
+  hiliteMesh(hit.object, f.id, { matran: hit.object.matrixWorld, nang: 0, vatLieu: hiNgamMat });
+  cauNoi.set({ doiTuongChon: { cls: f.cls, row: f.row }, loChon: null });
+}
 function pick(clientX, clientY) {
   const ray = stage._ray(clientX, clientY);
+  // chế độ có lớp ngầm: tia xét lớp ngầm TRƯỚC mặt đất (mặt đất mờ không che ống)
+  const n = ngam?.chamNgam(ray) ?? null;
+  if (n && cauHinhCanh(cheDoHieuLuc(cauNoi.get())).hienNgam) { chonHaTang(n.hit, n.f, n.lop); return; }
   const all = xem.tiles['tat-ca'];
   const h1 = all ? ray.intersectObject(all.group, true).find(h => h.object.visible !== false) : null; // Raycaster không xét visible: bỏ nhà đang ẩn
   const f1 = featureOf(h1);
+  if (f1?.cls === 'ha_tang') { chonHaTang(h1, f1, 'tat-ca'); return; } // thiết bị nổi (lớp thiet-bi trong tat-ca): mọi chế độ
+  // thiết bị quy hoạch (qh-thiet-bi) nạp ở mọi chế độ khi bật Quy hoạch: chọn được nếu không bị nhà / công trình che
+  if (n && !f1 && (!h1 || n.hit.distance <= h1.distance + 1)) { chonHaTang(n.hit, n.f, n.lop); return; }
   if (f1 && f1.cls !== 'lo') {
     xem.picked = f1;
     const ma = f1.row?.ma_lo; // nhà có ma_lo; công trình chỉ có ma_cho_dat → bỏ chọn lô, giữ phân hệ
-    if (ma != null && ma !== '') { cauNoi.lenh.chonLo(ma); cauNoi.set({ phanHe: 'dat-dai' }); } else { clearHilite(); cauNoi.set({ loChon: null }); }
+    if (ma != null && ma !== '') { cauNoi.lenh.chonLo(ma); cauNoi.set({ phanHe: 'dat-dai', doiTuongChon: null }); } else { clearHilite(); cauNoi.set({ loChon: null, doiTuongChon: null }); }
     return;
   }
   const lo = xem.tiles.lo;
@@ -484,7 +536,7 @@ function pick(clientX, clientY) {
   if (f2 && (!h1 || h2.distance <= h1.distance + 1)) {
     xem.picked = f2;
     hiliteMesh(h2.object, f2.id);
-    cauNoi.set({ loChon: { ma: f2.row.ma_lo, hang: f2.row }, phanHe: 'dat-dai' });
+    cauNoi.set({ loChon: { ma: f2.row.ma_lo, hang: f2.row }, phanHe: 'dat-dai', doiTuongChon: null });
     return;
   }
   boChon();
@@ -500,7 +552,12 @@ function bindPicking() {
     pick(e.clientX, e.clientY);
   });
 }
-function boChon() { xem.picked = null; clearHilite(); if (cauNoi.get().loChon) cauNoi.set({ loChon: null }); }
+function boChon() {
+  xem.picked = null;
+  clearHilite();
+  const t = cauNoi.get();
+  if (t.loChon || t.doiTuongChon) cauNoi.set({ loChon: null, doiTuongChon: null });
+}
 window.addEventListener('keydown', e => { if (e.key === 'Escape') boChon(); });
 xem.pick = pick;
 
@@ -510,6 +567,10 @@ function tick(dt) {
   stage.camera.updateMatrixWorld();
   for (const t of Object.values(xem.tiles)) {
     if (!t) continue;
+    if (!t.hasCamera(stage.camera)) { // stage.setTopDown đổi camera: bộ nạp chỉ tính theo camera đang vẽ
+      for (const c of [...t.cameras]) t.deleteCamera(c);
+      t.setCamera(stage.camera);
+    }
     t.setResolutionFromRenderer(stage.camera, stage.renderer);
     t.update();
   }
@@ -557,6 +618,7 @@ async function load() {
   lotEdgeMat = new THREE.LineBasicMaterial({ color: EDGE_SODO });
   hiFillMat = new THREE.MeshBasicMaterial({ color: HILITE, transparent: true, opacity: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8, side: THREE.DoubleSide });
   hiLineMat = new THREE.LineBasicMaterial({ color: HILITE, depthTest: false, depthWrite: false, transparent: true });
+  hiNgamMat = new THREE.MeshBasicMaterial({ color: HILITE, transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8, side: THREE.DoubleSide });
 
   // khung: bán kính theo hộp vùng (thay bằng vùng xe chạy khi lớp duong-nuoc nạp), toàn cảnh theo hộp lô
   const bb = bboxOfVung(meta.vung, meta.goc);
@@ -575,7 +637,7 @@ async function load() {
   cauNoi.dangKyLenh({
     chonLo(ma) {
       const t = lo3d.tim(ma);
-      if (t) { hiliteMesh(t.mesh, t.id); cauNoi.set({ loChon: { ma, hang: t.hang } }); } else { clearHilite(); cauNoi.set({ loChon: { ma, hang: null } }); }
+      if (t) { hiliteMesh(t.mesh, t.id); cauNoi.set({ loChon: { ma, hang: t.hang }, doiTuongChon: null }); } else { clearHilite(); cauNoi.set({ loChon: { ma, hang: null }, doiTuongChon: null }); }
     },
     bayToiLo: ma => bayToi({ lo3d, stage, toast }, ma),
     toMauLo(bang) { mauYeuCau = bang && Object.keys(bang).length ? bang : null; apDungMau(); },
@@ -583,6 +645,12 @@ async function load() {
   xem.tiles['tat-ca'] = makeTiles('tat-ca');
   const thieu = ['lo', 'mat-phang'].filter(l => !meta.layers?.[l]);
   if (thieu.length) degrade(thieu);
+  ngam = taoNgam({
+    stage, makeTiles, mats, cauNoi, tiles: xem.tiles, imagery, coLop: layerOk,
+    datNha(hien) { if (nhaTheoCheDo !== hien) { nhaTheoCheDo = hien; apDungLop(); } },
+  });
+  xem.ngam = ngam;
+  if (meta.haTang && typeof meta.haTang === 'object') cauNoi.set({ haTang: meta.haTang });
   setNen(xem.nen === 'so-do' && !layerOk('mat-phang') ? 've-tinh' : xem.nen);
   bindPicking();
   $('status').hidden = true;

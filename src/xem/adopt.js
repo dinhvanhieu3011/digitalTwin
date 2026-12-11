@@ -10,9 +10,13 @@ import * as THREE from 'three';
 import { U, buildingMaterial, roadMaterial, waterMaterial, flatMaterial, lampMaterial, vehicleMaterial } from '../scene/materials.js';
 
 /** Tên vật liệu (bộ dựng tile) được thay bằng bản vá shader. */
-export const ADOPTED = Object.freeze(['nha', 'duong', 'cau', 'nuoc', 'mang-xanh', 'den', 'xe', 'duong-noi-bo', 'duong-ht']);
+export const ADOPTED = Object.freeze(['nha', 'duong', 'cau', 'nuoc', 'mang-xanh', 'den', 'xe', 'duong-noi-bo', 'duong-ht', 'ngam', 'ngam-qh']);
 /** Mặt phẳng: nhận bóng, không đổ bóng (như composeStatic: đường, nước, nền, mảng xanh). */
 const FLAT = new Set(['duong', 'nuoc', 'mang-xanh', 'nen', 'lo', 'duong-noi-bo', 'duong-ht']);
+/** Không đổ bóng: mặt phẳng + hạ tầng quy hoạch (vẽ mờ: bóng đặc của vật mờ trông sai). */
+const KHONG_BONG = new Set([...FLAT, 'ngam-qh']);
+/** Độ đục của hạ tầng quy hoạch (lớp qh-*). */
+export const NGAM_QH_MO = 0.35;
 const RENAME = { _ainfo: 'aInfo', _aroad: 'aRoad' };
 // bóng đèn #e8e2d0 ≈ 0,81 (đỏ, tuyến tính); cột/cần #5d636b ≈ 0,11
 const LAMP_BULB_R = 0.45;
@@ -32,9 +36,16 @@ export function makeMats() {
   // lớp giao thông hiện trạng (server/tiles/layer-giao-thong.mjs): mặt phẳng màu đỉnh theo trạng thái, cùng polygonOffset như đường
   const duongHt = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   duongHt.name = 'duong-ht';
+  // hạ tầng (server/tiles/layer-ha-tang.mjs): màu đỉnh theo bộ môn, hai mặt như vật liệu bộ dựng. `ngam` (lớp ngam-*, thiet-bi) đục;
+  // `ngam-qh` (lớp qh-*: đang làm + chưa làm) trong suốt, không ghi chiều sâu để thấy được tuyến đã làm phía sau.
+  const ngam = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
+  ngam.name = 'ngam';
+  const ngamQh = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide, transparent: true, opacity: NGAM_QH_MO, depthWrite: false });
+  ngamQh.name = 'ngam-qh';
   return {
     nha: buildingMaterial(), duong: roadMaterial(), cau, nuoc: waterMaterial(),
     'mang-xanh': flatMaterial('green'), den: lampMaterial(), xe: vehicleMaterial(), 'duong-noi-bo': noiBo, 'duong-ht': duongHt,
+    ngam, 'ngam-qh': ngamQh,
   };
 }
 
@@ -95,7 +106,7 @@ export function adoptMesh(mesh, mats) {
       }
     }
   }
-  mesh.castShadow = !FLAT.has(name);
+  mesh.castShadow = !KHONG_BONG.has(name);
   mesh.receiveShadow = true;
 }
 
