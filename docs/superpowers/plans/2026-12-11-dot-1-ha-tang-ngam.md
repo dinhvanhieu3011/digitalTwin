@@ -115,14 +115,20 @@ tests/e2e/dashboard.mjs                                           # SỬA: thêm
 - `xoay`: góc quay quanh trục đứng (rad, 0 = trục x cục bộ của vật trùng hướng Đông, dương ngược chiều kim đồng hồ nhìn từ trên).
 - `kt`: kích thước hộp bao theo trục riêng của vật (trước khi xoay), mét; `vt` là tâm mặt đáy.
 
-`data/du-an/<id>/ifc/ha-tang/mang-<bộ môn>.json` (5 file: 4 mạng nước + `dien-trung-the`):
+`data/du-an/<id>/ifc/ha-tang/mang-<bộ môn>.json` (5 file: 4 mạng nước + `dien-trung-the`), **mọi mạng dựng từ hình học** (quan hệ cổng của Revit đo được là vỡ vụn: cấp nước 255 thành phần theo cổng, 5 theo hình học):
 
 ```jsonc
-{ "boMon": "cap-nuoc", "nguon": "cong" /* hoặc "hinh-hoc" */,
-  "nut":  [{ "id": 0, "loai": "noi" /* noi | van | ho-ga | cua-xa | tru-cuu-hoa | tram-bom | rmu | tba | cuoi */, "ma": null, "x": 0, "y": 0, "z": 0 }],
-  "canh": [{ "id": 0, "ma": "<GlobalId ống>", "a": 0, "b": 1, "dn": 225, "dai": 12.31, "zA": 1.10, "zB": 1.09, "trangThai": "da-lam" }],
-  "thanhPhan": 3, "ghep": 0, "ngoGhep": 0.5 }
+{ "boMon": "cap-nuoc", "nguon": "hinh-hoc", "ngoGhep": 1.0, "ngoThietBi": 1.0,
+  "nut":  [{ "id": 0, "loai": "noi" /* noi | cuoi | van | ho-ga | cua-xa | tru-cuu-hoa | hop-tuoi | tram-bom | rmu | tba */,
+             "ma": null /* GlobalId thiết bị nếu nút là thiết bị */, "maKhac": [] /* thiết bị khác cùng nút */, "x": 0, "y": 0, "z": 0 }],
+  "canh": [{ "id": 0, "ma": "<ma đối tượng ống, có thể kèm #i>", "a": 0, "b": 1, "dn": 225, "dai": 12.31, "zA": 1.10, "zB": 1.09, "trangThai": "da-lam" }],
+  "thanhPhan": 5        /* số thành phần liên thông có ít nhất một cạnh */,
+  "tach": 0             /* số chỗ một đầu ống nối vào THÂN ống khác (ống bị tách thành hai cạnh cùng `ma`) */,
+  "thietBiRoi": 0       /* thiết bị không chạm ống nào: vẫn là nút, bậc 0, không tính vào thanhPhan */,
+  "vong": 0             /* cạnh bị bỏ vì hai đầu rơi vào cùng một nút */ }
 ```
+
+Hiệu chỉnh toạ độ theo file: `scripts/ifc/hieu-chinh.json` (`{ "<bộ môn>": { "dx": m, "dy": m, "ghiChu": … } }`), cộng vào toạ độ cục bộ khi xuất. Hiện chỉ `cap-nuoc`: dx +15,5, dy −203,0 (file 04_CapNuoc.ifc lệch so với 8 file còn lại; đo bằng khớp ống với các mạng khác).
 
 `data/du-an/<id>/ifc/cao-do-lo.json`: `{ "nguon": "nội suy từ mặt đường IFC, bán kính 40 m", "caoDoGoc": 2.1, "lo": { "CN-L-01": { "z": 2.31, "n": 14 } } }`.
 
