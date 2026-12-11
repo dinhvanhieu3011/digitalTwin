@@ -1,0 +1,9 @@
+node_modules/
+dist/
+data/
+tests/out/
+.env
+__pycache__/
+*.bak-*
+.playwright-mcp/
+.superpowers/
