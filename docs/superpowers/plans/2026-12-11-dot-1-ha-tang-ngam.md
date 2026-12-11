@@ -105,11 +105,12 @@ tests/e2e/dashboard.mjs                                           # SỬA: thêm
     { "ma": "<GlobalId>", "lop": "IfcValve", "loai": "van", "tenLoai": "Van cổng D250", "dn": 250,
       "trangThai": "da-lam", "vt": [x, y, zDay], "kt": [dx, dy, dz], "xoay": 0.52 }
   ],
-  "thongKe": { "tong": 1356, "theoLoai": { "ong": 550 }, "theoTrangThai": { "da-lam": 0 }, "boQua": 0, "canhBao": [] }
+  "thongKe": { "tong": 1356, "theoLoai": { "ong": 550 }, "theoTrangThai": { "da-lam": 0 }, "boQua": 0, "phanPhu": 0 /* đầu nối cống bị bỏ khi tách khúc */, "canhBao": [] }
 }
 ```
 
-- `dn`, `vatLieu`, `caoDoDay`: `null` khi không suy ra được. `dn` đọc từ tên loại bằng `(?:DN|D)\s*(\d{2,4})`; không khớp thì lấy `round(2 × bán kính × 1000)` cho loại có trục, còn lại `null`.
+- `caoDoDay` luôn tính từ hình: `min(z hai đầu trục) − banKinh` (không đọc `InvertElevation`: ở mạng thoát thải số đó lệch 2,525 m so với hình).
+- `dn`, `vatLieu`: `null` khi không suy ra được. `dn` đọc từ tên loại bằng `(?:DN|D)\s*(\d{2,4})`; không khớp thì lấy `round(2 × bán kính × 1000)` cho loại có trục, còn lại `null`.
 - `vatLieu`: `HDPE` | `uPVC` | `BTCT` (cống, hố ga thoát mưa) | `Thép` | `PVC` (ống luồn) | `null`, suy từ tên loại.
 - `xoay`: góc quay quanh trục đứng (rad, 0 = trục x cục bộ của vật trùng hướng Đông, dương ngược chiều kim đồng hồ nhìn từ trên).
 - `kt`: kích thước hộp bao theo trục riêng của vật (trước khi xoay), mét; `vt` là tâm mặt đáy.
