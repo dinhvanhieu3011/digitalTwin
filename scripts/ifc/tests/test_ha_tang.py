@@ -82,7 +82,8 @@ def test_ong_nam_ngang(ifc_mau):
     assert abs(b[1] - a[1]) < 1e-6
     assert o['banKinh'] == pytest.approx(0.1125, abs=1e-6)
     assert o['dn'] == 225
-    assert o['caoDoDay'] == pytest.approx(1.1011, abs=1e-4)
+    # pset InvertElevation trong file mẫu cố ý lệch (3626,1 mm): caoDoDay luôn theo hình học
+    assert o['caoDoDay'] == pytest.approx(1.1011, abs=1e-3)
     assert o['dai'] == pytest.approx(12.0, abs=1e-3)
     assert o['loai'] == 'ong' and o['vatLieu'] == 'HDPE'
     assert a[0] == pytest.approx(0.0, abs=1e-3) and a[1] == pytest.approx(0.0, abs=1e-3)
@@ -152,3 +153,31 @@ def test_cong_cua(ifc_mau):
     c = ha_tang.cong_cua(f)[ong.id()]
     assert len(c) == 2
     assert c[1][0] - c[0][0] == pytest.approx(12000.0, abs=1e-3)
+
+
+def test_cong_nhieu_khuc_tach_theo_phan(ifc_mau_nhieu_phan):
+    ds, tk = ha_tang.doc_doi_tuong(ifc_mau_nhieu_phan, 'thoat-mua', local_tinh_tien)
+    chu_l = sorted((o for o in ds if o['tenLoai'] == 'CongNgang_So99'), key=lambda o: o['ma'])
+    assert [o['ma'].split('#')[1] for o in chu_l] == ['1', '2']
+    assert len({o['ma'].split('#')[0] for o in chu_l}) == 1
+    a, b = chu_l[0]['truc'], chu_l[1]['truc']
+    assert abs(a[1][0] - a[0][0]) == pytest.approx(5.0, abs=0.05) and abs(a[1][1] - a[0][1]) < 0.05
+    assert abs(b[1][1] - b[0][1]) == pytest.approx(5.0, abs=0.05) and abs(b[1][0] - b[0][0]) < 0.05
+    assert not [c for c in tk['canhBao'] if 'CongNgang_So99' in c]
+    assert all(len(o['truc']) == 2 for o in chu_l)
+
+
+def test_cong_mot_khoi_bi_uon_co_canh_bao(ifc_mau_nhieu_phan):
+    ds, tk = ha_tang.doc_doi_tuong(ifc_mau_nhieu_phan, 'thoat-mua', local_tinh_tien)
+    uon = [o for o in ds if o['tenLoai'] == 'CongNgang_So98']
+    assert len(uon) == 1 and '#' not in uon[0]['ma']  # một phần: giữ ma nguyên
+    assert len(tk['canhBao']) == 1
+    assert uon[0]['ma'] in tk['canhBao'][0] and 'CongNgang_So98' in tk['canhBao'][0]
+
+
+def test_hop_bao_diem_gom_moi_phan_cua_hinh_goc(ifc_mau_nhieu_phan):
+    ds, _ = ha_tang.doc_doi_tuong(ifc_mau_nhieu_phan, 'dien-ha-the', local_tinh_tien)
+    tu = _theo_ten(ds, 'TuDien')
+    assert tu['kt'][2] == pytest.approx(4.0, abs=0.01)
+    assert tu['kt'][0] == pytest.approx(0.5, abs=0.01)
+    assert tu['vt'][2] == pytest.approx(0.8, abs=0.01)

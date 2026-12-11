@@ -71,6 +71,20 @@ def _hop_gop(f, ctx, dx, dy, dz):
     return f.create_entity('IfcRepresentationMap', MappingOrigin=_truc(f, (0, 0, 0)), MappedRepresentation=rep)
 
 
+def _khoi(f, profile, o, depth):
+    return f.create_entity('IfcExtrudedAreaSolid', SweptArea=profile, Position=_truc(f, o),
+                           ExtrudedDirection=_huong(f, 0, 0, 1), Depth=float(depth))
+
+def _hop_khoi(f, dx, dy, dz, o):
+    """Phần hình là hộp dx×dy×dz (mm), tâm mặt đáy ở `o`."""
+    return _khoi(f, f.create_entity('IfcRectangleProfileDef', ProfileType='AREA', XDim=float(dx), YDim=float(dy)), o, dz)
+
+def _ban_do(f, ctx, phan):
+    """IfcRepresentationMap gồm nhiều phần (IfcExtrudedAreaSolid), như hình gốc nhiều khối của Revit."""
+    rep = f.create_entity('IfcShapeRepresentation', ContextOfItems=ctx, RepresentationIdentifier='Body',
+                          RepresentationType='SweptSolid', Items=list(phan))
+    return f.create_entity('IfcRepresentationMap', MappingOrigin=_truc(f, (0, 0, 0)), MappedRepresentation=rep)
+
 def _them_mapped(f, cls, ten, ban_do, o, goc=0.0):
     tgt = f.create_entity('IfcCartesianTransformationOperator3D', LocalOrigin=_diem(f, 0, 0, 0), Scale=1.0)
     item = f.create_entity('IfcMappedItem', MappingSource=ban_do, MappingTarget=tgt)
@@ -80,18 +94,22 @@ def _them_mapped(f, cls, ten, ban_do, o, goc=0.0):
                            Representation=f.create_entity('IfcProductDefinitionShape', Representations=[rep]))
 
 
-@pytest.fixture
-def ifc_mau(tmp_path):
+def _khung():
     f = ifcopenshell.file(schema='IFC4')
     prj = ifcopenshell.api.run('root.create_entity', f, ifc_class='IfcProject', name='Mau')
     ifcopenshell.api.run('unit.assign_unit', f, units=[ifcopenshell.api.run('unit.add_si_unit', f, unit_type='LENGTHUNIT', prefix='MILLI')])
     model = ifcopenshell.api.run('context.add_context', f, context_type='Model')
     ctx = ifcopenshell.api.run('context.add_context', f, context_type='Model', context_identifier='Body',
                                target_view='MODEL_VIEW', parent=model)
+    return f, ctx
+
+@pytest.fixture
+def ifc_mau(tmp_path):
+    f, ctx = _khung()
     e0, n0 = GOC_E * 1000, GOC_N * 1000  # mm
 
     # ống nằm ngang HDPE_DN225, đùn 12 m về phía Đông, có InvertElevation
-    ong, cong_ong = _them_ong(f, ctx, 'Pipe Types:HDPE_DN225:1', (e0, n0, 1101.1 + 112.5), (1, 0, 0), 12000, 112.5, invert=1101.1)
+    ong, cong_ong = _them_ong(f, ctx, 'Pipe Types:HDPE_DN225:1', (e0, n0, 1101.1 + 112.5), (1, 0, 0), 12000, 112.5, invert=3626.1)  # pset lệch 2,525 m so với hình, như file thoát thải thật
     # ống thẳng đứng dài 800 mm, không InvertElevation, tên không có DN
     _them_ong(f, ctx, 'Pipe Types:uPVC_Tien Phong - PN8:2', (e0 + 20000, n0, 500.0), (0, 0, 1), 800, 50.0)
     # ống 50 mm
@@ -110,5 +128,26 @@ def ifc_mau(tmp_path):
     _them_mapped(f, 'IfcBuildingElementProxy', 'Thảm cỏ trồng tập trung GD5:Thảm cỏ trồng tập trung GD5:7', _hop_gop(f, ctx, 1000, 1000, 100), (e0 + 60000, n0, 0.0))
     f.create_entity('IfcBuildingElementProxy', GlobalId=ifcopenshell.guid.new(), Name='Proxy rỗng:8', ObjectPlacement=_vi_tri(f, (0, 0, 0)))
     duong_dan = str(tmp_path / 'mau.ifc')
+    f.write(duong_dan)
+    return duong_dan
+
+
+@pytest.fixture
+def ifc_mau_nhieu_phan(tmp_path):
+    """Hình gốc nhiều phần: cống chữ L hai khúc, cống một khối bị uốn chữ L, thiết bị xếp chồng hộp đế và cột."""
+    f, ctx = _khung()
+    e0, n0 = GOC_E * 1000, GOC_N * 1000
+    # cống hai khúc vuông góc: khúc A dọc x (0..5 m), khúc B dọc y (0,2..5,2 m), mặt cắt 0,4×0,4 m
+    chu_l = _ban_do(f, ctx, [_hop_khoi(f, 5000, 400, 400, (2500, 200, 0)), _hop_khoi(f, 400, 5000, 400, (4800, 2700, 0))])
+    _them_mapped(f, 'IfcBuildingElementProxy', 'CongNgang_So99:CongNgang_So99:1', chu_l, (e0, n0, 500.0))
+    # cống một khối nhưng đường bao chữ L (5×5 m) → trục thẳng không khớp
+    pf = f.create_entity('IfcArbitraryClosedProfileDef', ProfileType='AREA', OuterCurve=f.create_entity(
+        'IfcPolyline', Points=[_diem(f, *p) for p in ((0, 0), (5000, 0), (5000, 5000), (4600, 5000), (4600, 400), (0, 400), (0, 0))]))
+    _them_mapped(f, 'IfcBuildingElementProxy', 'CongNgang_So98:CongNgang_So98:2', _ban_do(f, ctx, [_khoi(f, pf, (0, 0, 0), 400)]),
+                 (e0 + 20000, n0, 500.0))
+    # tủ điện: đế 0,5×0,5×1,0 m, cột 0,2×0,2×3,0 m chồng lên trên
+    xep = _ban_do(f, ctx, [_hop_khoi(f, 500, 500, 1000, (0, 0, 0)), _hop_khoi(f, 200, 200, 3000, (0, 0, 1000))])
+    _them_mapped(f, 'IfcBuildingElementProxy', 'TuDien:TuDien:3', xep, (e0 + 40000, n0, 800.0))
+    duong_dan = str(tmp_path / 'nhieu-phan.ifc')
     f.write(duong_dan)
     return duong_dan

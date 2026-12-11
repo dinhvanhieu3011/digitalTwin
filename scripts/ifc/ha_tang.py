@@ -12,7 +12,6 @@ from functools import cached_property
 import numpy as np
 import ifcopenshell
 import ifcopenshell.geom
-import ifcopenshell.util.element as ue
 import ifcopenshell.util.placement as up
 import ifcopenshell.util.unit as uu
 
@@ -145,12 +144,13 @@ def _hom(m, p):
 
 
 class _HinhGoc:
-    """Đỉnh của một hình gốc (mét, theo hệ của hình): hộp bao và trục chính, tính một lần."""
+    """Đỉnh của một hình gốc (mét, theo hệ của hình), gồm mọi phần (Items) của nó: hộp bao và trục chính, tính một lần."""
 
-    def __init__(self, dinh):
-        self.dinh = np.asarray(dinh, float).reshape(-1, 3)
-        if not len(self.dinh):
+    def __init__(self, phan):
+        self.phan = [np.asarray(p, float).reshape(-1, 3) for p in phan if len(p)]
+        if not self.phan:
             raise ValueError('hình rỗng')
+        self.dinh = np.vstack(self.phan)
 
     @cached_property
     def hop(self):
@@ -166,6 +166,25 @@ class _HinhGoc:
         toa = (self.dinh - tam) @ truc.T
         return tam, truc, toa.min(0), toa.max(0)
 
+    @cached_property
+    def cac_phan(self):
+        """Từng phần của hình gốc như một hình riêng (một phần: chính nó)."""
+        return [self] if len(self.phan) == 1 else [_HinhGoc([p]) for p in self.phan]
+
+    @cached_property
+    def truc_dai(self):
+        """(hai đầu theo hệ hình, bán kính theo cạnh ngang nhỏ nhất, độ lệch p95 của đỉnh so với trục): trục dài nhất của hộp bao có hướng."""
+        tam, truc, lo, hi = self.pca
+        dai = hi - lo
+        k = int(np.argmax(dai))
+        mid = (lo + hi) / 2
+        diem = []
+        for v in (lo[k], hi[k]):
+            toa = mid.copy()
+            toa[k] = v
+            diem.append(tam + toa @ truc)
+        ngang = np.delete((self.dinh - tam) @ truc.T - mid, k, axis=1)
+        return diem, float(np.delete(dai, k).min()) / 2, float(np.percentile(np.hypot(ngang[:, 0], ngang[:, 1]), 95))
 
 class _Doc:
     """Trạng thái đọc một file IFC: đơn vị, bộ nhớ đệm hình gốc, cổng nối."""
@@ -208,11 +227,15 @@ class _Doc:
         thân = [r for r in reps if r.RepresentationIdentifier == 'Body'] or list(reps)
         return [i for r in thân for i in r.Items]
 
-    def _dinh(self, rep):
-        its = rep.Items
-        if all(i.is_a('IfcTessellatedFaceSet') for i in its):
-            return np.vstack([np.array(i.Coordinates.CoordList, float) for i in its]) * self.scale
-        return np.array(ifcopenshell.geom.create_shape(self.st, rep).verts, float).reshape(-1, 3)
+    def _dinh_phan(self, rep):
+        """Đỉnh (m) của từng phần (Item) của một representation."""
+        kq = []
+        for it in rep.Items:
+            if it.is_a('IfcTessellatedFaceSet'):
+                kq.append(np.array(it.Coordinates.CoordList, float) * self.scale)
+            else:
+                kq.append(np.array(ifcopenshell.geom.create_shape(self.st, it).verts, float).reshape(-1, 3))
+        return kq
 
     def hinh(self, el):
         """→ (_HinhGoc, ma trận hình→phần tử). Hình gốc dùng chung chỉ dựng một lần."""
@@ -220,10 +243,10 @@ class _Doc:
             if it.is_a('IfcMappedItem'):
                 src = it.MappingSource
                 if src.id() not in self.goc:
-                    self.goc[src.id()] = _HinhGoc(self._dinh(src.MappedRepresentation))
+                    self.goc[src.id()] = _HinhGoc(self._dinh_phan(src.MappedRepresentation))
                 t = up.get_cartesiantransformationoperator3d(it.MappingTarget) @ np.linalg.inv(up.get_axis2placement(src.MappingOrigin))
                 return self.goc[src.id()], _met(t, self.scale)
-        return _HinhGoc(np.array(ifcopenshell.geom.create_shape(self.st, el).geometry.verts, float).reshape(-1, 3)), np.eye(4)
+        return _HinhGoc([np.array(ifcopenshell.geom.create_shape(self.st, el).geometry.verts, float).reshape(-1, 3)]), np.eye(4)
 
     # --- trục
     def truc_dun(self, el, m):
@@ -247,20 +270,15 @@ class _Doc:
         return None
 
     def truc_hop(self, el, m):
-        """Trục dài nhất của hộp bao có hướng (PCA hình gốc) → (hai đầu thế giới (m), bán kính theo cạnh ngang nhỏ nhất)."""
+        """Trục dài nhất của hộp bao có hướng (PCA mọi phần của hình gốc) → (hai đầu thế giới (m), bán kính theo cạnh ngang nhỏ nhất)."""
         hg, t = self.hinh(el)
-        tam, truc, lo, hi = hg.pca
-        dai = hi - lo
-        k = int(np.argmax(dai))
-        mid = (lo + hi) / 2
-        diem = []
-        for v in (lo[k], hi[k]):
-            toa = mid.copy()
-            toa[k] = v
-            diem.append(_hom(m @ t, tam + toa @ truc))
-        ngang = np.delete(dai, k)
-        return diem, float(ngang.min()) / 2
+        diem, r, _ = hg.truc_dai
+        return [_hom(m @ t, p) for p in diem], r
 
+    def truc_cac_phan(self, el, m):
+        """Mỗi phần của hình gốc một trục → [(hai đầu thế giới (m), bán kính, độ lệch p95)]."""
+        hg, t = self.hinh(el)
+        return [([_hom(m @ t, p) for p in ph.truc_dai[0]], ph.truc_dai[1], ph.truc_dai[2]) for ph in hg.cac_phan]
 
 def _lam_tron(v, n=4):
     return None if v is None else round(float(v), n)
@@ -270,13 +288,12 @@ def _dai(truc):
     return sum(math.dist(a, b) for a, b in zip(truc, truc[1:]))
 
 
-def _doi_tuong_truc(el, loai, ten, bo_mon, truc, ban_kinh, dn, ma=None, cao_do_day=None):
+def _doi_tuong_truc(el, loai, ten, bo_mon, truc, ban_kinh, dn, ma=None):
     ten_l = ten_loai(ten)
     dn = dn if dn is not None else doc_dn(ten_l)
     if dn is None:
         dn = round(2 * ban_kinh * 1000)
-    if cao_do_day is None:
-        cao_do_day = min(p[2] for p in truc) - ban_kinh
+    cao_do_day = min(p[2] for p in truc) - ban_kinh  # luôn theo hình: InvertElevation lệch hệ cao độ ở file thoát thải
     return {
         'ma': ma or el.GlobalId, 'lop': el.is_a(), 'loai': loai, 'tenLoai': ten_l, 'dn': dn,
         'vatLieu': doc_vat_lieu(bo_mon, ten_l),
@@ -294,20 +311,24 @@ def _ong(d, el, loai, ten, bo_mon):
         kq = d.truc_hop(el, m)
     pts, r = kq
     truc = d.cuc_bo(pts)
-    invert = ue.get_psets(el, psets_only=True).get('Pset_PipeSegmentOccurrence', {}).get('InvertElevation')
     d.ban_kinh[el.id()] = r
-    return [_doi_tuong_truc(el, loai, ten, bo_mon, truc, r, None,
-                            cao_do_day=invert * d.scale if invert is not None else None)]
+    return [_doi_tuong_truc(el, loai, ten, bo_mon, truc, r, None)]
 
-
-def _cong(d, el, ten, bo_mon):
-    pts, r = d.truc_hop(el, d.vi_tri(el))
+def _cong(d, el, ten, bo_mon, canh_bao):
+    """Cống: mỗi phần của hình gốc một trục; nhiều phần thì `ma#1`, `ma#2`…. Phần cong quá mức thì ghi cảnh báo, vẫn giữ."""
     dn = doc_dn(ten_loai(ten))
-    if dn is not None and 'than_cong' not in _chuan(ten).lower() and 'thancong' not in _chuan(ten).lower():
-        r = dn / 2000
-    d.ban_kinh[el.id()] = r
-    return [_doi_tuong_truc(el, 'cong', ten, bo_mon, d.cuc_bo(pts), r, dn)]
-
+    cho_hop = 'than_cong' in _chuan(ten).lower() or 'thancong' in _chuan(ten).lower()
+    cac = d.truc_cac_phan(el, d.vi_tri(el))
+    kq = []
+    for i, (pts, r, lech) in enumerate(cac, 1):
+        if dn is not None and not cho_hop:
+            r = dn / 2000
+        if lech > max(3 * r, 1.0):
+            canh_bao.append(f'{el.GlobalId} ({ten_loai(ten)}): hình không thẳng, độ lệch p95 {lech:.2f} m so với trục')
+        ma = el.GlobalId if len(cac) == 1 else f'{el.GlobalId}#{i}'
+        kq.append(_doi_tuong_truc(el, 'cong', ten, bo_mon, d.cuc_bo(pts), r, dn, ma=ma))
+    d.ban_kinh[el.id()] = max(o['banKinh'] for o in kq)
+    return kq
 
 def _ban_kinh_noi(d, port):
     """Bán kính lớn nhất của các ống nối vào cổng này; không có → None."""
@@ -375,7 +396,7 @@ def doc_doi_tuong(ifc_path, bo_mon, local):
             if loai in ('ong', 'ong-luon'):
                 kq = _ong(d, el, loai, ten, bo_mon)
             elif loai == 'cong':
-                kq = _cong(d, el, ten, bo_mon)
+                kq = _cong(d, el, ten, bo_mon, canh_bao)
             else:
                 kq = _diem(d, el, loai, ten, bo_mon)
         except Exception as e:  # hình hỏng: bỏ phần tử, ghi cảnh báo
