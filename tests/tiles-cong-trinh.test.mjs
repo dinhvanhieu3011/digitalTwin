@@ -647,17 +647,19 @@ test('dữ liệu thật Sông Khoai (bỏ qua nếu không có data/du-an/songk
   assert.deepEqual([...leafIds].sort(), [...coarseIds].sort(), 'mỗi chỗ một hộp thô + một bản đầy đủ');
 });
 
-test('công trình z = 0 trên lô có cao độ: nâng theo yCanh; z ≠ 0: giữ nguyên; lô không có trong bảng: giữ nguyên', async () => {
+test('công trình trên lô có cao độ: luôn đặt ở z + yCanh (z là độ lệch so với mặt lô); lô không có trong bảng / không lô: giữ z; nhiều lô: lô đầu có trong bảng', async () => {
   const glb = await boxGlb([10, 4, 20]);
   const a = asset('mh-a', 'a.glb', [10, 4, 20]);
   const canh = {
     thuVien: [a],
-    lo: [{ id: 'lo-1', ma: 'CN-01' }, { id: 'lo-2', ma: 'CN-02' }],
+    lo: [{ id: 'lo-1', ma: 'CN-01' }, { id: 'lo-2', ma: 'CN-02' }, { id: 'lo-3', ma: 'CN-03' }],
     congTrinh: [
-      ct('ct-0', 'mh-a', 10, 10, { lo: ['lo-1'] }),            // z = 0 trên lô có cao độ → nâng
-      ct('ct-z', 'mh-a', 60, 10, { lo: ['lo-1'], z: 3 }),      // z riêng → giữ
-      ct('ct-k', 'mh-a', 110, 10, { lo: ['lo-2'] }),           // lô không có trong bảng → giữ 0
-      ct('ct-n', 'mh-a', 160, 10),                              // không thuộc lô nào → giữ 0
+      ct('ct-0', 'mh-a', 10, 10, { lo: ['lo-1'] }),                     // z = 0 trên lô yCanh 0,5 → 0,5
+      ct('ct-am', 'mh-a', 60, 10, { lo: ['lo-2'], z: -3.1 }),           // z = −3,1 trên lô yCanh 2,5 → −0,6
+      ct('ct-k', 'mh-a', 110, 10, { lo: ['lo-3'], z: 1.2 }),            // lô không có trong bảng → 1,2
+      ct('ct-n', 'mh-a', 160, 10, { z: 1.2 }),                          // không thuộc lô nào → 1,2
+      ct('ct-2', 'mh-a', 210, 10, { lo: ['lo-3', 'lo-1'], z: 2 }),      // hai lô, chỉ lô thứ hai có trong bảng → 2 + 0,5
+      ct('ct-h', 'mh-a', 260, 10, { lo: ['lo-1', 'lo-2'], z: 0 }),      // cả hai có: lô đầu → 0,5 (không cộng dồn)
     ],
   };
   const dayCua = async caoDoLo => {
@@ -666,19 +668,20 @@ test('công trình z = 0 trên lô có cao độ: nâng theo yCanh; z ≠ 0: gi�
     const out = {};
     for (const { t } of list) {
       if (!t.content || t.children) continue; // chỉ lá (bản đầy đủ)
-      const { doc, rows } = await rowsOf(glbs.get(t.content.uri));
+      const { doc } = await rowsOf(glbs.get(t.content.uri));
       for (const p of primsOf(doc)) out[p.node.getName()] = Math.min(...p.verts.map(v => v.y));
-      assert.ok(rows.length >= 1);
     }
     return out;
   };
-  const truoc = await dayCua(null), rong = await dayCua(new Map()), sau = await dayCua(new Map([['CN-01', 0.5]]));
-  assert.deepEqual(Object.keys(truoc).sort(), ['ct-0', 'ct-k', 'ct-n', 'ct-z']);
+  const truoc = await dayCua(null), rong = await dayCua(new Map()), sau = await dayCua(new Map([['CN-01', 0.5], ['CN-02', 2.5]]));
+  assert.deepEqual(Object.keys(truoc).sort(), ['ct-0', 'ct-2', 'ct-am', 'ct-h', 'ct-k', 'ct-n']);
   assert.deepEqual(rong, truoc, 'bảng rỗng: như không truyền');
   const tol = 1e-3;
-  near(truoc['ct-0'], 0, tol); near(truoc['ct-z'], 3, tol);
-  near(sau['ct-0'], 0.5, tol, 'z = 0 trên lô CN-01 → nâng 0,5');
-  near(sau['ct-z'], 3, tol, 'z riêng giữ nguyên');
-  near(sau['ct-k'], 0, tol, 'lô CN-02 không có trong bảng');
-  near(sau['ct-n'], 0, tol, 'không thuộc lô');
+  near(truoc['ct-0'], 0, tol); near(truoc['ct-am'], -3.1, tol);
+  near(sau['ct-0'], 0.5, tol, 'z = 0 trên lô yCanh 0,5');
+  near(sau['ct-am'], -0.6, tol, 'z = −3,1 trên lô yCanh 2,5 → z + yCanh, không phải −3,1');
+  near(sau['ct-k'], 1.2, tol, 'lô không có trong bảng');
+  near(sau['ct-n'], 1.2, tol, 'không thuộc lô');
+  near(sau['ct-2'], 2.5, tol, 'lô đầu không có trong bảng → dùng lô thứ hai');
+  near(sau['ct-h'], 0.5, tol, 'cả hai lô có: dùng lô đầu');
 });

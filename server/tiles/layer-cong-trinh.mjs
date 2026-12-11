@@ -371,7 +371,7 @@ async function encodeLeaf(units) {
  * Chỗ đặt hợp lệ: `trangThai !== 'cho-dat'`, `moHinh` có trong `canh.thuVien`, tệp mẫu đọc được (`readModel(file)` → Buffer;
  * null / ném lỗi / GLB hỏng / không có hình → bỏ), toạ độ hữu hạn. Mỗi chỗ đặt bị bỏ (trừ 'cho-dat') → `log` đúng một lần, có mã
  * chỗ đặt, theo thứ tự `canh.congTrinh`. Mỗi tệp mẫu chỉ đọc một lần.
- * `caoDoLo` (Map<mã lô, yCanh>, tuỳ chọn): chỗ đặt có z = 0 thuộc lô có trong bảng được nâng yCanh; z ≠ 0 giữ nguyên.
+ * `caoDoLo` (Map<mã lô, yCanh>, tuỳ chọn): chỗ đặt thuộc lô có trong bảng luôn đặt ở z + yCanh (z là độ lệch so với mặt lô).
  * Thuộc tính mỗi chỗ đặt (STRING): ma_cho_dat, ma_mo_hinh, ten_mo_hinh, loai (loaiOf của mẫu).
  * → LayerInfo { dir, bytes, files, box, tiles } | null (không chỗ đặt hợp lệ; không tạo thư mục).
  * Một lá vượt MAX_LEAF_BYTES → ném lỗi nêu mã chỗ đặt (lá chỉ một chỗ: chính mẫu đó quá lớn).
@@ -380,9 +380,14 @@ export async function buildCongTrinhLayer(canh, { proj, readModel, outDir, log =
   if (!outDir) throw new TypeError('buildCongTrinhLayer: thiếu outDir');
   if (!proj || typeof readModel !== 'function') throw new TypeError('buildCongTrinhLayer: thiếu proj / readModel');
   const assets = new Map((canh?.thuVien ?? []).map(a => [a.id, a]));
-  // cao độ lô: chỗ đặt có `lo[0]` (id lô) → mã lô (canh.lo) → yCanh; z riêng khác 0 (người đặt chỉnh tay) giữ nguyên, z = 0 nâng theo lô
+  // cao độ lô: `ct.z` là độ lệch so với mặt lô (công cụ tự đặt ghi z âm ≈ −3 m), nên chỗ đặt trên lô có trong caoDoLo luôn ở z + yCanh.
+  // Chỗ đặt ghi nhiều lô: lô đầu tiên có trong bảng (id lô → mã qua canh.lo → yCanh). Không có lô / lô ngoài bảng: giữ z.
   const maLo = new Map((canh?.lo ?? []).map(l => [l.id, String(l.ma)]));
-  const nangOf = ct => (caoDoLo?.size && !ct.z ? caoDoLo.get(maLo.get(ct.lo?.[0])) ?? 0 : 0);
+  const nangOf = ct => {
+    if (!caoDoLo?.size) return 0;
+    for (const id of ct.lo ?? []) { const y = caoDoLo.get(maLo.get(id)); if (y !== undefined) return y; }
+    return 0;
+  };
   const placed = (canh?.congTrinh ?? []).filter(ct => ct && ct.trangThai !== 'cho-dat');
   if (!placed.length) return null;
 
