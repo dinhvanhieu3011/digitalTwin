@@ -11,7 +11,7 @@
   --accent: #ff7a45;
   --accent-soft: rgba(255, 122, 69, 0.16);
   --bad: #ff5546;
-  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }

@@ -4,6 +4,7 @@
 // Tile được đặt về hệ cục bộ của cảnh (frame.js) nên dùng chung camera, Stage, imagery. Ba bộ nạp TilesRenderer (chung bộ đệm
 // LRU / hàng tải mặc định của thư viện): `tat-ca` (đường-nước, nhà, cây-đèn, công trình), `lo` (viền lô + bấm chọn lô), `mat-phang`
 // (chỉ nền Sơ đồ). Mỗi tile nạp xong: adoptScene gắn lại vật liệu vá shader dùng chung (cửa sổ, vạch đường, sóng nước, đèn đêm).
+import '../font/inter.css';
 import './xem.css';
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';

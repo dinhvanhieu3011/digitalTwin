@@ -10,7 +10,7 @@
   --db-la: #7CC4A0;
   --db-xam: #7D838B;
   position: fixed; inset: 0; z-index: 30; overflow: hidden; pointer-events: none;
-  font-family: Inter, system-ui, 'Segoe UI', sans-serif; color: var(--db-chu);
+  font-family: 'Inter Variable', Inter, system-ui, 'Segoe UI', sans-serif; color: var(--db-chu);
 }
 .db-khung { position: absolute; left: 50%; top: 50%; transform-origin: center center; }
 .db-khung > * { pointer-events: auto; }
