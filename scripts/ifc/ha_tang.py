@@ -130,6 +130,20 @@ def cong_cua(f):
             for eid, ports in _cong_theo_phan_tu(f).items()}
 
 
+def do_thi_cong(f, local):
+    """Cổng và quan hệ nối cổng của file IFC, toạ độ mét cục bộ (cùng phép đổi như `doc_doi_tuong`).
+
+    → (cong, noi): `cong[id cổng] = (id phần tử, (x, y, z))`; `noi` = [(id cổng, id cổng)] mỗi IfcRelConnectsPorts."""
+    d = _Doc(f, local)
+    cong = {}
+    for eid, ports in d.cong.items():
+        for p in ports:
+            w = up.get_local_placement(p.ObjectPlacement)[:3, 3] * d.scale
+            cong[p.id()] = (eid, tuple(float(v) for v in d.cuc_bo(w)[0]))
+    noi = [(rel.RelatingPort.id(), rel.RelatedPort.id()) for rel in f.by_type('IfcRelConnectsPorts')]
+    return cong, noi
+
+
 # ---------------------------------------------------------------- hình học
 
 def _met(m, scale):
