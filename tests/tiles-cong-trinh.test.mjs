@@ -646,3 +646,39 @@ test('dữ liệu thật Sông Khoai (bỏ qua nếu không có data/du-an/songk
   assert.equal(leafIds.length + logs.length, shown.length, 'mỗi chỗ đặt: ở đúng một lá hoặc bị log');
   assert.deepEqual([...leafIds].sort(), [...coarseIds].sort(), 'mỗi chỗ một hộp thô + một bản đầy đủ');
 });
+
+test('công trình z = 0 trên lô có cao độ: nâng theo yCanh; z ≠ 0: giữ nguyên; lô không có trong bảng: giữ nguyên', async () => {
+  const glb = await boxGlb([10, 4, 20]);
+  const a = asset('mh-a', 'a.glb', [10, 4, 20]);
+  const canh = {
+    thuVien: [a],
+    lo: [{ id: 'lo-1', ma: 'CN-01' }, { id: 'lo-2', ma: 'CN-02' }],
+    congTrinh: [
+      ct('ct-0', 'mh-a', 10, 10, { lo: ['lo-1'] }),            // z = 0 trên lô có cao độ → nâng
+      ct('ct-z', 'mh-a', 60, 10, { lo: ['lo-1'], z: 3 }),      // z riêng → giữ
+      ct('ct-k', 'mh-a', 110, 10, { lo: ['lo-2'] }),           // lô không có trong bảng → giữ 0
+      ct('ct-n', 'mh-a', 160, 10),                              // không thuộc lô nào → giữ 0
+    ],
+  };
+  const dayCua = async caoDoLo => {
+    const info = await buildCongTrinhLayer(canh, { proj: P, readModel: reader({ 'a.glb': glb }).readModel, outDir: await tmpDir(), ...(caoDoLo ? { caoDoLo } : {}) });
+    const { glbs, list } = await checkLayer(info);
+    const out = {};
+    for (const { t } of list) {
+      if (!t.content || t.children) continue; // chỉ lá (bản đầy đủ)
+      const { doc, rows } = await rowsOf(glbs.get(t.content.uri));
+      for (const p of primsOf(doc)) out[p.node.getName()] = Math.min(...p.verts.map(v => v.y));
+      assert.ok(rows.length >= 1);
+    }
+    return out;
+  };
+  const truoc = await dayCua(null), rong = await dayCua(new Map()), sau = await dayCua(new Map([['CN-01', 0.5]]));
+  assert.deepEqual(Object.keys(truoc).sort(), ['ct-0', 'ct-k', 'ct-n', 'ct-z']);
+  assert.deepEqual(rong, truoc, 'bảng rỗng: như không truyền');
+  const tol = 1e-3;
+  near(truoc['ct-0'], 0, tol); near(truoc['ct-z'], 3, tol);
+  near(sau['ct-0'], 0.5, tol, 'z = 0 trên lô CN-01 → nâng 0,5');
+  near(sau['ct-z'], 3, tol, 'z riêng giữ nguyên');
+  near(sau['ct-k'], 0, tol, 'lô CN-02 không có trong bảng');
+  near(sau['ct-n'], 0, tol, 'không thuộc lô');
+});

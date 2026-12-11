@@ -1184,7 +1184,7 @@ export function placeLamps({ network, paths, areaRing, seed, max = 4000 }) {
   return lamps.slice(0, max);
 }
 
-function lampGeometry(H, reach) {
+export function lampGeometry(H, reach) {
   const parts = [];
   const mk = (geo, x, y, z, hex, lamp) => {
     geo.translate(x, y, z);

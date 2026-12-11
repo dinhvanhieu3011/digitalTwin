@@ -16,7 +16,7 @@ import { composeStatic, composeChunk, chunkify, makeChunkMaterials } from '../..
 import { buildSurveyedLotRoads } from '../../src/saban/duong-noi-bo-mesh.js';
 import { giaoThongMesh } from './layer-giao-thong.mjs';
 import { lotToLocal } from '../../src/saban/lots.js';
-import { pointInRing } from '../../src/geo.js';
+import { pointInRing, pointInPolygon } from '../../src/geo.js';
 import { clipToRing, flattenOverlaps } from './clip.mjs';
 
 /** Mục của composeStatic → lớp (null = bỏ: lớp phủ MeshBasic của trang sửa). Tên lạ → lỗi (compose.js đổi thì phải sửa ở đây). */
@@ -69,7 +69,7 @@ function intOr(v, d) { const n = numOr(v, null); return n == null ? d : Math.rou
 const ringAnchor = ring => (x, y) => pointInRing(x, y, ring);
 
 /** Hình phẳng/tam giác → nguồn 'whole': mỗi tam giác một đơn vị (neo = trọng tâm). */
-function triSource(mesh, ring, inRing) {
+function triSource(mesh, ring, inRing, lift = null) {
   const clip = FLAT.has(mesh.name);
   // mảng xanh: nhiều lớp chồng trong một mesh, thứ tự vẽ quyết định lớp nào hiện — tile không giữ được thứ tự đó (flattenOverlaps)
   const g0 = FLATTEN.has(mesh.name) ? flattenOverlaps(mesh.geometry) : mesh.geometry;
@@ -80,7 +80,8 @@ function triSource(mesh, ring, inRing) {
     const i = t * 3;
     const x = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3, y = -(pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
     if (!clip && !inRing(x, y)) continue;
-    units.push({ x, y, t });
+    const dy = lift ? lift(x, y) : 0;
+    units.push(dy ? { x, y, t, dy } : { x, y, t });
   }
   const names = Object.keys(g.attributes);
   return {
@@ -90,7 +91,10 @@ function triSource(mesh, ring, inRing) {
       for (const n of names) {
         const a = g.getAttribute(n), k = a.itemSize, arr = new Float32Array(us.length * 3 * k);
         const src = a.array;
-        us.forEach((u, j) => { arr.set(src.subarray(u.t * 3 * k, (u.t + 1) * 3 * k), j * 3 * k); });
+        us.forEach((u, j) => {
+          arr.set(src.subarray(u.t * 3 * k, (u.t + 1) * 3 * k), j * 3 * k);
+          if (u.dy && n === 'position') for (let v = 0; v < 3; v++) arr[(j * 3 + v) * 3 + 1] += u.dy; // mặt nền trong lô nâng theo cao độ lô
+        });
         out.setAttribute(n, new THREE.BufferAttribute(arr, k));
       }
       const m = new THREE.Mesh(out, mesh.material);
@@ -132,10 +136,28 @@ function instSource(obj, inRing) {
 }
 
 /**
+ * Nâng hình nhà của một ô theo cao độ lô: 'Nhà', 'Chi tiết nhà' (đỉnh theo bIndex → bản ghi nhà → lô), 'Bồn nước' (bản sao theo
+ * toạ độ tâm nhà). liftOf(bản ghi nhà) → m. Hình khác không đổi.
+ */
+function nangNha(o, liftOf) {
+  if (o.name === 'Nhà' || o.name === 'Chi tiết nhà') {
+    const recs = o.userData.buildings, pos = o.geometry.getAttribute('position'), bi = o.geometry.getAttribute('bIndex');
+    for (let i = 0; i < pos.count; i++) { const d = liftOf(recs[bi.getX(i)]); if (d) pos.setY(i, pos.getY(i) + d); }
+  } else if (o.name === 'Bồn nước' && o.isInstancedMesh) {
+    const m = new THREE.Matrix4();
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m);
+      const d = liftOf({ c: [m.elements[12], -m.elements[14]], tank: true });
+      if (d) { m.elements[13] += d; o.setMatrixAt(i, m); }
+    }
+  }
+}
+
+/**
  * Nhà / cây-đèn-pin-xe → nguồn 'chunk'. lists: { buildings, trees, lamps, solar, parked } (đã lọc theo areaRing).
  * build(units, key): composeChunk trên đúng các đơn vị đó → [{ object, near }], nhóm 'Đèn đường' trải ra, tên '_…' bỏ.
  */
-function chunkSource(name, lists, ctx, layer) {
+function chunkSource(name, lists, ctx, layer, liftOf = null) {
   const units = [];
   for (const type of ['buildings', 'trees', 'lamps', 'solar', 'parked']) {
     for (const rec of lists[type] || []) {
@@ -153,6 +175,7 @@ function chunkSource(name, lists, ctx, layer) {
       const take = o => {
         if (o.name.startsWith('_')) return;
         if (CHUNK_LAYER[o.name] !== layer) throw new Error(`layers: hình "${o.name}" của composeChunk không thuộc lớp ${layer}`);
+        if (liftOf) nangNha(o, liftOf);
         out.push({ object: o, near: !!o.userData.near });
       };
       for (const o of r.group.children) {
@@ -232,7 +255,7 @@ function treeSource(trees, ctx, radius, inRing) {
  * Tam giác hoá ngay lúc lập nguồn: lô không ra tam giác nào (vành suy biến bị lotToLocal bỏ, ba điểm thẳng hàng, ShapeUtils lỗi)
  * không thành đơn vị, đếm vào `droppedLots`; lô còn mặt nhưng có phần (MultiPolygon) tam giác hoá lỗi → `triFailed`.
  */
-function loSource(lots, localLots, mauLoaiDat, inRing) {
+function loSource(lots, localLots, mauLoaiDat, inRing, caoDoLo = null) {
   const units = [];
   let droppedLots = 0, triFailed = 0;
   const v2 = p => new THREE.Vector2(p[0], p[1]);
@@ -268,7 +291,8 @@ function loSource(lots, localLots, mauLoaiDat, inRing) {
       const pos = [], color = [], fid = [], rows = [];
       us.forEach((u, k) => {
         col.set(mauLoaiDat?.[u.lot.chiTieu?.phanLop] || LO_GREY);
-        for (const p of u.tris) { pos.push(p[0], LO_Y, -p[1]); color.push(col.r, col.g, col.b); fid.push(k); }
+        const y = LO_Y + (caoDoLo?.get(String(u.lot.ma)) ?? 0);
+        for (const p of u.tris) { pos.push(p[0], y, -p[1]); color.push(col.r, col.g, col.b); fid.push(k); }
         rows.push(u.lot);
       });
       const g = new THREE.BufferGeometry();
@@ -291,7 +315,7 @@ function loSource(lots, localLots, mauLoaiDat, inRing) {
  * Tham số như trang sa bàn (src/saban/scene.js construct): surveyed = canh.khaoSat, skipLots = lotsWithModels(canh),
  * density (mặc định 0.7), treeDensity 0.75, cây/đèn ngoài khu bỏ (siteOk).
  */
-export function engineSources(canh, { density = 0.7, engineBuildings = true, giaoThong = null } = {}) {
+export function engineSources(canh, { density = 0.7, engineBuildings = true, giaoThong = null, cayDenIfc = null, caoDoLo = null } = {}) {
   const surveyed = canh.khaoSat?.length ? canh.khaoSat : null;
   const M0 = buildEngineModel(canh, { surveyed, skipLots: lotsWithModels(canh), density });
   // như trang sửa (scene.js): công trình chỉ hiện khi lô có GLB gán — nhà ước tính / khảo sát của bộ dựng, pin mặt trời, xe đỗ KHÔNG
@@ -304,13 +328,29 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
   });
   const inRing = ringAnchor(areaRing);
   const sources = { 'duong-nuoc': [], 'nha': [], 'cay-den': [], 'mat-phang': [], 'lo': [] };
+  // cao độ mặt lô (đợt 1): caoDoLo = Map<mã lô, yCanh>; rỗng / không truyền → không nâng gì (byte như trước)
+  const coCaoDo = caoDoLo instanceof Map && caoDoLo.size > 0;
+  const lotsAll = canh.lo || [];
+  const lotRings = coCaoDo ? lotsAll.filter(l => caoDoLo.has(String(l.ma))).map(l => {
+    const ll = lotToLocal(l, proj);
+    return { dy: caoDoLo.get(String(l.ma)), bbox: ll.bbox, parts: ll.rings };
+  }) : [];
+  /** Độ nâng (m) tại điểm (x, y): của lô chứa điểm (có trong caoDoLo), 0 nếu ngoài mọi lô đó. */
+  const nangTai = (x, y) => {
+    for (const r of lotRings) {
+      if (x < r.bbox[0] || x > r.bbox[2] || y < r.bbox[1] || y > r.bbox[3]) continue;
+      if (r.parts.some(part => pointInPolygon(x, y, part))) return r.dy;
+    }
+    return 0;
+  };
+  const nangMat = coCaoDo && lotRings.length ? nangTai : null;
 
   for (const { name, object } of st.items) {
     if (!(name in STATIC_LAYER)) throw new Error(`layers: mục "${name}" của composeStatic chưa được xếp lớp`);
     const lop = STATIC_LAYER[name];
     if (!lop) continue;
     if (name === 'Đường' && giaoThong) continue; // thay bằng 'Đường hiện trạng' (mảnh đo trên ảnh + IFC) — phía dưới
-    sources[lop].push(object.isInstancedMesh || object.isGroup ? instSource(object, inRing) : triSource(object, areaRing, inRing));
+    sources[lop].push(object.isInstancedMesh || object.isGroup ? instSource(object, inRing) : triSource(object, areaRing, inRing, name === 'Mảng xanh' ? nangMat : null));
   }
 
   if (giaoThong) {
@@ -323,23 +363,38 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
     const { mesh } = buildSurveyedLotRoads({ M, canh, localLots, surveyed });
     if (mesh) {
       mesh.material.name ||= 'duong-noi-bo'; // vật liệu riêng của lần gọi này; duong-noi-bo-mesh.js không đặt tên
-      sources['mat-phang'].push(triSource(mesh, areaRing, inRing));
+      sources['mat-phang'].push(triSource(mesh, areaRing, inRing, nangMat));
     }
   }
 
   const ctx = { mats: makeChunkMaterials(), chunkSeed: M.seed, treeLite: st.trees.length > 30000, lampsOn: true };
   const keep = (list, at) => (list || []).filter(o => inRing(...at(o)));
   const xy = o => [o.x, o.y];
-  sources.nha.push(chunkSource('Nhà', { buildings: keep(M.buildings, b => b.c) }, ctx, 'nha'));
+  // nhà theo lô của bản ghi (b.lot = mã lô); bồn nước tìm lại nhà theo toạ độ tâm
+  let nangNhaLo = null;
+  if (nangMat) {
+    const tamNha = new Map(M.buildings.map(b => [Math.fround(b.c[0]) + ',' + Math.fround(b.c[1]), b]));
+    nangNhaLo = rec => {
+      const b = rec.tank ? tamNha.get(Math.fround(rec.c[0]) + ',' + Math.fround(rec.c[1])) : rec;
+      return (b?.lot != null && caoDoLo.get(String(b.lot))) || 0;
+    };
+  }
+  sources.nha.push(chunkSource('Nhà', { buildings: keep(M.buildings, b => b.c) }, ctx, 'nha', nangNhaLo));
   let radius = 50; // như World.setModel → chunkify của trang sửa
   for (const [x, y] of areaRing) radius = Math.max(radius, Math.hypot(x, y));
-  sources['cay-den'].push(treeSource(st.trees, ctx, radius, inRing));
-  sources['cay-den'].push(chunkSource('Đèn, pin, xe', {
-    lamps: keep(st.lamps, xy), solar: keep(M.solar, xy), parked: keep(M.parked, xy),
-  }, ctx, 'cay-den'));
+  if (cayDenIfc) {
+    // cây, bụi, cột đèn theo IFC thay cây và cột đèn ước tính; pin mặt trời và xe đỗ giữ như cũ
+    sources['cay-den'].push(...cayDenIfc);
+    sources['cay-den'].push(chunkSource('Đèn, pin, xe', { solar: keep(M.solar, xy), parked: keep(M.parked, xy) }, ctx, 'cay-den'));
+  } else {
+    sources['cay-den'].push(treeSource(st.trees, ctx, radius, inRing));
+    sources['cay-den'].push(chunkSource('Đèn, pin, xe', {
+      lamps: keep(st.lamps, xy), solar: keep(M.solar, xy), parked: keep(M.parked, xy),
+    }, ctx, 'cay-den'));
+  }
 
   const lots = canh.lo || [];
-  sources.lo.push(loSource(lots, lots.map(l => lotToLocal(l, proj)), canh.duAn?.mauLoaiDat, inRing));
+  sources.lo.push(loSource(lots, lots.map(l => lotToLocal(l, proj)), canh.duAn?.mauLoaiDat, inRing, coCaoDo ? caoDoLo : null));
 
   const stats = { clipFailed: 0, triFailed: 0, droppedLots: 0 };
   for (const s of Object.values(sources).flat()) for (const k of Object.keys(stats)) stats[k] += s[k] ?? 0;

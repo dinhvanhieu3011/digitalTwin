@@ -13,6 +13,7 @@ import { docGiaoThong } from './layer-giao-thong.mjs';
 import { buildCongTrinhLayer } from './layer-cong-trinh.mjs';
 import { docHaTang, MANG_BO_MON } from './ha-tang-doc.mjs';
 import { buildHaTangLayers } from './layer-ha-tang.mjs';
+import { cayDenIfcSources, demCayDenIfc } from './layer-cay-den-ifc.mjs';
 import { enuToEcef, ellipsoidHeight } from './georef.mjs';
 import { DANG_DUNG, inputMtimes, writeJsonAtomic } from './io.mjs';
 
@@ -103,6 +104,31 @@ async function glbUsesInstancing(file) {
   } finally {
     await fh.close();
   }
+}
+
+/** Lô mặt nước (sông, hồ điều hoà): không bao giờ nâng theo cao độ đường — nước không nằm ở mặt đường. */
+const LOP_NUOC = new Set(['DAT_KHAC_Songsuoi_HT', 'DAT_KHAC_Honuoc_HT']);
+
+/**
+ * `ifc/cao-do-lo.json` + lô → Map<mã lô, yCanh>, yCanh = z − caoDoGoc (caoDoGoc: tham số, thiếu thì lấy trong file). Bỏ lô nước
+ * (phanLop sông / hồ), lô không có trong `lots`, z không phải số. file null → Map rỗng.
+ */
+export function bangCaoDoLo(file, lots, caoDoGoc) {
+  const out = new Map();
+  const g = Number.isFinite(caoDoGoc) ? caoDoGoc : Number.isFinite(file?.caoDoGoc) ? file.caoDoGoc : 0;
+  for (const l of lots ?? []) {
+    const e = file?.lo?.[l.ma];
+    if (!e || !Number.isFinite(e.z) || LOP_NUOC.has(l.chiTieu?.phanLop)) continue;
+    out.set(String(l.ma), e.z - g);
+  }
+  return out;
+}
+
+/** Đọc `ifc/cao-do-lo.json`; không có file → null; không phải JSON → Error nêu tên file. */
+export async function docCaoDoLo(dataRoot, duAn) {
+  let text;
+  try { text = await fs.readFile(path.join(dataRoot, 'du-an', duAn, 'ifc', 'cao-do-lo.json'), 'utf8'); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  try { return JSON.parse(text); } catch (e) { throw new Error(`cao độ lô: cao-do-lo.json không phải JSON hợp lệ (${e.message})`); }
 }
 
 const readJsonOr = async (p, dflt) => { try { return JSON.parse(await fs.readFile(p, 'utf8')); } catch { return dflt; } };
@@ -224,21 +250,27 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
     const fcGt = await docGiaoThong(dataRoot, duAn);
     const giaoThong = fcGt ? { fc: fcGt, caoDoGoc: canh.duAn?.ifc?.caoDoGoc ?? 0 } : null;
     if (giaoThong) log(`giao thông hiện trạng: ${fcGt.features.length} mảnh, caoDoGoc ${giaoThong.caoDoGoc} m`);
-    const { layers, network, areaRing, proj, stats } = await buildEngineLayers(canh, { outDir: tmp, engineBuildings, giaoThong });
+    // hạ tầng ngầm: không có thư mục ifc/ha-tang → bỏ qua, bộ dựng chạy như trước. Đọc một lần: cây, bụi, đèn (lớp cay-den) cũng lấy từ đây
+    const haTangDoc = await docHaTang(dataRoot, duAn);
+    const caoDoGoc = canh.duAn?.ifc?.caoDoGoc ?? 0;
+    const cayDenIfc = cayDenIfcSources(haTangDoc, { caoDoGoc });
+    const cdl = await docCaoDoLo(dataRoot, duAn);
+    const caoDoLo = bangCaoDoLo(cdl, canh.lo, canh.duAn?.ifc?.caoDoGoc ?? cdl?.caoDoGoc);
+    if (cayDenIfc) { const n = demCayDenIfc(haTangDoc); log(`cây, bụi, đèn theo IFC: ${n.cay} cây, ${n.bui} bụi, ${n.den} đèn`); }
+    if (cdl) log(`cao độ lô: ${caoDoLo.size} lô được nâng`);
+    const { layers, network, areaRing, proj, stats } = await buildEngineLayers(canh, { outDir: tmp, engineBuildings, giaoThong, cayDenIfc, caoDoLo });
     let boQua = 0;
     const readModel = async file => {
       try { return await store.readBytes(`mo-hinh/${file}`); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
     };
     const ct = await buildCongTrinhLayer(canh, {
-      proj, readModel, outDir: tmp,
+      proj, readModel, outDir: tmp, caoDoLo,
       log: m => { if (String(m).startsWith(SKIP_PREFIX)) boQua++; log(m); },
     });
     if (ct) layers['cong-trinh'] = ct;
-    // hạ tầng ngầm: không có thư mục ifc/ha-tang → bỏ qua, bộ dựng chạy như trước
-    const haTangDoc = await docHaTang(dataRoot, duAn);
     let haTang = null;
     if (haTangDoc) {
-      const ht = await buildHaTangLayers(haTangDoc, { outDir: tmp, caoDoGoc: canh.duAn?.ifc?.caoDoGoc ?? 0 });
+      const ht = await buildHaTangLayers(haTangDoc, { outDir: tmp, caoDoGoc });
       Object.assign(layers, ht.layers);
       // đồ thị mạng chép nguyên văn: <bản>/mang/<bộ môn>.json (máy chủ phục vụ mọi file dưới v<rev>)
       const mang = [];
@@ -316,6 +348,8 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
       }])),
       tatCa: inTatCa,
       ...(haTang ? { haTang } : {}),
+      ...(cdl ? { caoDoLo: { nguon: cdl.nguon ?? null, soLo: caoDoLo.size } } : {}),
+      ...(cayDenIfc ? { cayDen: { nguon: 'ifc', ...demCayDenIfc(haTangDoc) } } : {}),
       dauVao,
       canhBao,
       stats,

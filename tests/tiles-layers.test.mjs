@@ -577,3 +577,133 @@ test('giaoThong: lớp duong-nuoc dựng được, các lớp khác giống từ
   }
   assert.notDeepEqual(await hash(path.join(o2, 'duong-nuoc')), await hash(path.join(o1, 'duong-nuoc')));
 });
+
+// ---- đợt 1 task 4: cây, bụi, đèn theo IFC (cayDenIfc) và cao độ mặt lô (caoDoLo) ----
+import { cayDenIfcSources } from '../server/tiles/layer-cay-den-ifc.mjs';
+import { lotToLocal } from '../src/saban/lots.js';
+import { LO_Y } from '../server/tiles/layer-sources.mjs';
+
+/** canh mẫu có lô điện mặt trời (pin) và bãi đỗ xe để bộ dựng sinh pin + xe đỗ. */
+async function canhPinXe() {
+  const canh = await canhMau();
+  canh.lo[1].chiTieu = { ...canh.lo[1].chiTieu, phanLop: 'X1', loaiDat: 'Đất điện mặt trời' };
+  canh.lo[2].chiTieu = { ...canh.lo[2].chiTieu, phanLop: 'X2', loaiDat: 'Bãi đỗ xe' };
+  return canh;
+}
+const hashDir = async d => {
+  const { createHash } = await import('node:crypto');
+  const out = {};
+  for (const f of (await fs.readdir(d, { recursive: true })).sort()) {
+    const p = path.join(d, f);
+    if ((await fs.stat(p)).isFile()) out[f] = createHash('sha256').update(await fs.readFile(p)).digest('hex');
+  }
+  return out;
+};
+const ifcCay = (ma, x, y, extra = {}) => ({ ma, lop: 'IfcBuildingElementProxy', loai: 'cay', tenLoai: 'Cây xanh vỉa hè', trangThai: 'da-lam', vt: [x, y, 2.5], kt: [8, 8, 9], xoay: 0, ...extra });
+const ifcDen = (ma, x, y) => ({ ma, lop: 'IfcLightFixture', loai: 'den', tenLoai: 'CotDen', trangThai: 'dang-lam', vt: [x, y, 2.5], kt: [2.2, 0.5, 13], xoay: 0.3 });
+
+test('có cayDenIfc: không còn nguồn cây và cột đèn ước tính; xe đỗ, pin giữ như cũ', async () => {
+  const canh = await canhPinXe();
+  const base = engineSources(canh, { engineBuildings: true });
+  const haTang = { 'cay-xanh': { doiTuong: [ifcCay('c1', 10, 10), ifcCay('c2', -20, 5)] }, 'chieu-sang': { doiTuong: [ifcDen('d1', 0, 0)] } };
+  const sub = engineSources(canh, { engineBuildings: true, cayDenIfc: cayDenIfcSources(haTang, { caoDoGoc: 2.1 }) });
+  const unitsOf = (r, name) => r.sources['cay-den'].filter(s => s.name === name).flatMap(s => s.units);
+  // nguồn ước tính cũ
+  assert.ok(unitsOf(base, 'Cây').length > 100, 'gốc có cây ước tính');
+  assert.ok(base.sources['cay-den'].find(s => s.name === 'Đèn, pin, xe').units.some(u => u.type === 'lamps'));
+  assert.equal(unitsOf(sub, 'Cây').length, 0, 'không còn cây ước tính');
+  const xe = sub.sources['cay-den'].find(s => s.name === 'Đèn, pin, xe');
+  const kinds = t => base.sources['cay-den'].find(s => s.name === 'Đèn, pin, xe').units.filter(u => u.type === t).length;
+  assert.ok(kinds('solar') > 0 && kinds('parked') > 0, 'fixture có pin và xe đỗ');
+  assert.deepEqual([...new Set(xe.units.map(u => u.type))].sort(), ['parked', 'solar']);
+  for (const t of ['solar', 'parked']) {
+    const want = base.sources['cay-den'].find(s => s.name === 'Đèn, pin, xe').units.filter(u => u.type === t).map(u => u.rec);
+    assert.deepEqual(xe.units.filter(u => u.type === t).map(u => u.rec), want, t + ' giữ nguyên');
+  }
+  // thay vào đó: nguồn IFC
+  const ifc = sub.sources['cay-den'].filter(s => s !== xe);
+  assert.equal(ifc.reduce((n, s) => n + s.units.length, 0), 3);
+  // các lớp khác không đổi
+  for (const lop of ['duong-nuoc', 'nha', 'mat-phang', 'lo']) assert.deepEqual(sub.sources[lop].map(s => [s.name, s.units.length]), base.sources[lop].map(s => [s.name, s.units.length]));
+});
+
+test('có cayDenIfc rỗng (file có, chưa đối tượng nào đã làm): vẫn bỏ cây và đèn ước tính', async () => {
+  const canh = await canhPinXe();
+  const r = engineSources(canh, { engineBuildings: true, cayDenIfc: [] });
+  assert.equal(r.sources['cay-den'].length, 1);
+  assert.ok(r.sources['cay-den'][0].units.every(u => u.type === 'solar' || u.type === 'parked'));
+});
+
+test('không có cayDenIfc / caoDoLo: mọi lớp giống hệt trước (so byte với kết quả không truyền tuỳ chọn)', async () => {
+  const canh = await canhPinXe();
+  const o1 = await tmpDir(), o2 = await tmpDir(), o3 = await tmpDir();
+  await buildEngineLayers(canh, { outDir: o1, engineBuildings: true });
+  await buildEngineLayers(canh, { outDir: o2, engineBuildings: true, cayDenIfc: null, caoDoLo: null });
+  await buildEngineLayers(canh, { outDir: o3, engineBuildings: true, caoDoLo: new Map() });
+  const h1 = await hashDir(o1);
+  assert.ok(Object.keys(h1).length > 10);
+  assert.deepEqual(await hashDir(o2), h1);
+  assert.deepEqual(await hashDir(o3), h1, 'caoDoLo rỗng: lớp lo, mat-phang, nha… giống hệt');
+});
+
+test('caoDoLo: mặt lô có mã nằm ở yCanh + LO_Y, lô khác ở LO_Y', async () => {
+  const canh = await canhMau();
+  const caoDoLo = new Map([['CN-01', 0.5], ['CXCD-001', -0.04]]);
+  const { sources } = engineSources(canh, { caoDoLo });
+  const src = sources.lo[0];
+  const yOf = ma => {
+    const u = src.units.find(x => x.lot.ma === ma);
+    const m = src.build([u])[0];
+    const ys = new Set(Array.from({ length: m.geometry.getAttribute('position').count }, (_, i) => Math.round(m.geometry.getAttribute('position').getY(i) * 1e6) / 1e6));
+    assert.equal(ys.size, 1, 'mặt lô phẳng');
+    return [...ys][0];
+  };
+  assert.ok(Math.abs(yOf('CN-01') - (0.5 + LO_Y)) < 1e-6);
+  assert.ok(Math.abs(yOf('CXCD-001') - (-0.04 + LO_Y)) < 1e-6);
+  assert.equal(yOf('CN-02'), LO_Y);
+  // bảng thuộc tính lô không đổi
+  const m = src.build(src.units)[0];
+  assert.equal(m.userData.lots.length, 3);
+});
+
+test('caoDoLo: mảng xanh và đường nội bộ trong lô có mã được nâng theo yCanh; ngoài lô giữ nguyên', async () => {
+  const canh = await canhMau();
+  const base = engineSources(canh);
+  const sub = engineSources(canh, { caoDoLo: new Map([['CN-01', 0.5]]) });
+  const lot = lotToLocal(canh.lo[0], sub.proj);
+  const trongLo = (x, y) => lot.rings.some(p => pointInRing(x, y, p[0]));
+  const a = base.sources['mat-phang'].find(s => s.name === 'Mảng xanh'), b = sub.sources['mat-phang'].find(s => s.name === 'Mảng xanh');
+  assert.equal(a.units.length, b.units.length);
+  const ga = a.build(a.units)[0].geometry.getAttribute('position'), gb = b.build(b.units)[0].geometry.getAttribute('position');
+  let nang = 0, giu = 0;
+  b.units.forEach((u, j) => {
+    const d = [0, 1, 2].map(k => gb.getY(j * 3 + k) - ga.getY(j * 3 + k));
+    const want = trongLo(u.x, u.y) ? 0.5 : 0;
+    for (const v of d) assert.ok(Math.abs(v - want) < 1e-5, `tam giác ${j}: ${v} ≠ ${want}`);
+    for (const k of [0, 2]) assert.equal(gb.getX(j * 3 + k), ga.getX(j * 3 + k));
+    if (want) nang++; else giu++;
+  });
+  assert.ok(nang > 0 && giu > 0, `nâng ${nang}, giữ ${giu}`);
+  // 'Nền' (đế khối đất) không đổi
+  const na = base.sources['mat-phang'].find(s => s.name === 'Nền'), nb = sub.sources['mat-phang'].find(s => s.name === 'Nền');
+  assert.deepEqual(Array.from(nb.build(nb.units)[0].geometry.getAttribute('position').array), Array.from(na.build(na.units)[0].geometry.getAttribute('position').array));
+});
+
+test('caoDoLo: nhà thuộc lô có mã được nâng theo yCanh (khối nhà và bồn nước), nhà lô khác giữ nguyên', async () => {
+  const canh = await canhMau();
+  const base = engineSources(canh, { engineBuildings: true });
+  const sub = engineSources(canh, { engineBuildings: true, caoDoLo: new Map([['CN-01', 0.7]]) });
+  const ub = base.sources.nha[0], us = sub.sources.nha[0];
+  assert.equal(ub.units.length, us.units.length);
+  const pa = ub.build(ub.units, 'k').map(p => p.object).find(o => o.name === 'Nhà'), pb = us.build(us.units, 'k').map(p => p.object).find(o => o.name === 'Nhà');
+  const A = pa.geometry.getAttribute('position'), B = pb.geometry.getAttribute('position'), I = pa.geometry.getAttribute('bIndex');
+  const recs = pa.userData.buildings;
+  let nang = 0, giu = 0;
+  for (let i = 0; i < A.count; i++) {
+    const want = String(recs[I.getX(i)].lot) === 'CN-01' ? 0.7 : 0;
+    assert.ok(Math.abs(B.getY(i) - A.getY(i) - want) < 1e-5);
+    assert.equal(B.getX(i), A.getX(i));
+    if (want) nang++; else giu++;
+  }
+  assert.ok(nang > 0 && giu > 0, `nâng ${nang}, giữ ${giu} đỉnh`);
+});

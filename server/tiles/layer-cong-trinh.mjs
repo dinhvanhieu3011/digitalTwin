@@ -114,11 +114,11 @@ const posScale = v => (Number.isFinite(v) && v > 0 ? v : 1);
 /**
  * Ma trận cảnh của một chỗ đặt (THREE.Matrix4) áp cho toạ độ TRONG TỆP mẫu (chưa nhân heSo):
  * T(x, z, −Bắc) · R_y(−xoay) · S(tiLe) · T(0, groundOffset(bbox), 0) · S(heSo). bbox = Asset.bbox (mét, đã nhân heSo).
- * tiLe / heSo không hợp lệ → 1; z ngoài ±10 km bị chặn, không hữu hạn → 0 (như placement.js).
+ * `nang` (m): cộng vào cao độ đặt (cao độ lô, xem buildCongTrinhLayer). tiLe / heSo không hợp lệ → 1; z ngoài ±10 km bị chặn, không hữu hạn → 0 (như placement.js).
  */
-export function placementMatrix(ct, proj, bbox, heSo = 1) {
+export function placementMatrix(ct, proj, bbox, heSo = 1, nang = 0) {
   const t = placementToObject(ct, proj);
-  const y = Number.isFinite(t.y) ? Math.max(-Z_LIMIT, Math.min(Z_LIMIT, t.y)) : 0;
+  const y = (Number.isFinite(t.y) ? Math.max(-Z_LIMIT, Math.min(Z_LIMIT, t.y)) : 0) + nang;
   const s = posScale(ct.tiLe), h = posScale(heSo);
   const m = new THREE.Matrix4().compose(new THREE.Vector3(t.x, y, t.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.rotY), new THREE.Vector3(s, s, s));
   return m.multiply(new THREE.Matrix4().makeTranslation(0, groundOffset(bbox), 0)).multiply(new THREE.Matrix4().makeScale(h, h, h));
@@ -295,7 +295,7 @@ function coarseBox(u, mat) {
   const m = new THREE.Mesh(g, mat);
   m.name = String(u.ct.id);
   m.matrixAutoUpdate = false;
-  m.matrix.copy(placementMatrix(u.ct, u.proj, u.bbox, u.asset.heSo));
+  m.matrix.copy(placementMatrix(u.ct, u.proj, u.bbox, u.asset.heSo, u.nang));
   m.matrixWorldNeedsUpdate = true; // writeGlb gọi updateWorldMatrix: chỉ chép matrix → matrixWorld khi cờ này bật
   m.userData.congTrinh = [u.row];
   return m;
@@ -333,7 +333,7 @@ async function encodeLeaf(units) {
       tpl = new Map(meshes.map(m => [m, map.get(m)]));
       copies.set(u.model, tpl);
     }
-    const P = placementMatrix(u.ct, u.proj, u.bbox, u.asset.heSo);
+    const P = placementMatrix(u.ct, u.proj, u.bbox, u.asset.heSo, u.nang);
     const own = new Map(), ids = new Map();
     for (const part of u.model.parts) {
       let mesh = own.get(part.mesh);
@@ -371,14 +371,18 @@ async function encodeLeaf(units) {
  * Chỗ đặt hợp lệ: `trangThai !== 'cho-dat'`, `moHinh` có trong `canh.thuVien`, tệp mẫu đọc được (`readModel(file)` → Buffer;
  * null / ném lỗi / GLB hỏng / không có hình → bỏ), toạ độ hữu hạn. Mỗi chỗ đặt bị bỏ (trừ 'cho-dat') → `log` đúng một lần, có mã
  * chỗ đặt, theo thứ tự `canh.congTrinh`. Mỗi tệp mẫu chỉ đọc một lần.
+ * `caoDoLo` (Map<mã lô, yCanh>, tuỳ chọn): chỗ đặt có z = 0 thuộc lô có trong bảng được nâng yCanh; z ≠ 0 giữ nguyên.
  * Thuộc tính mỗi chỗ đặt (STRING): ma_cho_dat, ma_mo_hinh, ten_mo_hinh, loai (loaiOf của mẫu).
  * → LayerInfo { dir, bytes, files, box, tiles } | null (không chỗ đặt hợp lệ; không tạo thư mục).
  * Một lá vượt MAX_LEAF_BYTES → ném lỗi nêu mã chỗ đặt (lá chỉ một chỗ: chính mẫu đó quá lớn).
  */
-export async function buildCongTrinhLayer(canh, { proj, readModel, outDir, log = () => {} } = {}) {
+export async function buildCongTrinhLayer(canh, { proj, readModel, outDir, log = () => {}, caoDoLo = null } = {}) {
   if (!outDir) throw new TypeError('buildCongTrinhLayer: thiếu outDir');
   if (!proj || typeof readModel !== 'function') throw new TypeError('buildCongTrinhLayer: thiếu proj / readModel');
   const assets = new Map((canh?.thuVien ?? []).map(a => [a.id, a]));
+  // cao độ lô: chỗ đặt có `lo[0]` (id lô) → mã lô (canh.lo) → yCanh; z riêng khác 0 (người đặt chỉnh tay) giữ nguyên, z = 0 nâng theo lô
+  const maLo = new Map((canh?.lo ?? []).map(l => [l.id, String(l.ma)]));
+  const nangOf = ct => (caoDoLo?.size && !ct.z ? caoDoLo.get(maLo.get(ct.lo?.[0])) ?? 0 : 0);
   const placed = (canh?.congTrinh ?? []).filter(ct => ct && ct.trangThai !== 'cho-dat');
   if (!placed.length) return null;
 
@@ -412,7 +416,7 @@ export async function buildCongTrinhLayer(canh, { proj, readModel, outDir, log =
     const h = posScale(asset.heSo);
     const bbox = validBbox(asset.bbox) ? asset.bbox : { min: r.model.bbox.min.map(v => v * h), max: r.model.bbox.max.map(v => v * h) };
     const row = { ma_cho_dat: String(ct.id), ma_mo_hinh: String(asset.id), ten_mo_hinh: String(asset.ten ?? ''), loai: loaiOf(asset) };
-    units.push({ x, y, ct, asset, model: r.model, bbox, row, proj });
+    units.push({ x, y, ct, asset, model: r.model, bbox, row, proj, nang: nangOf(ct) });
   }
   if (!units.length) return null;
 
