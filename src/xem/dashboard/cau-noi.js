@@ -2,7 +2,6 @@
 // main.js gắn hàm thật bằng dangKyLenh; React đọc trạng thái qua subscribe/get (hook useCauNoi nằm trong App.jsx).
 
 const MAC_DINH = () => ({
-  cheDo: 'sa-ban',
   phanHe: 'tong-quan',
   rong: false,
   loChon: null, // { ma, hang } — hang: hàng thuộc tính của tile lô
@@ -11,6 +10,9 @@ const MAC_DINH = () => ({
   ten: '',
   phu: '',
   thongBao: null,
+  nen: 've-tinh',   // 've-tinh' | 'so-do'
+  gio: 12,          // giờ trong ngày 0…24
+  soDoDuoc: true,   // false khi bản dựng không có lớp mat-phang (nền Sơ đồ)
 });
 
 export function taoCauNoi(init = {}) {
@@ -23,7 +25,9 @@ export function taoCauNoi(init = {}) {
     bayToiLo: goi('bayToiLo', Promise.resolve(false)),
     toMauLo: goi('toMauLo'),
     batLop: goi('batLop'),
-    doiCheDo: goi('doiCheDo'),
+    datNen: goi('datNen'),
+    datGio: goi('datGio'),
+    veToanCanh: goi('veToanCanh'),
   };
   return {
     get: () => tt,

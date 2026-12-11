@@ -19,7 +19,7 @@ export async function build({ dev = false, out = 'dist' } = {}) {
     bundle: true, format: 'esm', splitting: true, outdir: assets, publicPath: '/assets/',
     entryNames: '[name]-[hash]', chunkNames: 'c-[hash]', assetNames: '[name]-[hash]',
     metafile: true, minify: !dev, sourcemap: dev, target: ['es2022'], legalComments: 'none', logLevel: 'warning',
-    jsx: 'automatic',
+    jsx: 'automatic', charset: 'utf8',
     loader: { '.png': 'file', '.svg': 'file', '.jpg': 'file', '.woff2': 'file' },
     define: { 'process.env.NODE_ENV': JSON.stringify(dev ? 'development' : 'production') },
   });

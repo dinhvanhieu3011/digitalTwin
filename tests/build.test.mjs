@@ -50,6 +50,19 @@ test('font Inter là file .woff2 trong assets/, có bộ chữ tiếng Việt', 
   }
 });
 
+test('có ít nhất một chunk JS tách ngoài điểm vào (hai màn nạp động)', async () => {
+  const chunk = tep.filter(t => /^c-.*\.js$/.test(t));
+  assert.ok(chunk.length >= 2, `chỉ có ${chunk.length} chunk`);
+  const main = tep.find(t => /^main-.*\.js$/.test(t));
+  const s = await fs.readFile(path.join(out, 'assets', main), 'utf8');
+  assert.ok(!s.includes('Lô trống sẵn sàng cho thuê'), 'màn Đất đai không nằm trong file điểm vào');
+});
+
+test('trang không còn thanh Sa bàn, thẻ lô cũ, nút chế độ', () => {
+  for (const id of ['btn-dashboard', 'card', 'ten-du-an', 'btn-home', 'gio']) assert.ok(!html.includes(`id="${id}"`), id);
+  for (const id of ['stage', 'dashboard', 'hep', 'toast', 'status', 'line']) assert.ok(html.includes(`id="${id}"`), id);
+});
+
 test('tiêu đề trang và ngôn ngữ', () => {
   assert.match(html, /<html lang="vi">/);
   assert.match(html, /<title>KCN Amata Sông Khoai — Digital Twin<\/title>/);

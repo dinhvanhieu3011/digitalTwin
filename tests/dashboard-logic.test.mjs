@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { layDuLieu, DS_DU_LIEU, thongTinLo } from '../src/xem/dashboard/du-lieu.js';
-import { fmtSo, docCheDo, duRong, diemSparkline, locLoTrong, bangMauLo, TRANG_THAI, MUC_DO } from '../src/xem/dashboard/logic.js';
+import * as logic from '../src/xem/dashboard/logic.js';
+import { fmtSo, docPhanHe, PHAN_HE, duRong, diemSparkline, locLoTrong, bangMauLo, TRANG_THAI, MUC_DO } from '../src/xem/dashboard/logic.js';
 
 test('fmtSo theo vi-VN', () => {
   assert.equal(fmtSo(18240), '18.240');
@@ -10,11 +11,23 @@ test('fmtSo theo vi-VN', () => {
   assert.equal(fmtSo(NaN), '—');
   assert.equal(fmtSo(2.345, 2), '2,35');
 });
-test('docCheDo', () => {
-  assert.deepEqual(docCheDo('?du-an=x'), { cheDo: 'sa-ban', phanHe: 'tong-quan' });
-  assert.deepEqual(docCheDo('?che-do=dashboard&phan-he=dat-dai'), { cheDo: 'dashboard', phanHe: 'dat-dai' });
-  assert.deepEqual(docCheDo('?che-do=xyz&phan-he=dien'), { cheDo: 'sa-ban', phanHe: 'tong-quan' });
+test('PHAN_HE có 11 mục đúng thứ tự mẫu, chỉ 2 mục đầu coMan', () => {
+  assert.deepEqual(PHAN_HE.map((p) => p.ma), ['tong-quan', 'dat-dai', 'khach-hang', 'cap-dien', 'cap-nuoc', 'thoat-nuoc', 'xlnt', 'moi-truong', 'an-ninh', 'giao-thong', 'tai-san']);
+  assert.deepEqual(PHAN_HE.map((p) => p.coMan), [true, true, false, false, false, false, false, false, false, false, false]);
+  for (const p of PHAN_HE) assert.ok(typeof p.nhan === 'string' && p.nhan.length > 0, p.ma);
+  assert.equal(PHAN_HE[0].nhan, 'Tổng quan');
+  assert.equal(PHAN_HE[10].nhan, 'Tài sản & Bảo trì');
 });
+test('docPhanHe: dat-dai → dat-dai', () => {
+  assert.equal(docPhanHe('?phan-he=dat-dai'), 'dat-dai');
+  assert.equal(docPhanHe('?du-an=songkhoai&phan-he=dat-dai&nen=so-do'), 'dat-dai');
+});
+test('docPhanHe: giá trị lạ, rỗng, hoặc màn chưa làm (cap-nuoc) → tong-quan', () => {
+  for (const s of ['', '?', '?phan-he=', '?phan-he=khong-co', '?phan-he=cap-nuoc', '?phan-he=tai-san', '?phan-he=DAT-DAI', '?phan-he=__proto__', '?phan-he=dat-dai%00', undefined, null]) {
+    assert.equal(docPhanHe(s), 'tong-quan', String(s));
+  }
+});
+test('không còn export docCheDo', () => { assert.equal(logic.docCheDo, undefined); });
 test('duRong ngưỡng 1600', () => { assert.equal(duRong(1599), false); assert.equal(duRong(1600), true); });
 test('diemSparkline bỏ null, nằm trong khung', () => {
   const s = diemSparkline([5, null, 10, 0, 7], 64, 34);

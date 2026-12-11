@@ -34,13 +34,16 @@ test('get trả cùng tham chiếu khi không đổi, đối tượng mới khi 
 
 test('trạng thái mặc định và init', () => {
   const t = taoCauNoi().get();
-  assert.equal(t.cheDo, 'sa-ban');
+  assert.ok(!('cheDo' in t), 'không còn cheDo');
   assert.equal(t.phanHe, 'tong-quan');
+  assert.equal(t.nen, 've-tinh');
+  assert.equal(t.gio, 12);
+  assert.equal(t.soDoDuoc, true);
   assert.equal(t.loChon, null);
   assert.equal(t.lopLo, true);
   assert.deepEqual(t.lopBat, { lo: true, nha: true, xe: true });
   assert.equal(t.thongBao, null);
-  assert.equal(taoCauNoi({ cheDo: 'dashboard', rong: true }).get().cheDo, 'dashboard');
+  assert.equal(taoCauNoi({ phanHe: 'dat-dai', rong: true }).get().phanHe, 'dat-dai');
 });
 
 test('lệnh chưa đăng ký: không ném, bayToiLo → false', async () => {
@@ -49,7 +52,10 @@ test('lệnh chưa đăng ký: không ném, bayToiLo → false', async () => {
   cn.lenh.chonLo('CN-A');
   cn.lenh.toMauLo(null);
   cn.lenh.batLop('xe', false);
-  cn.lenh.doiCheDo('sa-ban');
+  cn.lenh.datNen('so-do');
+  cn.lenh.datGio(18);
+  cn.lenh.veToanCanh();
+  assert.equal(cn.lenh.doiCheDo, undefined, 'không còn doiCheDo');
 });
 
 test('dangKyLenh thay hàm thật', async () => {

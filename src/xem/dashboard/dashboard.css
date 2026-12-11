@@ -45,6 +45,11 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 }
 .db-btn:hover { border-color: rgba(255, 255, 255, 0.2); background: #262b32; }
 
+.db-tools { display: flex; align-items: center; gap: 8px; margin-right: 6px; }
+.db-gio { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--db-vien); background: #1E2227; font-size: 12px; color: var(--db-phu); }
+.db-gio input { width: 110px; margin: 0; accent-color: var(--db-xanh); }
+.db-gio output { min-width: 38px; color: var(--db-chu); font-variant-numeric: tabular-nums; }
+
 /* Góc dưới phải: chú thích dữ liệu tạm. Không nhận chuột. */
 .db-khung > .db-minh-hoa {
   position: absolute; right: 16px; bottom: 10px; padding: 3px 9px; border-radius: 6px; font-size: 11px;

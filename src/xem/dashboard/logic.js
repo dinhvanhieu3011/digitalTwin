@@ -12,8 +12,20 @@ export const MUC_DO = { tot: '#7CC4A0', 'canh-bao': '#F2A93B', 'theo-doi': '#5BA
 export const NGUONG_RONG = 1600;
 export const duRong = (w) => w >= NGUONG_RONG;
 
-const CHE_DO = ['sa-ban', 'dashboard'];
-const PHAN_HE = ['tong-quan', 'dat-dai'];
+/** 11 phân hệ theo thứ tự bộ mẫu sample_html (01…11). `coMan`: đã có màn hình; các đợt sau bật từng mục ở đây. */
+export const PHAN_HE = Object.freeze([
+  { ma: 'tong-quan', nhan: 'Tổng quan', coMan: true },
+  { ma: 'dat-dai', nhan: 'Đất đai & Quy hoạch', coMan: true },
+  { ma: 'khach-hang', nhan: 'Khách hàng & Hợp đồng', coMan: false },
+  { ma: 'cap-dien', nhan: 'Cấp điện', coMan: false },
+  { ma: 'cap-nuoc', nhan: 'Cấp nước', coMan: false },
+  { ma: 'thoat-nuoc', nhan: 'Thoát nước', coMan: false },
+  { ma: 'xlnt', nhan: 'Xử lý nước thải', coMan: false },
+  { ma: 'moi-truong', nhan: 'Môi trường', coMan: false },
+  { ma: 'an-ninh', nhan: 'An ninh & CCTV', coMan: false },
+  { ma: 'giao-thong', nhan: 'Giao thông & Logistics', coMan: false },
+  { ma: 'tai-san', nhan: 'Tài sản & Bảo trì', coMan: false },
+].map(Object.freeze));
 
 /** Số theo vi-VN, tối đa `toiDa` chữ số thập phân; null/NaN → '—'. */
 export function fmtSo(v, toiDa = 1) {
@@ -51,9 +63,8 @@ export function diemSparkline(values, w, h, pad = 4) {
   return out.join(' ');
 }
 
-/** Chế độ + phân hệ từ query string; giá trị lạ → mặc định (sa-ban / tong-quan). */
-export function docCheDo(search) {
-  const q = new URLSearchParams(search ?? '');
-  const cd = q.get('che-do'), ph = q.get('phan-he');
-  return { cheDo: CHE_DO.includes(cd) ? cd : 'sa-ban', phanHe: PHAN_HE.includes(ph) ? ph : 'tong-quan' };
+/** Mã phân hệ từ query string (`?phan-he=`); giá trị lạ hoặc màn chưa làm → 'tong-quan'. */
+export function docPhanHe(search) {
+  const ph = new URLSearchParams(search ?? '').get('phan-he');
+  return PHAN_HE.some((p) => p.coMan && p.ma === ph) ? ph : 'tong-quan';
 }

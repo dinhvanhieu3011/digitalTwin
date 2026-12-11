@@ -1,6 +1,12 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import TongQuan from './man/TongQuan.jsx';
-import DatDai from './man/DatDai.jsx';
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import { PHAN_HE } from './logic.js';
+import Seg from './components/Seg.jsx';
+
+// Mỗi màn một chunk: chỉ tải khi mở phân hệ đó.
+const MAN = {
+  'tong-quan': lazy(() => import('./man/TongQuan.jsx')),
+  'dat-dai': lazy(() => import('./man/DatDai.jsx')),
+};
 
 const RONG = 2520, CAO = 1080;
 
@@ -9,27 +15,11 @@ export function useCauNoi(cauNoi) {
   return useSyncExternalStore(cauNoi.subscribe, cauNoi.get);
 }
 
-// 11 phân hệ theo mẫu KCN_Digital_Twin_HTML (01…11); mới có hai màn đầu.
-const MUC = [
-  { ma: 'tong-quan', nhan: 'Tổng quan' },
-  { ma: 'dat-dai', nhan: 'Đất đai & Quy hoạch' },
-  { ma: 'khach-hang', nhan: 'Khách hàng & Hợp đồng' },
-  { ma: 'cap-dien', nhan: 'Cấp điện' },
-  { ma: 'cap-nuoc', nhan: 'Cấp nước' },
-  { ma: 'thoat-nuoc', nhan: 'Thoát nước' },
-  { ma: 'xlnt', nhan: 'Xử lý nước thải' },
-  { ma: 'moi-truong', nhan: 'Môi trường' },
-  { ma: 'an-ninh', nhan: 'An ninh & CCTV' },
-  { ma: 'giao-thong', nhan: 'Giao thông & Logistics' },
-  { ma: 'tai-san', nhan: 'Tài sản & Bảo trì' },
-];
-const LAM_DUOC = new Set(['tong-quan', 'dat-dai']);
-
 function ModuleNav({ phanHe, onChon }) {
   return (
     <nav className="db-nav" aria-label="Phân hệ">
-      {MUC.map((m) => {
-        const duoc = LAM_DUOC.has(m.ma);
+      {PHAN_HE.map((m) => {
+        const duoc = m.coMan && Object.hasOwn(MAN, m.ma);
         const act = duoc && m.ma === phanHe;
         return duoc ? (
           <button key={m.ma} type="button" className={`db-nav__m${act ? ' is-act' : ''}`} aria-current={act ? 'page' : undefined} onClick={() => onChon(m.ma)}>{m.nhan}</button>
@@ -37,6 +27,7 @@ function ModuleNav({ phanHe, onChon }) {
           <span key={m.ma} className="db-nav__m is-off" aria-disabled="true" title="Chưa làm">{m.nhan}</span>
         );
       })}
+      <span className="db-nav__m is-off" aria-disabled="true" title="Chưa có trong đợt này">Báo cáo</span>
     </nav>
   );
 }
@@ -57,6 +48,22 @@ function DongHo() {
   );
 }
 
+const gioChu = (h) => `${hai(Math.floor(h) % 24)}:${hai(Math.round((h % 1) * 60) % 60)}`;
+/** Công cụ cảnh 3D trên thanh trên: nền, giờ trong ngày, về toàn cảnh. */
+function CongCuCanh({ tt, lenh }) {
+  return (
+    <div className="db-tools">
+      <Seg nhan="Nền" gia={tt.nen} onChange={lenh.datNen} muc={[{ gia: 've-tinh', nhan: 'Vệ tinh' }, { gia: 'so-do', nhan: 'Sơ đồ', mo: !tt.soDoDuoc }]} />
+      <label className="db-gio" title="Giờ trong ngày (nắng, đèn đêm, mật độ xe)">
+        <span>Giờ</span>
+        <input type="range" min="0" max="24" step="0.25" value={tt.gio} aria-label="Giờ trong ngày" onChange={(e) => lenh.datGio(Number(e.target.value))} />
+        <output>{gioChu(tt.gio)}</output>
+      </label>
+      <button type="button" className="db-btn" title="Về toàn cảnh" onClick={() => lenh.veToanCanh()}>Toàn cảnh</button>
+    </div>
+  );
+}
+
 function tyLe() {
   return Math.min(window.innerWidth / RONG, window.innerHeight / CAO);
 }
@@ -64,6 +71,7 @@ function tyLe() {
 export default function App({ cauNoi }) {
   const tt = useCauNoi(cauNoi);
   const [s, setS] = useState(tyLe);
+  const Man = MAN[tt.phanHe] ?? MAN['tong-quan'];
   useEffect(() => {
     const f = () => setS(tyLe());
     window.addEventListener('resize', f);
@@ -83,12 +91,11 @@ export default function App({ cauNoi }) {
         <div className="db-top__sep" />
         <ModuleNav phanHe={tt.phanHe} onChon={(phanHe) => cauNoi.set({ phanHe })} />
         <span className="db-top__co" />
+        <CongCuCanh tt={tt} lenh={cauNoi.lenh} />
         <DongHo />
-        <button type="button" className="db-btn" onClick={() => cauNoi.lenh.doiCheDo('sa-ban')}>Sa bàn</button>
       </header>
-      {/* Sa bàn: không dựng màn nào → hàm dọn của màn (vd. DatDai trả màu lô) chạy ngay. */}
-      {tt.cheDo === 'sa-ban' ? null : tt.phanHe === 'dat-dai' ? <DatDai cauNoi={cauNoi} /> : <TongQuan cauNoi={cauNoi} />}
-      <div className="db-minh-hoa">Dữ liệu minh họa</div>
+      <Suspense fallback={null}><Man cauNoi={cauNoi} /></Suspense>
+      <div className="db-minh-hoa">Dữ liệu minh hoạ</div>
     </div>
   );
 }

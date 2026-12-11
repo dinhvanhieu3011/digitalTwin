@@ -1,9 +1,9 @@
-// Trang xem (chỉ đọc) — spec 5.6: 3D Tiles đã công bố + Stage của trang sửa (ánh sáng theo giờ, trời, sương, mưa) + ảnh vệ tinh
-// (imagery.js) + xe chạy (Traffic từ mang-duong.json). Không gọi /api/…, không dựng engine, không import mã chế độ sửa.
-//   xem.html?du-an=<id>[&khoa=<khoá ≥ 32 ký tự>][&nen=ve-tinh|so-do]
-// Tile được đặt về hệ cục bộ của cảnh (frame.js) nên dùng chung camera, Stage, imagery. Ba bộ nạp TilesRenderer (chung bộ đệm
-// LRU / hàng tải mặc định của thư viện): `tat-ca` (đường-nước, nhà, cây-đèn, công trình), `lo` (viền lô + bấm chọn lô), `mat-phang`
-// (chỉ nền Sơ đồ). Mỗi tile nạp xong: adoptScene gắn lại vật liệu vá shader dùng chung (cửa sổ, vạch đường, sóng nước, đèn đêm).
+// Trang Digital Twin (chỉ đọc): 3D Tiles đã dựng + Stage (ánh sáng theo giờ, trời, sương) + ảnh vệ tinh (imagery.js) + xe chạy
+// (Traffic từ mang-duong.json) + lớp Dashboard React phủ lên trên. Không gọi API ghi nào.
+//   /?du-an=<id, mặc định songkhoai>[&phan-he=<mã phân hệ>][&nen=ve-tinh|so-do]
+// Tile được đặt về hệ cục bộ của cảnh (frame.js) nên dùng chung camera, Stage, imagery. Ba bộ nạp TilesRenderer: `tat-ca`
+// (đường-nước, nhà, cây-đèn, công trình), `lo` (viền lô + bấm chọn lô), `mat-phang` (chỉ nền Sơ đồ). Mỗi tile nạp xong: adoptScene
+// gắn lại vật liệu vá shader dùng chung (cửa sổ, vạch đường, sóng nước, đèn đêm).
 import '../font/inter.css';
 import './xem.css';
 import * as THREE from 'three';
@@ -18,20 +18,20 @@ import { makeEllipsoidProjection } from '../saban/proj.js';
 import { calibrateExposure } from '../saban/exposure.js';
 import { sceneFromGoc, sceneFromEcef, enuToEcefMatrix, heightOf, placeGroup } from './frame.js';
 import { makeMats, adoptScene, openMask } from './adopt.js';
-import { featureOf, cardOf, boundaryEdges, featureTriangles } from './features.js';
+import { featureOf, boundaryEdges, featureTriangles } from './features.js';
 import { taoLo3d, bayToi } from './lo-3d.js';
 import { phanLoaiNha } from './nha.js';
 import { bboxOfVung, areaRingOf, radiusOf } from './vung.js';
 import { hashSeed } from '../geo.js';
 import { taoCauNoi } from './dashboard/cau-noi.js';
-import { docCheDo, duRong } from './dashboard/logic.js';
+import { docPhanHe, duRong } from './dashboard/logic.js';
 import { layDuLieu } from './dashboard/du-lieu.js';
 import { moDashboard } from './dashboard/index.jsx';
 
 const $ = id => document.getElementById(id);
 const host = $('stage');
-const ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;      // = server/store.mjs ID_RE; 'k' là tiền tố khoá
-const KHOA_RE = /^[A-Za-z0-9_-]{32,256}$/;
+const ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;      // = server/index.mjs ID_RE
+const DU_AN_MAC_DINH = 'songkhoai';
 const LOP_RE = /\/(duong-nuoc|nha|cay-den|cong-trinh|mat-phang|lo)\/tileset\.json$/;
 const EDGE_SODO = '#b4ae9f', HILITE = '#ff7a45';
 const EDGE_Y = 0.07; // viền lô cao hơn mặt lô (0,15 m) → 0,22 m như trang sửa
@@ -56,33 +56,24 @@ const xem = {
 };
 window.xem = xem;
 
-// ---------------- chế độ Sa bàn | Dashboard (React chỉ dựng khi URL có che-do=dashboard và cửa sổ ≥ 1600 px) ----------------
+// ---------------- Dashboard (React dựng sau khi cảnh sẵn sàng, khi cửa sổ ≥ 1600 px; hẹp hơn: băng #hep, cảnh 3D giữ nguyên) ----------------
 const duAnMau = layDuLieu('du-an');
-const cauNoi = taoCauNoi({ ...docCheDo(location.search), rong: duRong(innerWidth), ten: duAnMau.ten, phu: duAnMau.phu });
+const cauNoi = taoCauNoi({ phanHe: docPhanHe(location.search), rong: duRong(innerWidth), ten: duAnMau.ten, phu: duAnMau.phu });
 xem.cauNoi = cauNoi;
-const CO_DASHBOARD = ['dashboard', 'sa-ban'].includes(new URLSearchParams(location.search).get('che-do')); // URL ban đầu có che-do hợp lệ (ghiUrl ghi che-do=sa-ban khi bấm Sa bàn → tải lại vẫn còn nút); không có che-do = bản công khai, không nút
 let dashboardSanSang = false, dashboardMo = false;
 const LOP_BAT_HET = Object.freeze({ lo: true, nha: true, xe: true });
 const lopYeuCau = { ...cauNoi.get().lopBat }, lopDaAp = { nha: true };
-const dashboardHien = t => t.cheDo === 'dashboard' && t.rong; // MỘT vị từ: Dashboard đang hiện (đúng chế độ VÀ đủ rộng) — Sa bàn là mọi trường hợp còn lại
-let cheDoDaAp = null;
+const dashboardHien = t => t.rong; // Dashboard đang hiện = cửa sổ đủ rộng
 function apDungCheDo() {
-  const t = cauNoi.get();
-  const { cheDo, rong } = t;
-  const hien = dashboardHien(t);
-  const doi = cheDoDaAp !== null && cheDoDaAp !== hien;
-  cheDoDaAp = hien;
-  if (doi) { clearHilite(); if (t.loChon) cauNoi.set({ loChon: null }); } // đổi Sa bàn ↔ Dashboard: bỏ chọn lô (khung nổi + LotInfo cùng một nguồn)
+  const hien = dashboardHien(cauNoi.get());
   if (hien && dashboardSanSang && !dashboardMo) { dashboardMo = true; moDashboard($('dashboard'), cauNoi); }
-  $('app').classList.toggle('xm--dashboard', hien);
   $('dashboard').hidden = !(hien && dashboardMo);
-  $('hep').hidden = !(cheDo === 'dashboard' && !rong);
-  $('btn-dashboard').hidden = !CO_DASHBOARD || (cheDo === 'dashboard' && !rong); // hẹp + đang 'dashboard': bấm không đổi gì → ẩn (băng #hep đã giải thích)
+  $('hep').hidden = hien;
   apDungLop();
   apDungMau();
 }
-// Tô màu lô (toMauLo của màn Đất đai) chỉ có hiệu lực khi Dashboard đang hiện: cửa sổ hẹp lại (React vẫn gắn, #dashboard bị ẩn) hay
-// về Sa bàn thì lớp phủ phải biến mất; hiện lại thì áp lại bảng đã yêu cầu. `mauDaAp` = bảng đã áp lên cảnh (tránh dựng lại thừa).
+// Tô màu lô (toMauLo của màn Đất đai) chỉ có hiệu lực khi Dashboard đang hiện: cửa sổ hẹp lại (React vẫn gắn, #dashboard bị ẩn) thì
+// lớp phủ biến mất; rộng lại thì áp lại bảng đã yêu cầu. `mauDaAp` = bảng đã áp lên cảnh (tránh dựng lại thừa).
 let mauYeuCau = null, mauDaAp = null;
 function apDungMau() {
   if (!dashboardSanSang || !lo3d) return; // lo3d (let, khai báo sau) chỉ đọc được khi cảnh đã dựng
@@ -91,20 +82,17 @@ function apDungMau() {
   mauDaAp = b;
   lo3d.toMau(b);
 }
-let urlCheDo = cauNoi.get().cheDo, urlPhanHe = cauNoi.get().phanHe;
-function ghiUrl() { // giữ che-do / phan-he trên thanh địa chỉ (khoá đã bị readParams xoá)
+let urlPhanHe = cauNoi.get().phanHe;
+function ghiUrl() { // giữ phan-he trên thanh địa chỉ
   const t = cauNoi.get();
-  if (t.cheDo === urlCheDo && t.phanHe === urlPhanHe) return;
-  urlCheDo = t.cheDo; urlPhanHe = t.phanHe;
+  if (t.phanHe === urlPhanHe) return;
+  urlPhanHe = t.phanHe;
   const u = new URL(location.href);
-  u.searchParams.set('che-do', t.cheDo);
-  if (t.cheDo === 'dashboard') u.searchParams.set('phan-he', t.phanHe);
+  u.searchParams.set('phan-he', t.phanHe);
   history.replaceState(history.state, '', u.pathname + u.search + u.hash);
 }
-cauNoi.dangKyLenh({ doiCheDo: c => cauNoi.set({ cheDo: c }) });
 cauNoi.subscribe(() => { ghiUrl(); apDungCheDo(); });
 window.addEventListener('resize', () => { cauNoi.set({ rong: duRong(innerWidth) }); apDungCheDo(); });
-$('btn-dashboard').addEventListener('click', () => cauNoi.lenh.doiCheDo('dashboard'));
 apDungCheDo();
 
 // ---------------- khung trạng thái, băng báo, dòng trạng thái ----------------
@@ -129,30 +117,25 @@ function fmtDate(iso) {
   return Number.isNaN(d.getTime()) ? '' : `${two(d.getHours())}:${two(d.getMinutes())} ${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
-// ---------------- tham số địa chỉ (khoá: đọc một lần rồi xoá khỏi thanh địa chỉ, không ghi ra đâu) ----------------
+// ---------------- tham số địa chỉ ----------------
 function readParams() {
-  const u = new URL(location.href);
-  const duAn = u.searchParams.get('du-an');
-  const khoa = u.searchParams.get('khoa');
-  const nen = u.searchParams.get('nen');
-  if (khoa !== null) {
-    u.searchParams.delete('khoa');
-    history.replaceState(history.state, '', u.pathname + u.search + u.hash);
-  }
-  return { duAn, khoa, nen: nen === 'so-do' || nen === 've-tinh' ? nen : 've-tinh' };
+  const q = new URL(location.href).searchParams;
+  const nen = q.get('nen');
+  return { duAn: q.get('du-an') ?? DU_AN_MAC_DINH, nen: nen === 'so-do' || nen === 've-tinh' ? nen : 've-tinh' };
 }
 
-class NotFound extends Error {}
-/** GET JSON; 404 → NotFound; thông báo lỗi không chứa đường dẫn (có thể mang khoá). */
+/** 404 của máy chủ; `loi` = mã trong thân JSON ('chua-dung-tile' | 'thieu-ban-tile') nếu có. */
+class NotFound extends Error { constructor(loi = null) { super('không tìm thấy'); this.loi = loi; } }
+/** GET JSON; 404 → NotFound (kèm mã lỗi của máy chủ). */
 async function getJson(url) {
   let r;
   try { r = await fetch(url, { credentials: 'omit' }); } catch { throw new Error('mất kết nối tới máy chủ'); }
-  if (r.status === 404) throw new NotFound();
+  if (r.status === 404) throw new NotFound(await r.json().then(j => (typeof j?.loi === 'string' ? j.loi : null), () => null));
   if (!r.ok) throw new Error(`máy chủ trả ${r.status}`);
   return r.json();
 }
 
-/** Bộ nạp tile: lỗi HTTP ném Error không kèm đường dẫn (thư viện in lỗi tileset gốc kèm URL — có thể mang khoá). */
+/** Bộ nạp tile: lỗi HTTP ném Error không kèm đường dẫn. */
 // Thứ tự tải: ô lớp cay-den (cây, đèn, xe đỗ — Sông Khoai: 2,2 MB ở mức xa, gấp 5 lần nhà + đường + công trình cộng lại) chờ tới
 // khung hình đầu có nhà (hoặc tối đa DEFER_MS), để băng thông đầu dành cho nhà, đường, nước, công trình. Không đổi dữ liệu.
 const DEFER_MS = 0; // chi tiết ngay từ đầu: không chờ nhà rồi mới tải cây/đèn
@@ -165,13 +148,8 @@ const waitDeferred = signal => new Promise((resolve, reject) => {
   signal?.addEventListener('abort', onAbort, { once: true });
   deferred.then(() => { signal?.removeEventListener('abort', onAbort); resolve(); });
 });
-// Khoá không nằm trong rootURL của TilesRenderer (đọc được qua window.xem.tiles, có trong sự kiện load-error của thư viện): dựng
-// bằng chỗ giữ `<khoa>`, chỉ thay bằng khoá thật ngay trước khi tải (preprocessURL).
-const KHOA_HOLDER = '<khoa>';
-let khoaThat = null;
 const FETCH_PLUGIN = () => ({
   name: 'XEM_FETCH',
-  preprocessURL: url => (khoaThat && typeof url === 'string' ? url.replace(`/3d/k/${KHOA_HOLDER}/`, `/3d/k/${encodeURIComponent(khoaThat)}/`) : url),
   fetchData: async (url, opts) => {
     if (/\/cay-den\/[^/]+\.glb$/.test(String(url))) await waitDeferred(opts?.signal);
     const r = await fetch(url, { ...opts, credentials: 'omit' });
@@ -188,7 +166,7 @@ let homePts = [];
 const pending = { building: false };
 
 function makeTiles(lop, { metadata = true } = {}) {
-  const t = new TilesRenderer(`${khoaThat ? `/3d/k/${KHOA_HOLDER}/${encodeURIComponent(xem.duAn)}` : base}/${lop}/tileset.json`);
+  const t = new TilesRenderer(`${base}/${lop}/tileset.json`);
   t.registerPlugin(FETCH_PLUGIN());
   // autoDispose: false — không có DRACO/KTX2 (bản 0.5.4 gọi dispose() trên loader null khi gỡ plugin)
   t.registerPlugin(new GLTFExtensionsPlugin({ meshoptDecoder: MeshoptDecoder, metadata, rtc: false, autoDispose: false }));
@@ -200,7 +178,7 @@ function makeTiles(lop, { metadata = true } = {}) {
   t.addEventListener('load-model', ({ scene }) => {
     adoptScene(scene, mats);
     if (lop === 'tat-ca' && !lopHieuLuc().nha) apDungNha(scene, false); // tile nạp sau khi đã tắt Nhà xưởng
-    if (lop === 'lo') { adoptLots(scene); if (CO_DASHBOARD) lo3d?.themTile(scene); } // chỉ mục lô chỉ phục vụ Dashboard; CO_DASHBOARD cố định từ lúc nạp trang và là điều kiện để vào Dashboard (URL ban đầu / nút) nên không sót tile
+    if (lop === 'lo') { adoptLots(scene); lo3d?.themTile(scene); }
   });
   t.addEventListener('dispose-model', ({ scene }) => {
     if (lop === 'lo') lo3d?.boTile(scene);
@@ -272,8 +250,8 @@ function onTileset(tileset, url) {
 }
 
 // Lớp hiển thị của Dashboard (batLop). `lopYeuCau` = lựa chọn đã nhớ; chỉ có hiệu lực khi Dashboard đang hiện (lopHieuLuc) — rời
-// Dashboard (về Sa bàn, hoặc cửa sổ quá hẹp) thì mọi lớp hiện lại, vào lại thì áp lại lựa chọn. `lopDaAp` = trạng thái đã áp lên cảnh:
-// chỉ duyệt tile khi Nhà xưởng đổi, nên đường Sa bàn (mọi lớp bật) không tốn thêm việc.
+// Dashboard (cửa sổ quá hẹp) thì mọi lớp hiện lại, rộng lại thì áp lại lựa chọn. `lopDaAp` = trạng thái đã áp lên cảnh: chỉ duyệt
+// tile khi Nhà xưởng đổi.
 // Nhà xưởng (nha.js: danh sách trắng theo vật liệu/tên mesh) ẩn từng mesh, không dùng mats.nha.visible: dữ liệu thật dựng nhà bằng
 // GLB theo ảnh (vật liệu riêng từng mẫu), không có mesh nào dùng mats.nha. Áp qua MỌI tile đã nạp (forEachLoadedModel, kể cả tile
 // đệm đã rời nhóm do LOD), và lại khi tile hiện (tile-visibility-change) hoặc vừa nạp (load-model) — không có đường nào để mesh nhà
@@ -339,9 +317,8 @@ function afterFirstFrame() {
   }
 }
 
-// ---------------- lớp phụ không đọc được (khoá/quyền công khai thiếu lớp, hoặc gốc lớp hỏng) ----------------
-// meta.json của máy chủ chỉ liệt kê lớp người gọi đọc được (routes-3d.mjs). lo, mat-phang không thuộc tat-ca: thiếu thì trang vẫn
-// chạy, chỉ tắt viền + chọn lô (lo) hoặc nền Sơ đồ (mat-phang). Thông báo không bao giờ chứa khoá.
+// ---------------- lớp phụ không có trong bản dựng, hoặc gốc lớp hỏng ----------------
+// lo, mat-phang không thuộc tat-ca: thiếu thì trang vẫn chạy, chỉ tắt viền + chọn lô (lo) hoặc nền Sơ đồ (mat-phang).
 const TEN_LOP = { lo: 'lô đất', 'mat-phang': 'mặt phẳng (nền Sơ đồ)' };
 xem.degraded = [];
 const layerOk = lop => !!meta?.layers?.[lop] && !xem.degraded.includes(lop);
@@ -356,26 +333,27 @@ function degrade(lops, { dispose = false } = {}) {
   }
   if (fresh.includes('lo')) {
     clearHilite();
-    if (xem.picked?.cls === 'lo') { xem.picked = null; showCard(null); }
+    if (xem.picked?.cls === 'lo') xem.picked = null;
     lo3d?.toMau(null);
     mauYeuCau = null; mauDaAp = null;
-    cauNoi.set({ lopLo: false });
+    cauNoi.set({ lopLo: false, loChon: null });
   }
   if (fresh.includes('mat-phang')) {
-    const b = document.querySelector('[data-nen="so-do"]');
-    b.disabled = true;
-    b.title = 'Không có quyền xem lớp mặt phẳng';
+    cauNoi.set({ soDoDuoc: false });
     if (xem.nen === 'so-do') setNen('ve-tinh');
   }
-  const ai = khoaThat ? 'Khóa này' : 'Bản xem công khai';
-  toast(`${ai} không có quyền xem lớp ${fresh.map(l => TEN_LOP[l]).join(', ')} — ${fresh.map(l => (l === 'lo' ? 'tắt viền và chọn lô' : 'tắt nền Sơ đồ')).join(', ')}.`);
+  toast(`Bản dựng không có lớp ${fresh.map(l => TEN_LOP[l]).join(', ')} — ${fresh.map(l => (l === 'lo' ? 'tắt viền và chọn lô' : 'tắt nền Sơ đồ')).join(', ')}.`);
 }
 
+const LOI_MAY_CHU = {
+  'chua-dung-tile': 'Chưa có bản dựng 3D cho dự án này.',
+  'thieu-ban-tile': 'Bản dựng 3D đang chỉ tới không còn trên máy chủ.',
+};
 function failLoad(e) {
   if (xem.error) return;
-  xem.error = e instanceof NotFound ? 'khong-thay' : (e?.message || 'lỗi');
-  showStatus(e instanceof NotFound ? 'Không tìm thấy dự án hoặc không có quyền xem.' : `Không tải được bản xem: ${e?.message || 'lỗi không rõ'}`, { error: true });
-  $('ten-du-an').textContent = 'Lỗi';
+  const nf = e instanceof NotFound;
+  xem.error = nf ? (e.loi ?? 'khong-thay') : (e?.message || 'lỗi');
+  showStatus(nf ? (LOI_MAY_CHU[e.loi] ?? 'Không tìm thấy dự án.') : `Không tải được cảnh 3D: ${e?.message || 'lỗi không rõ'}`, { error: true });
 }
 
 // ---------------- giờ trong ngày ----------------
@@ -389,18 +367,16 @@ function applyHour() {
   if (!stage || !meta) return;
   stage.setTime(timeAt(hour));
   if (xem.traffic && (trafficHour == null || Math.abs(trafficHour - hour) > 0.08)) { trafficHour = hour; xem.traffic.setHour(hour); }
-  $('gio-v').textContent = `${two(Math.floor(hour) % 24)}:${two(Math.round((hour % 1) * 60))}`;
+  cauNoi.set({ gio: hour });
 }
-$('gio').addEventListener('input', e => { hour = Number(e.target.value); applyHour(); });
+cauNoi.dangKyLenh({ datGio(h) { if (Number.isFinite(h)) { hour = Math.min(24, Math.max(0, h)); applyHour(); } } });
 
 // ---------------- nền: Vệ tinh | Sơ đồ ----------------
 let nenWarned = false, nenToken = 0;
-function paintNen() {
-  for (const b of document.querySelectorAll('[data-nen]')) b.setAttribute('aria-pressed', String(b.dataset.nen === xem.nen));
-}
+function paintNen() { cauNoi.set({ nen: xem.nen }); }
 async function setNen(v) {
   if (v !== 've-tinh' && v !== 'so-do') return;
-  if (v === 'so-do' && meta && !layerOk('mat-phang')) return; // nút đã tắt (degrade)
+  if (v === 'so-do' && meta && !layerOk('mat-phang')) return; // nút đã mờ (degrade)
   xem.nen = v;
   paintNen();
   if (!stage || !meta) return;
@@ -434,7 +410,7 @@ function onNenError() {
   if (!nenWarned) { nenWarned = true; toast(`Không tải được ảnh vệ tinh (mất mạng hoặc máy chủ ảnh từ chối)${soDo ? ' — chuyển về nền Sơ đồ' : ''}.`, { error: true }); }
   if (soDo) setNen('so-do');
 }
-for (const b of document.querySelectorAll('[data-nen]')) b.addEventListener('click', () => setNen(b.dataset.nen));
+cauNoi.dangKyLenh({ datNen: v => { setNen(v); } });
 xem.setNen = setNen;
 
 // ---------------- toàn cảnh: như built.home() của trang sửa (3/4 từ Nam lệch Tây 20°, nghiêng 50°, khu lọt 92 % khung) ----------------
@@ -463,22 +439,10 @@ function home() {
   place(hi);
   stage.controls.update();
 }
-$('btn-home').addEventListener('click', () => stage && home());
+cauNoi.dangKyLenh({ veToanCanh: () => { if (stage) home(); } });
 xem.home = () => home();
 
-// ---------------- bấm chọn: nhà / công trình (tat-ca) trước, rồi lô ----------------
-function showCard(c) {
-  if (!c) { $('card').hidden = true; return; }
-  $('card-t').textContent = c.title;
-  const dl = $('card-dl');
-  dl.replaceChildren();
-  for (const [k, v] of c.lines) {
-    const dt = document.createElement('dt'); dt.textContent = k;
-    const dd = document.createElement('dd'); dd.textContent = v;
-    dl.append(dt, dd);
-  }
-  $('card').hidden = false;
-}
+// ---------------- bấm chọn: nhà / công trình (tat-ca) trước, rồi lô → bảng Thông tin lô (màn Đất đai) ----------------
 function clearHilite() {
   if (!hilite) return;
   stage.scene.remove(hilite);
@@ -504,21 +468,14 @@ function hiliteMesh(mesh, id) {
   hilite = g;
 }
 function pick(clientX, clientY) {
-  const dash = dashboardHien(cauNoi.get()); // Dashboard (đang hiện; hẹp < 1600 px là Sa bàn): bấm chỉ chọn lô (không mở thẻ); Sa bàn: như cũ
   const ray = stage._ray(clientX, clientY);
   const all = xem.tiles['tat-ca'];
   const h1 = all ? ray.intersectObject(all.group, true).find(h => h.object.visible !== false) : null; // Raycaster không xét visible: bỏ nhà đang ẩn
   const f1 = featureOf(h1);
   if (f1 && f1.cls !== 'lo') {
-    if (dash) {
-      xem.picked = f1;
-      const ma = f1.row?.ma_lo; // nhà có ma_lo; công trình chỉ có ma_cho_dat → bỏ chọn lô, giữ phân hệ
-      if (ma != null && ma !== '') { cauNoi.lenh.chonLo(ma); cauNoi.set({ phanHe: 'dat-dai' }); } else { clearHilite(); cauNoi.set({ loChon: null }); }
-      return;
-    }
-    clearHilite();
     xem.picked = f1;
-    showCard(cardOf(f1));
+    const ma = f1.row?.ma_lo; // nhà có ma_lo; công trình chỉ có ma_cho_dat → bỏ chọn lô, giữ phân hệ
+    if (ma != null && ma !== '') { cauNoi.lenh.chonLo(ma); cauNoi.set({ phanHe: 'dat-dai' }); } else { clearHilite(); cauNoi.set({ loChon: null }); }
     return;
   }
   const lo = xem.tiles.lo;
@@ -527,14 +484,10 @@ function pick(clientX, clientY) {
   if (f2 && (!h1 || h2.distance <= h1.distance + 1)) {
     xem.picked = f2;
     hiliteMesh(h2.object, f2.id);
-    if (dash) { cauNoi.set({ loChon: { ma: f2.row.ma_lo, hang: f2.row }, phanHe: 'dat-dai' }); return; }
-    showCard(cardOf(f2));
+    cauNoi.set({ loChon: { ma: f2.row.ma_lo, hang: f2.row }, phanHe: 'dat-dai' });
     return;
   }
-  xem.picked = null;
-  clearHilite();
-  showCard(null);
-  if (dash) cauNoi.set({ loChon: null });
+  boChon();
 }
 function bindPicking() {
   const cv = stage.renderer.domElement;
@@ -547,8 +500,7 @@ function bindPicking() {
     pick(e.clientX, e.clientY);
   });
 }
-function boChon() { xem.picked = null; clearHilite(); showCard(null); if (cauNoi.get().loChon) cauNoi.set({ loChon: null }); }
-$('card-x').addEventListener('click', boChon);
+function boChon() { xem.picked = null; clearHilite(); if (cauNoi.get().loChon) cauNoi.set({ loChon: null }); }
 window.addEventListener('keydown', e => { if (e.key === 'Escape') boChon(); });
 xem.pick = pick;
 
@@ -583,13 +535,9 @@ async function load() {
   const p = readParams();
   xem.nen = p.nen;
   paintNen();
-  if (!p.duAn || !ID_RE.test(p.duAn) || p.duAn === 'k') { failLoad(new Error('thiếu hoặc sai mã dự án (?du-an=…)')); return; }
-  if (p.khoa !== null && !KHOA_RE.test(p.khoa)) { failLoad(new Error('khoá xem không hợp lệ')); return; }
+  if (!ID_RE.test(p.duAn) || p.duAn === 'k') { failLoad(new Error('sai mã dự án (?du-an=…)')); return; }
   xem.duAn = p.duAn;
-  khoaThat = p.khoa;
-  base =p.khoa ? `/3d/k/${encodeURIComponent(p.khoa)}/${encodeURIComponent(p.duAn)}` : `/3d/${encodeURIComponent(p.duAn)}`;
-  $('ten-du-an').textContent = p.duAn;
-  document.title = `${p.duAn} — Sa bàn 3D`;
+  base = `/3d/${encodeURIComponent(p.duAn)}`;
   try {
     meta = await getJson(`${base}/meta.json`);
     if (!meta?.goc || !meta?.vung || !Number.isInteger(meta.rev)) throw new Error('meta.json thiếu goc/vung/rev');
@@ -639,7 +587,7 @@ async function load() {
   bindPicking();
   $('status').hidden = true;
   xem.ready = true;
-  dashboardSanSang = true; // React (nếu đang ở chế độ Dashboard) dựng SAU stage + lệnh nạp tat-ca
+  dashboardSanSang = true; // React dựng SAU stage + lệnh nạp tat-ca: không chặn khung hình đầu
   apDungCheDo();
 }
 
