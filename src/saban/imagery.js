@@ -34,7 +34,10 @@ export function createImagery(stage) {
 
   function clear() {
     token++;
-    for (const t of st?.tiles.values() || []) { group.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh.material.map?.dispose(); t.mesh.material.dispose(); }
+    for (const t of st?.tiles.values() || []) {
+      if (!t.mesh) continue; // ô đang tải dở (pending): chưa có mesh; bản tải về sau sẽ tự huỷ vì token đã đổi
+      group.remove(t.mesh); t.mesh.geometry.dispose(); t.mesh.material.map?.dispose(); t.mesh.material.dispose();
+    }
     st = null;
     lastKey = '';
     Object.assign(stats, { requested: 0, loaded: 0, failed: 0, maxZ: 0 });
