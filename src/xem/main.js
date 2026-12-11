@@ -27,6 +27,7 @@ import { hashSeed } from '../geo.js';
 import { taoCauNoi } from './dashboard/cau-noi.js';
 import { CHE_DO_NHIN, BO_MON, cauHinhCanh, phaiBoChon } from './che-do-nhin.js';
 import { taoNgam } from './ngam.js';
+import { taoMatCat } from './mat-cat.js';
 import { docPhanHe, duRong } from './dashboard/logic.js';
 import { layDuLieu } from './dashboard/du-lieu.js';
 import { moDashboard } from './dashboard/index.jsx';
@@ -37,6 +38,7 @@ const ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;      // = server/index.mjs ID_RE
 const DU_AN_MAC_DINH = 'songkhoai';
 const LOP_RE = /\/(duong-nuoc|nha|cay-den|cong-trinh|mat-phang|lo|ngam-[a-z-]+|qh-[a-z-]+|thiet-bi)\/tileset\.json$/;
 const EDGE_SODO = '#b4ae9f', HILITE = '#ff7a45';
+const CAO_DO_GOC = 2.1;  // = du-an.json ifc.caoDoGoc (meta.json không mang): y cảnh = z IFC − 2,1; dùng cho đường mặt đất của trắc dọc
 const EDGE_Y = 0.07; // viền lô cao hơn mặt lô (0,15 m) → 0,22 m như trang sửa
 
 // Thiết lập bộ nạp (xem báo cáo task 11). errorTarget 24 px: lá chi tiết (cột đèn, nửa số cây, xe đỗ, chi tiết nhà; cha
@@ -300,7 +302,7 @@ cauNoi.dangKyLenh({
 // ---------------- chế độ nhìn (3D / 2D / Ngầm / Mặt cắt) + lớp hạ tầng ngầm ----------------
 // Đồng bộ một chiều từ cầu nối. Cửa sổ hẹp (Dashboard ẩn, không còn nút để thoát chế độ): áp như '3d', vẫn nhớ chế độ đã chọn;
 // rộng lại thì áp lại. `cheDoDaAp` = khoá trạng thái đã áp (tránh dựng lại thừa khi trạng thái khác đổi).
-let ngam = null, cheDoDaAp = null;
+let ngam = null, matCat = null, cheDoDaAp = null;
 const cheDoHieuLuc = t => (dashboardHien(t) ? t.cheDoNhin : '3d');
 function apDungCheDoNhin() {
   if (!stage || !ngam) return;
@@ -311,6 +313,7 @@ function apDungCheDoNhin() {
   cheDoDaAp = khoa;
   const k = cauHinhCanh(cd);
   ngam.dongBo({ ...t, cheDoNhin: cd }, meta.haTang);
+  matCat?.dongBo(cd, t); // rời Mặt cắt: bỏ mặt phẳng cắt, vạch, matCat; bộ môn / Quy hoạch đổi: tính lại trắc dọc
   // vào 2D: đổi camera trước (nhớ hướng, độ nghiêng); ra: đặt giới hạn nghiêng trước để camera phối cảnh trả về đã kẹp
   if (k.trucGiao) { stage.setTopDown(true); stage.setTiltLimit(k.gocNghiengToiDa); } else { stage.setTiltLimit(k.gocNghiengToiDa); stage.setTopDown(false); }
   ngam.apDungMatDat(k.matDatMo, k.hienNha);
@@ -525,22 +528,26 @@ function boChonDoiTuong() {
 function pick(clientX, clientY) {
   const ray = stage._ray(clientX, clientY);
   // chế độ có lớp ngầm: tia xét lớp ngầm TRƯỚC mặt đất (mặt đất mờ không che ống)
-  const n = ngam?.chamNgam(ray) ?? null;
+  const cat = cauHinhCanh(cheDoHieuLuc(cauNoi.get())).catPhang; // Mặt cắt: phần đã cắt bỏ không bấm được
+  const conLai = h => !(cat && matCat?.biCat(h.point));
+  const n0 = ngam?.chamNgam(ray) ?? null, n = n0 && conLai(n0.hit) ? n0 : null;
   if (n && cauHinhCanh(cheDoHieuLuc(cauNoi.get())).hienNgam) { chonHaTang(n.hit, n.f, n.lop); return; }
   const all = xem.tiles['tat-ca'];
-  const h1 = all ? ray.intersectObject(all.group, true).find(h => h.object.visible !== false) : null; // Raycaster không xét visible: bỏ nhà đang ẩn
+  const h1 = all ? ray.intersectObject(all.group, true).find(h => h.object.visible !== false && conLai(h)) : null; // Raycaster không xét visible: bỏ nhà đang ẩn
   const f1 = featureOf(h1);
   if (f1?.cls === 'ha_tang') { chonHaTang(h1, f1, 'tat-ca'); return; } // thiết bị nổi (lớp thiet-bi trong tat-ca): mọi chế độ
   // thiết bị quy hoạch (qh-thiet-bi) nạp ở mọi chế độ khi bật Quy hoạch: chọn được nếu không bị nhà / công trình che
   if (n && !f1 && (!h1 || n.hit.distance <= h1.distance + 1)) { chonHaTang(n.hit, n.f, n.lop); return; }
   if (f1 && f1.cls !== 'lo') {
+    if (cat) return; // Mặt cắt: bấm nhà / công trình không làm gì
     xem.picked = f1;
     const ma = f1.row?.ma_lo; // nhà có ma_lo; công trình chỉ có ma_cho_dat → bỏ chọn lô, giữ phân hệ
     if (ma != null && ma !== '') { cauNoi.lenh.chonLo(ma); cauNoi.set({ phanHe: 'dat-dai', doiTuongChon: null }); } else { clearHilite(); cauNoi.set({ loChon: null, doiTuongChon: null }); }
     return;
   }
   const lo = xem.tiles.lo;
-  const h2 = lo ? ray.intersectObject(lo.group, true)[0] : null;
+  const h2 = lo ? ray.intersectObject(lo.group, true).find(conLai) : null;
+  if (cat) { if (!(h1 && laNha(h1.object) && (!h2 || h1.distance <= h2.distance + 1))) datDiemCat(ray, h1, h2); return; } // Mặt cắt: mặt đất / mặt lô → điểm mặt cắt, không chọn lô
   const f2 = featureOf(h2);
   if (f2 && (!h1 || h2.distance <= h1.distance + 1)) {
     xem.picked = f2;
@@ -549,6 +556,12 @@ function pick(clientX, clientY) {
     return;
   }
   boChon();
+}
+/** Mặt cắt: điểm mặt đất / mặt lô gần nhất của tia (nhà đã loại ở trên; thiếu → mặt y = 0) → matCat.bam. */
+function datDiemCat(ray, h1, h2) {
+  const hit = [h1 && !laNha(h1.object) ? h1 : null, h2].filter(Boolean).sort((p, q) => p.distance - q.distance)[0];
+  const p = hit?.point ?? ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+  if (p) matCat.bam([p.x, p.z, p.y]);
 }
 function bindPicking() {
   const cv = stage.renderer.domElement;
@@ -660,6 +673,8 @@ async function load() {
     datNha(hien) { if (nhaTheoCheDo !== hien) { nhaTheoCheDo = hien; apDungLop(); } },
   });
   xem.ngam = ngam;
+  matCat = taoMatCat({ stage, cauNoi, layMang: ma => getJson(`${base}/mang/${encodeURIComponent(ma)}.json`), caoDoGoc: CAO_DO_GOC });
+  xem.matCat = matCat;
   if (meta.haTang && typeof meta.haTang === 'object') cauNoi.set({ haTang: meta.haTang });
   setNen(xem.nen === 'so-do' && !layerOk('mat-phang') ? 've-tinh' : xem.nen);
   bindPicking();
