@@ -49,6 +49,18 @@ export function lopCanTai({ cheDoNhin, lopNgam, quyHoach } = {}, haTang) {
   return out;
 }
 
+/**
+ * Có phải bỏ chọn sau khi đồng bộ lớp ngầm không. `doiTuongChon` = trạng thái chọn HIỆN HÀNH của cầu nối ({ cls, row, lop } | null;
+ * chọn lô / nhà đặt nó về null nên lô đang chọn không bao giờ bị bỏ ở đây); `lopConLai` = các lớp ngầm còn trong cảnh (mảng | Set).
+ * true khi đối tượng hạ tầng đang chọn thuộc một lớp vừa bị gỡ. Lớp `tat-ca` (thiết bị `thiet-bi`) không bao giờ bị gỡ.
+ */
+export function phaiBoChon(doiTuongChon, lopConLai) {
+  const lop = doiTuongChon?.cls === 'ha_tang' ? doiTuongChon.lop : null;
+  if (typeof lop !== 'string' || lop === '' || lop === 'tat-ca') return false;
+  const con = lopConLai instanceof Set ? lopConLai : new Set(Array.isArray(lopConLai) ? lopConLai : []);
+  return !con.has(lop);
+}
+
 const TEN_LOAI = {
   ong: 'Ống', co: 'Co nối', cong: 'Cống', 'ong-luon': 'Ống luồn cáp',
   van: 'Van', 'ho-ga': 'Hố ga', 'cua-xa': 'Cửa xả', 'tru-cuu-hoa': 'Trụ cứu hoả', 'hop-tuoi': 'Hộp vòi tưới', 'tram-bom': 'Trạm bơm',

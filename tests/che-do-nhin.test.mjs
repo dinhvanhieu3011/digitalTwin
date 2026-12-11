@@ -1,7 +1,7 @@
 // che-do-nhin.js: hàm thuần của bốn chế độ nhìn (2D / 3D / Ngầm / Mặt cắt), lớp tile ngầm cần nạp, thẻ thông tin đối tượng hạ tầng.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CHE_DO_NHIN, BO_MON, cauHinhCanh, lopCanTai, hangDoiTuong } from '../src/xem/che-do-nhin.js';
+import { CHE_DO_NHIN, BO_MON, cauHinhCanh, lopCanTai, hangDoiTuong, phaiBoChon } from '../src/xem/che-do-nhin.js';
 
 const HA_TANG = {
   boMon: ['thoat-mua', 'cap-nuoc', 'tai-su-dung', 'thoat-thai', 'dien-trung-the', 'dien-ha-the', 'thong-tin'],
@@ -112,4 +112,35 @@ test('hangDoiTuong: cao độ âm hiện dấu trừ: "−3,39 m"', () => {
   assert.equal(dong(hangDoiTuong({ loai: 'ong', cao_do_day: -3.3899 }), 'Cao độ đáy'), '−3,39 m');
   assert.equal(dong(hangDoiTuong({ loai: 'ong', cao_do_day: 1.1 }), 'Cao độ đáy'), '+1,10 m');
   assert.equal(dong(hangDoiTuong({ loai: 'ong', chieu_dai: 1234.56 }), 'Chiều dài'), '1.234,6 m');
+});
+
+// Quyết định bỏ chọn khi lớp ngầm bị gỡ — chỉ theo trạng thái chọn HIỆN HÀNH của cầu nối (doiTuongChon), không theo con trỏ cũ.
+test('phaiBoChon: đối tượng ngầm đang chọn, lớp của nó bị gỡ → bỏ chọn', () => {
+  const chon = { cls: 'ha_tang', lop: 'ngam-cap-nuoc', row: { ma: 'A' } };
+  assert.equal(phaiBoChon(chon, ['ngam-thoat-mua', 'ngam-thoat-thai']), true);
+  assert.equal(phaiBoChon(chon, []), true, 'về 3D: không còn lớp ngầm nào');
+  assert.equal(phaiBoChon({ cls: 'ha_tang', lop: 'qh-thiet-bi', row: {} }, new Set(['ngam-cap-nuoc'])), true, 'nhận cả Set');
+});
+
+test('phaiBoChon: đối tượng ngầm đang chọn, lớp khác bị gỡ → giữ', () => {
+  const chon = { cls: 'ha_tang', lop: 'ngam-cap-nuoc', row: { ma: 'A' } };
+  assert.equal(phaiBoChon(chon, ['ngam-cap-nuoc']), false);
+  assert.equal(phaiBoChon(chon, new Set(['ngam-thoat-mua', 'ngam-cap-nuoc'])), false);
+});
+
+test('phaiBoChon: chọn lô sau khi đã chọn đối tượng ngầm (doiTuongChon về null), gỡ lớp ngầm đó → giữ lô', () => {
+  // chonLo / chọn lô trên bản đồ / chọn nhà có lô đều đặt doiTuongChon: null — lô là lựa chọn hiện hành
+  assert.equal(phaiBoChon(null, []), false);
+  assert.equal(phaiBoChon(null, ['ngam-thoat-mua']), false);
+});
+
+test('phaiBoChon: không chọn gì → không làm gì', () => {
+  assert.equal(phaiBoChon(null, []), false);
+  assert.equal(phaiBoChon(undefined, []), false);
+  assert.equal(phaiBoChon({ cls: 'ha_tang', row: {} }, []), false, 'không rõ lớp: không tự bỏ');
+});
+
+test('phaiBoChon: thiết bị lớp thiet-bi (thuộc tat-ca, không bao giờ bị gỡ) → giữ khi đổi chế độ', () => {
+  const chon = { cls: 'ha_tang', lop: 'tat-ca', row: { loai: 'tru-cuu-hoa' } };
+  for (const con of [[], ['ngam-cap-nuoc'], ['qh-thiet-bi']]) assert.equal(phaiBoChon(chon, con), false, JSON.stringify(con));
 });

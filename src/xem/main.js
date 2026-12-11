@@ -25,7 +25,7 @@ import { phanLoaiNha } from './nha.js';
 import { bboxOfVung, areaRingOf, radiusOf } from './vung.js';
 import { hashSeed } from '../geo.js';
 import { taoCauNoi } from './dashboard/cau-noi.js';
-import { CHE_DO_NHIN, BO_MON, cauHinhCanh } from './che-do-nhin.js';
+import { CHE_DO_NHIN, BO_MON, cauHinhCanh, phaiBoChon } from './che-do-nhin.js';
 import { taoNgam } from './ngam.js';
 import { docPhanHe, duRong } from './dashboard/logic.js';
 import { layDuLieu } from './dashboard/du-lieu.js';
@@ -314,8 +314,8 @@ function apDungCheDoNhin() {
   // vào 2D: đổi camera trước (nhớ hướng, độ nghiêng); ra: đặt giới hạn nghiêng trước để camera phối cảnh trả về đã kẹp
   if (k.trucGiao) { stage.setTopDown(true); stage.setTiltLimit(k.gocNghiengToiDa); } else { stage.setTiltLimit(k.gocNghiengToiDa); stage.setTopDown(false); }
   ngam.apDungMatDat(k.matDatMo, k.hienNha);
-  const lopChon = xem.picked?.lop;
-  if (lopChon && lopChon !== 'tat-ca' && !ngam.lopDangCo().includes(lopChon)) boChon(); // lớp của đối tượng đang chọn vừa bị gỡ
+  // lớp của đối tượng hạ tầng đang chọn vừa bị gỡ → bỏ chọn nó (theo doiTuongChon của cầu nối, không đụng lô đang chọn)
+  if (phaiBoChon(cauNoi.get().doiTuongChon, ngam.lopDangCo())) boChonDoiTuong();
 }
 cauNoi.dangKyLenh({
   datCheDoNhin(ma) { if (CHE_DO_NHIN.includes(ma)) cauNoi.set({ cheDoNhin: ma }); },
@@ -324,7 +324,7 @@ cauNoi.dangKyLenh({
     cauNoi.set({ lopNgam: { ...cauNoi.get().lopNgam, [ma]: !!bat } });
   },
   batQuyHoach(bat) { cauNoi.set({ quyHoach: !!bat }); },
-  chonDoiTuong(v) { if (v == null) boChon(); },
+  chonDoiTuong(v) { if (v == null) boChonDoiTuong(); }, // chỉ bỏ đối tượng hạ tầng, lô đang chọn giữ nguyên
 });
 
 let network = null, networkAsked = false;
@@ -507,11 +507,20 @@ function hiliteMesh(mesh, id, { matran = lo3d.matranThe(mesh), nang = EDGE_Y + 0
   stage.scene.add(g);
   hilite = g;
 }
-/** Chọn đối tượng hạ tầng (featureOf cls 'ha_tang'): tô sáng + doiTuongChon; bỏ chọn lô. */
+// Lựa chọn hiện hành = cầu nối (loChon | doiTuongChon, không bao giờ cả hai); xem.picked chỉ là bản sao cho kiểm thử trình duyệt
+// (feature thô của lần bấm), luôn đặt lại ở mọi nơi đổi lựa chọn.
+/** Chọn đối tượng hạ tầng (featureOf cls 'ha_tang') của lớp `lop`: tô sáng + doiTuongChon { cls, row, lop }; bỏ chọn lô. */
 function chonHaTang(hit, f, lop) {
   xem.picked = { ...f, lop };
   hiliteMesh(hit.object, f.id, { matran: hit.object.matrixWorld, nang: 0, vatLieu: hiNgamMat });
-  cauNoi.set({ doiTuongChon: { cls: f.cls, row: f.row }, loChon: null });
+  cauNoi.set({ doiTuongChon: { cls: f.cls, row: f.row, lop }, loChon: null });
+}
+/** Bỏ chọn đối tượng hạ tầng (nếu đang chọn); lô đang chọn giữ nguyên. */
+function boChonDoiTuong() {
+  if (!cauNoi.get().doiTuongChon) return;
+  xem.picked = null;
+  clearHilite();
+  cauNoi.set({ doiTuongChon: null });
 }
 function pick(clientX, clientY) {
   const ray = stage._ray(clientX, clientY);
@@ -637,6 +646,7 @@ async function load() {
   cauNoi.dangKyLenh({
     chonLo(ma) {
       const t = lo3d.tim(ma);
+      if (xem.picked?.cls === 'ha_tang') xem.picked = null; // lô thay đối tượng hạ tầng (pick nhà → chonLo giữ picked của nhà)
       if (t) { hiliteMesh(t.mesh, t.id); cauNoi.set({ loChon: { ma, hang: t.hang }, doiTuongChon: null }); } else { clearHilite(); cauNoi.set({ loChon: { ma, hang: null }, doiTuongChon: null }); }
     },
     bayToiLo: ma => bayToi({ lo3d, stage, toast }, ma),

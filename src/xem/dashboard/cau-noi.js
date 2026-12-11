@@ -16,7 +16,7 @@ const MAC_DINH = () => ({
   cheDoNhin: '3d',  // '3d' | '2d' | 'ngam' | 'mat-cat' (che-do-nhin.js)
   lopNgam: { 'thoat-mua': true, 'cap-nuoc': true, 'tai-su-dung': true, 'thoat-thai': true, 'dien-trung-the': true, 'dien-ha-the': true, 'thong-tin': true },
   quyHoach: false,  // nạp lớp qh-* (đang làm + chưa làm)
-  doiTuongChon: null, // { cls, row } — đối tượng hạ tầng đang chọn
+  doiTuongChon: null, // { cls, row, lop } — đối tượng hạ tầng đang chọn (lop: lớp tile chứa nó); null khi chọn lô / nhà
   haTang: null,     // meta.json.haTang khi bản dựng có lớp hạ tầng
   matCat: null,     // mặt cắt (task sau)
 });
