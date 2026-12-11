@@ -1,6 +1,7 @@
 // Máy chủ tĩnh CHỈ ĐỌC của Digital Twin: không có route ghi, không đăng nhập.
 //   /, /index.html, /assets/*   → dist/
 //   /3d/<du-an>/<đường dẫn>     → <data>/tiles/<du-an>/v<rev>/<đường dẫn>   (rev theo hien-hanh.json)
+//                                 URL không chứa số bản → no-cache + ETag (bản dựng mới dùng lại tên file)
 //   /mo-hinh/<băm 64 hex>.glb|png → <data>/mo-hinh/
 //   node server/index.mjs [--dev]     PORT (8080) · HOST (127.0.0.1) · TWIN_DATA (data)
 import http from 'node:http';
@@ -60,23 +61,30 @@ export function createServer({ dataRoot, distRoot, dev = false, log = console.er
     res.end(head ? undefined : msg);
   };
 
-  /** Trả file `abs` nếu (sau realpath) còn nằm dưới `goc`; không thì 404. */
-  async function traFile(res, goc, abs, cache, head) {
+  /** Trả file `abs` nếu (sau realpath) còn nằm dưới `goc`; không thì 404. Có ETag (cỡ + giờ sửa): If-None-Match khớp → 304. */
+  async function traFile(req, res, goc, abs, cache, head) {
     let that, gocThat, st;
     try {
       [that, gocThat] = await Promise.all([fsp.realpath(abs), fsp.realpath(goc)]);
       st = await fsp.stat(that);
     } catch { return chu(res, 404, 'Không tìm thấy', head); }
     if (!st.isFile() || !trong(gocThat, that)) return chu(res, 404, 'Không tìm thấy', head);
+    const etag = `"${st.size.toString(16)}-${Math.round(st.mtimeMs).toString(16)}"`;
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, { ETag: etag, 'Cache-Control': cache });
+      return res.end();
+    }
     res.writeHead(200, {
       'Content-Type': LOAI[path.extname(that).toLowerCase()] ?? 'application/octet-stream',
       'Content-Length': st.size,
       'Cache-Control': cache,
+      ETag: etag,
       'X-Content-Type-Options': 'nosniff',
     });
     if (head) return res.end();
     const s = fs.createReadStream(that);
     s.on('error', e => { log(`đọc file lỗi: ${e.code ?? e.message}`); res.destroy(); });
+    res.on('close', () => s.destroy()); // trình duyệt huỷ tải giữa chừng: đóng file ngay, không giữ handle
     s.pipe(res);
   }
 
@@ -105,18 +113,18 @@ export function createServer({ dataRoot, distRoot, dev = false, log = console.er
         await build({ dev: true, out: DIST });
       }
       if (!fs.existsSync(path.join(DIST, 'index.html'))) return chu(res, 404, 'Chưa có bản build: chạy "npm run build" trước.', head);
-      return traFile(res, DIST, path.join(DIST, 'index.html'), 'no-cache', head);
+      return traFile(req, res, DIST, path.join(DIST, 'index.html'), 'no-cache', head);
     }
     const seg = cacDoan(pathname);
     if (!seg) return chu(res, 400, 'Đường dẫn không hợp lệ', head);
 
     if (seg[0] === 'assets' && seg.length > 1) {
       const goc = path.join(DIST, 'assets');
-      return traFile(res, goc, path.join(goc, ...seg.slice(1)), LAU, head);
+      return traFile(req, res, goc, path.join(goc, ...seg.slice(1)), LAU, head);
     }
     if (seg[0] === 'mo-hinh' && seg.length === 2 && MO_HINH_RE.test(seg[1])) {
       const goc = path.join(DATA, 'mo-hinh');
-      return traFile(res, goc, path.join(goc, seg[1]), LAU, head);
+      return traFile(req, res, goc, path.join(goc, seg[1]), LAU, head);
     }
     if (seg[0] === '3d' && seg.length >= 3 && ID_RE.test(seg[1]) && seg[1] !== 'k') {
       const duAn = seg[1], con = seg.slice(2);
@@ -124,8 +132,7 @@ export function createServer({ dataRoot, distRoot, dev = false, log = console.er
       const r = await revCua(duAn, laMeta);
       if (r.loi) return json(res, 404, { loi: r.loi }, head);
       const goc = path.join(DATA, 'tiles', duAn, `v${r.rev}`);
-      const cache = con.at(-1).endsWith('.glb') ? LAU : 'no-cache';
-      return traFile(res, goc, path.join(goc, ...con), cache, head);
+      return traFile(req, res, goc, path.join(goc, ...con), 'no-cache', head);
     }
     return chu(res, 404, 'Không tìm thấy', head);
   }

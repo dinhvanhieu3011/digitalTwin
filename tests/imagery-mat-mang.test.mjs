@@ -55,3 +55,32 @@ test('ô tải xong sau khi đã clear() → bị huỷ, không thêm vào cản
   assert.equal(huy, true);
   assert.equal(im.group.children.length, 0);
 });
+
+const texGia = () => ({ dispose() {} });
+
+test('mạng rớt GIỮA CHỪNG (đã có ô tải được): 8 ô lỗi liên tiếp → onError một lần', () => {
+  const im = createImagery(taoStage());
+  let n = 0;
+  im.onError = () => { n++; };
+  im.show(PROVIDER, makeEllipsoidProjection(20.98, 106.826), BB);
+  dangTai.shift().onLoad(texGia());
+  dangTai.shift().onLoad(texGia());
+  for (let k = 0; k < 7; k++) dangTai.shift().onError(new Error('mất mạng'));
+  assert.equal(n, 0, '7 lỗi liên tiếp: chưa báo');
+  dangTai.shift().onError(new Error('mất mạng'));
+  assert.equal(n, 1, 'lỗi thứ 8 liên tiếp: báo');
+  for (let k = 0; k < 5 && dangTai.length; k++) dangTai.shift().onError(new Error('mất mạng'));
+  assert.equal(n, 1, 'không báo lặp');
+});
+
+test('lỗi lẻ tẻ xen giữa các ô tải được (máy chủ ảnh thiếu vài ô) → không báo', () => {
+  const im = createImagery(taoStage());
+  let n = 0;
+  im.onError = () => { n++; };
+  im.show(PROVIDER, makeEllipsoidProjection(20.98, 106.826), BB);
+  for (let v = 0; v < 4 && dangTai.length >= 8; v++) {
+    dangTai.shift().onLoad(texGia());
+    for (let k = 0; k < 7; k++) dangTai.shift().onError(new Error('404'));
+  }
+  assert.equal(n, 0);
+});

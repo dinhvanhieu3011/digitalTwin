@@ -5,15 +5,16 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import nodeFs from 'node:fs';
 import { createServer } from '../server/index.mjs';
 
 const BAM = 'a'.repeat(64);
 let goc, server, port;
 
 /** Yêu cầu thô: đường dẫn gửi nguyên văn (fetch sẽ tự chuẩn hoá `..`). */
-function goi(duongDan, { method = 'GET', p = port } = {}) {
+function goi(duongDan, { method = 'GET', p = port, headers = {} } = {}) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port: p, path: duongDan, method }, res => {
+    const req = http.request({ host: '127.0.0.1', port: p, path: duongDan, method, headers }, res => {
       const bufs = [];
       res.on('data', b => bufs.push(b));
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(bufs).toString('utf8') }));
@@ -88,8 +89,51 @@ test('file tile: tileset.json và .glb đúng Content-Type; glb được cache l
   const glb = await goi('/3d/sk/lo/t-0.glb');
   assert.equal(glb.status, 200);
   assert.equal(glb.headers['content-type'], 'model/gltf-binary');
-  assert.match(glb.headers['cache-control'], /immutable/);
   assert.equal(glb.body, 'glTF-gia');
+});
+
+test('GLB tile không cache vĩnh viễn (URL không chứa số bản): no-cache + ETag, If-None-Match → 304', async () => {
+  const a = await goi('/3d/sk/lo/t-0.glb');
+  assert.equal(a.headers['cache-control'], 'no-cache');
+  assert.ok(a.headers.etag, 'có ETag');
+  const b = await goi('/3d/sk/lo/t-0.glb', { headers: { 'If-None-Match': a.headers.etag } });
+  assert.equal(b.status, 304);
+  assert.equal(b.body, '');
+  // dựng bản mới: cùng tên file, nội dung khác → ETag khác, trả 200 nội dung mới
+  const f = path.join(goc, 'du lieu', 'tiles', 'sk', 'v18', 'lo', 't-0.glb');
+  await fs.writeFile(f, Buffer.from('glTF-ban-moi'));
+  try {
+    const c = await goi('/3d/sk/lo/t-0.glb', { headers: { 'If-None-Match': a.headers.etag } });
+    assert.equal(c.status, 200);
+    assert.equal(c.body, 'glTF-ban-moi');
+    assert.notEqual(c.headers.etag, a.headers.etag);
+  } finally { await fs.writeFile(f, Buffer.from('glTF-gia')); }
+  // file tên theo nội dung vẫn cache lâu
+  assert.match((await goi(`/mo-hinh/${BAM}.glb`)).headers['cache-control'], /immutable/);
+});
+
+test('trình duyệt huỷ tải giữa chừng → luồng đọc file được đóng (không rò handle)', async () => {
+  const f = path.join(goc, 'du lieu', 'tiles', 'sk', 'v18', 'lo', 'to.glb');
+  await fs.writeFile(f, Buffer.alloc(8 * 1024 * 1024, 1));
+  const luong = [];
+  const that = nodeFs.createReadStream;
+  nodeFs.createReadStream = (...a) => { const s = that(...a); luong.push(s); return s; };
+  try {
+    await new Promise((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port, path: '/3d/sk/lo/to.glb' }, res => {
+        res.once('data', () => { req.destroy(); resolve(); });
+      });
+      req.on('error', e => (e.code === 'ECONNRESET' ? resolve() : reject(e)));
+      req.end();
+    });
+    assert.equal(luong.length, 1);
+    const han = Date.now() + 3000;
+    while (!luong[0].destroyed && Date.now() < han) await new Promise(r => setTimeout(r, 20));
+    assert.equal(luong[0].destroyed, true, 'ReadStream phải bị huỷ khi kết nối đóng');
+  } finally {
+    nodeFs.createReadStream = that;
+    await fs.rm(f, { force: true });
+  }
 });
 
 test('hien-hanh.json không có → 404 JSON {loi:"chua-dung-tile"}', async () => {

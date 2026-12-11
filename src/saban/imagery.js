@@ -26,6 +26,10 @@ export function createImagery(stage) {
   const stats = { requested: 0, loaded: 0, failed: 0, maxZ: 0 };
   let lastKey = '', lastPlanAt = 0;
   let onError = null;
+  // Báo lỗi nền (một lần cho mỗi lần show): 4 ô đầu đều hỏng (mất mạng từ đầu), hoặc LOI_LIEN_TIEP ô hỏng liền nhau sau khi đã
+  // có ô tải được (mạng rớt giữa chừng). Lỗi lẻ tẻ xen giữa các ô tải được (máy chủ ảnh thiếu vài ô) không tính.
+  const LOI_LIEN_TIEP = 8;
+  let lienTiep = 0, daBao = false;
 
   function material(tex) {
     const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0, envMapIntensity: 0.9, depthWrite: false, depthTest: false });
@@ -40,6 +44,7 @@ export function createImagery(stage) {
     }
     st = null;
     lastKey = '';
+    lienTiep = 0; daBao = false;
     Object.assign(stats, { requested: 0, loaded: 0, failed: 0, maxZ: 0 });
   }
 
@@ -82,6 +87,7 @@ export function createImagery(stage) {
         const rec = s.tiles.get(t.key);
         if (rec) { rec.mesh = mesh; rec.pending = false; } else { group.remove(mesh); g.dispose(); mesh.material.dispose(); tex.dispose(); }
         stats.loaded++;
+        lienTiep = 0;
         stats.maxZ = Math.max(stats.maxZ, t.z);
         pump();
       }, undefined, () => {
@@ -89,7 +95,8 @@ export function createImagery(stage) {
         if (tok !== token) return;
         s.tiles.delete(t.key);
         stats.failed++;
-        if (stats.failed === 4 && stats.loaded === 0) onError?.();
+        lienTiep++;
+        if (!daBao && ((stats.loaded === 0 && stats.failed >= 4) || lienTiep >= LOI_LIEN_TIEP)) { daBao = true; onError?.(); }
         pump();
       });
     }
