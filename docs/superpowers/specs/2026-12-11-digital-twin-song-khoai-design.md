@@ -291,6 +291,7 @@ Chủ dự án chốt:
 3. **Không vẽ đường từ nguồn khác IFC:** không đường làng, không OSM, không đoạn chỉ có trên ảnh. Đoạn tim quy hoạch nằm ngoài
    mặt IFC (đều ở ngoài ranh khu) để trống.
 4. **Dải giữa trục chính theo ảnh vệ tinh:** giữ hào nước (`duAn.hienTrang.dai`, trừ `vungBoNuoc` và mặt ngã giao).
+   4b. **Kênh quy hoạch dưới mặt đường IFC:** lô Sông, kênh (`phanLop` có `Songsuoi`) nằm ≥ 50 % dưới mặt đường IFC (chưa khoét) là dải giữa hai đường một chiều: vẽ nước (kể cả lô đang ẩn nước ở `hienTrang.nuocAn`), khoét khỏi mặt đường, bỏ cây trong kênh (chủ dự án báo khi duyệt v28, 2026-12-13).
 
 Người viết đề xuất, chủ dự án duyệt ("ok"):
 

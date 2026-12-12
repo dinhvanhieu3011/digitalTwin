@@ -1,7 +1,7 @@
 // Kiểm số liệu giao thông thiết kế (spec 7.9), độc lập với logic lọc của bộ dựng: dùng thẳng đa giác nước / hào / cỏ giữa của
 // buildEngineModel. Chạy từ gốc dự án: node scripts/do-giao-thong/kiem.mjs [duAn] [thư mục dữ liệu]. Thoát mã 1 nếu sai.
-//  (a) số đơn vị nguồn lớp cay-den có (x, y) trong M.osm.waterAreas (trừ hồ bơi) = 0;
-//  (b) tổng diện tích tam giác mesh 'Đường thiết kế' có trọng tâm trong M.daiGiua.nuoc < 1 m²;
+//  (a) số đơn vị nguồn lớp cay-den có (x, y) trong M.osm.waterAreas (trừ hồ bơi) ∪ kênh giữa đường (r.kenhGiua) = 0;
+//  (b) tổng diện tích tam giác mesh 'Đường thiết kế' có trọng tâm trong M.daiGiua.nuoc ∪ kênh giữa đường < 1 m²;
 //  (c) meta.giaoThong.khoetLoi === 0 trong meta.json của bản tile hiện hành.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -37,12 +37,13 @@ const vung = (rings) => {
 const trong = (list, x, y) => list.some(a => x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1 && pointInPolygon(x, y, a.rings));
 
 // (a)
-const nuoc = M.osm.waterAreas.filter(w => !w.pool && w.rings?.[0]?.length).map(w => vung(w.rings));
+const kenh = r.kenhGiua.flatMap(k => k.rings).filter(rings => rings?.[0]?.length).map(vung);
+const nuoc = [...M.osm.waterAreas.filter(w => !w.pool && w.rings?.[0]?.length).map(w => vung(w.rings)), ...kenh];
 let tongCayDen = 0, trongNuoc = 0;
 for (const s of r.sources['cay-den'] ?? []) for (const u of s.units) { tongCayDen++; if (trong(nuoc, u.x, u.y)) trongNuoc++; }
 
 // (b)
-const hao = M.daiGiua.nuoc.filter(rings => rings?.[0]?.length).map(vung);
+const hao = [...M.daiGiua.nuoc.filter(rings => rings?.[0]?.length).map(vung), ...kenh];
 const duong = (r.sources['duong-nuoc'] ?? []).find(s => s.name === 'Đường thiết kế');
 let dtTrongHao = 0, soTamGiac = 0;
 if (duong) {
@@ -62,7 +63,8 @@ const khoetLoi = meta.giaoThong?.khoetLoi;
 
 console.log(`bản tile hiện hành: v${rev}`);
 console.log(`(a) đơn vị cay-den trong nước: ${trongNuoc} / ${tongCayDen} (${nuoc.length} vùng nước)`);
-console.log(`(b) diện tích tam giác 'Đường thiết kế' trọng tâm trong hào: ${dtTrongHao.toFixed(3)} m² / ${soTamGiac} tam giác (${hao.length} hào)`);
+console.log(`kênh giữa đường: ${r.kenhGiua.length} lô (${r.kenhGiua.map(k => k.ma).join(', ')})`);
+console.log(`(b) diện tích tam giác 'Đường thiết kế' trọng tâm trong hào: ${dtTrongHao.toFixed(3)} m² / ${soTamGiac} tam giác (${hao.length} hào + kênh giữa)`);
 console.log(`(c) meta.giaoThong.khoetLoi: ${khoetLoi}`);
 const sai = [];
 if (trongNuoc !== 0) sai.push('(a)');
