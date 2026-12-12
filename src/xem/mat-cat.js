@@ -27,10 +27,10 @@ export function matPhang(a, b) {
   return { normal: [nx, 0, nz], constant: -(nx * a[0] + nz * a[1]) + 0 };
 }
 
-/** Mạng chỉ gồm các cạnh `da-lam` khi chưa bật Quy hoạch (lớp ngam-* = đã làm); bật thì giữ hết. Nút dùng chung, không sao chép. */
+/** Mạng chỉ gồm các cạnh `da-lam` khi chưa bật Quy hoạch (lớp ngam-* = đã làm; cạnh không có trạng thái cũng bỏ); bật thì giữ hết. Nút dùng chung. */
 export function locTheoQuyHoach(mang, quyHoach) {
   if (quyHoach || !Array.isArray(mang?.canh)) return mang;
-  return { ...mang, canh: mang.canh.filter(c => c.trangThai == null || c.trangThai === 'da-lam') };
+  return { ...mang, canh: mang.canh.filter(c => c.trangThai === 'da-lam') };
 }
 
 function bangNut(mang) {
@@ -40,9 +40,13 @@ function bangNut(mang) {
 }
 
 /**
- * Chuỗi cạnh của đồ thị nằm gần đoạn ab nhất (a, b = `[x, yBắc]` của đồ thị): mọi cạnh có trung điểm cách đoạn ab ≤ `banKinh` và lệch
- * hướng ≤ 30°; chỉ tính liên thông giữa các cạnh ứng viên (chung một nút), giữ nhóm có tổng `dai` lớn nhất, sắp theo hình chiếu của
- * trung điểm lên ab. → `{ canh: id cạnh[], dai: tổng dài cạnh giữ lại }` | null. Không ném với đồ thị rỗng / hỏng; O(cạnh).
+ * MỘT tuyến ống đơn dọc đoạn ab (a, b = `[x, yBắc]` của đồ thị). Ứng viên: cạnh có trung điểm cách đoạn ab ≤ `banKinh` và lệch hướng
+ * ≤ 30°. Mỗi ứng viên được định hướng theo chiều ab (từ nút có hình chiếu nhỏ sang lớn; sau lọc 30° hình chiếu luôn tăng thực sự dọc
+ * cạnh nên đồ thị có hướng không có chu trình, kể cả khi đồ thị gốc có vòng). Tuyến = đường đi liền (mỗi cạnh nối vào cạnh trước ở một
+ * nút chung) có tổng `dai` lớn nhất trong mọi ứng viên — tức là thành phần liên thông (giữa các ứng viên) cho đường dài nhất, và trong
+ * thành phần đó chỉ MỘT đường: cạnh song song, nhánh rẽ, nửa kia của vòng bị bỏ. Hoà → cạnh id nhỏ hơn / nút gần đầu a hơn (xác định).
+ * → `{ canh: id cạnh theo thứ tự dọc ab, dai: tổng dài các cạnh giữ }` | null. Các cạnh giữ không chồng hình chiếu lên ab (chỉ chạm nhau ở
+ * nút chung) và liền nhau nên không có khoảng hở: lý trình cuối của tracDoc = `dai`. Không ném với đồ thị rỗng / hỏng; O(E log E).
  */
 export function tuyenGan(mang, a, b, { banKinh = 15 } = {}) {
   if (!Array.isArray(mang?.canh) || !Array.isArray(a) || !Array.isArray(b) || ![a[0], a[1], b[0], b[1]].every(huu)) return null;
@@ -50,7 +54,8 @@ export function tuyenGan(mang, a, b, { banKinh = 15 } = {}) {
   if (!(L > 0)) return null;
   const cosToiThieu = Math.cos(GOC_TOI_DA * Math.PI / 180);
   const nut = bangNut(mang);
-  const uv = []; // ứng viên: { id, a, b (id nút), t (hình chiếu trung điểm, 0..1 trên ab), dai }
+  const chieu = n => ((n.x - a[0]) * abx + (n.y - a[1]) * aby) / L; // m dọc ab tính từ a
+  const uv = []; // ứng viên đã định hướng: { id, tu, den (id nút), p (chiều của nút tu), dai, ord }
   mang.canh.forEach((c, i) => {
     const na = nut.get(c?.a), nb = nut.get(c?.b);
     if (!na || !nb || ![na.x, na.y, nb.x, nb.y].every(huu)) return;
@@ -58,28 +63,31 @@ export function tuyenGan(mang, a, b, { banKinh = 15 } = {}) {
     if (!(le > 1e-9)) return;
     if (Math.abs(ex * abx + ey * aby) / (le * L) < cosToiThieu) return;
     const mx = (na.x + nb.x) / 2, my = (na.y + nb.y) / 2;
-    const t = ((mx - a[0]) * abx + (my - a[1]) * aby) / L2;
-    const tk = Math.min(1, Math.max(0, t));
+    const t = ((mx - a[0]) * abx + (my - a[1]) * aby) / L2, tk = Math.min(1, Math.max(0, t));
     if (Math.hypot(mx - (a[0] + tk * abx), my - (a[1] + tk * aby)) > banKinh) return;
-    uv.push({ id: c.id ?? i, a: c.a, b: c.b, t, dai: huu(c.dai) && c.dai > 0 ? c.dai : le });
+    const pa = chieu(na), pb = chieu(nb);
+    if (!(Math.abs(pb - pa) > 1e-9)) return;
+    const xuoi = pb > pa;
+    uv.push({ id: c.id ?? i, tu: xuoi ? c.a : c.b, den: xuoi ? c.b : c.a, p: xuoi ? pa : pb, dai: huu(c.dai) && c.dai > 0 ? c.dai : le, ord: i });
   });
   if (!uv.length) return null;
-  // nhóm liên thông giữa các ứng viên: hợp nhất (union–find) mọi cạnh chung một nút
-  const cha = uv.map((_, i) => i);
-  const goc = i => { while (cha[i] !== i) { cha[i] = cha[cha[i]]; i = cha[i]; } return i; };
-  const nutDau = new Map();
-  uv.forEach((u, i) => {
-    for (const n of [u.a, u.b]) {
-      const j = nutDau.get(n);
-      if (j === undefined) nutDau.set(n, i); else cha[goc(i)] = goc(j);
-    }
-  });
-  const tong = new Map();
-  uv.forEach((u, i) => { const g = goc(i); tong.set(g, (tong.get(g) ?? 0) + u.dai); });
-  let tot = -1, dai = -1;
-  for (const [g, d] of tong) if (d > dai) { dai = d; tot = g; }
-  const giu = uv.filter((_, i) => goc(i) === tot).sort((p, q) => p.t - q.t);
-  return { canh: giu.map(u => u.id), dai };
+  // quy hoạch động theo chiều ab: tot[nút] = đường đi dài nhất kết thúc ở nút; xét cạnh theo (p của nút đầu, id) nên mọi cạnh vào
+  // một nút đã xét xong trước khi nút đó làm nút đầu của cạnh khác (p nút đích > p nút đầu)
+  uv.sort((u, v) => u.p - v.p || u.id - v.id || u.ord - v.ord);
+  const tot = new Map(); // nút → { dai, qua: ứng viên đi vào | null }
+  const dai = n => tot.get(n)?.dai ?? 0;
+  let cuoi = null;
+  for (const u of uv) {
+    const moi = dai(u.tu) + u.dai, cu = tot.get(u.den);
+    if (!cu || moi > cu.dai + 1e-9) tot.set(u.den, { dai: moi, qua: u });
+    if (!tot.has(u.tu)) tot.set(u.tu, { dai: 0, qua: null });
+    const t = tot.get(u.den);
+    if (!cuoi || t.dai > tot.get(cuoi).dai + 1e-9) cuoi = u.den;
+  }
+  const canh = [];
+  for (let n = cuoi, t = tot.get(n); t?.qua; n = t.qua.tu, t = tot.get(n)) canh.push(t.qua.id);
+  canh.reverse();
+  return canh.length ? { canh, dai: tot.get(cuoi).dai } : null;
 }
 
 /**
@@ -189,14 +197,16 @@ export function taoMatCat({ stage, cauNoi, layMang, caoDoGoc = 0 }) {
   }
   function datCat(p) { stage.renderer.clippingPlanes = p ? [p] : []; }
 
-  function dat(patch) { // a, b trong trạng thái = điểm mặt bằng của cảnh [x, zCảnh] (bỏ cao độ bấm)
-    cauNoi.set({ matCat: { a: a && [a[0], a[1]], b: b && [b[0], b[1]], boMon: null, tracDoc: null, thongBao: null, ...patch } });
+  function dat(patch) { // a, b trong trạng thái = điểm mặt bằng của cảnh [x, zCảnh] (bỏ cao độ bấm); dangTinh: đang tính trắc dọc
+    cauNoi.set({ matCat: { a: a && [a[0], a[1]], b: b && [b[0], b[1]], boMon: null, tracDoc: null, thongBao: null, dangTinh: false, ...patch } });
   }
 
   async function tinh() {
     const tok = ++token;
     const t = cauNoi.get();
     khoa = khoaMang(t);
+    const cu = t.matCat; // tính lại: giữ kết quả cũ tới khi có kết quả mới, chỉ bật cờ
+    dat({ boMon: cu?.boMon ?? null, tracDoc: cu?.tracDoc ?? null, thongBao: cu?.thongBao ?? null, dangTinh: true });
     const A = [a[0], -a[1]], B = [b[0], -b[1]];
     const ds = boMonBat(t);
     const mangs = await Promise.all(ds.map(mang));
@@ -247,8 +257,7 @@ export function taoMatCat({ stage, cauNoi, layMang, caoDoGoc = 0 }) {
     mp = plane;
     datCat(plane);
     veVach();
-    dat({});
-    tinh();
+    tinh(); // đặt matCat { a, b, dangTinh: true } ngay, kết quả sau khi đồ thị về
   }
 
   /** Đồng bộ theo chế độ nhìn hiệu lực + trạng thái cầu nối: rời Mặt cắt → xoá hết; bộ môn bật / Quy hoạch đổi → tính lại. */
