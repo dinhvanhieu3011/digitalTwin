@@ -12,6 +12,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { TilesRenderer } from '3d-tiles-renderer/three';
 import { GLTFExtensionsPlugin } from '3d-tiles-renderer/three/plugins';
 import { Stage } from '../scene/stage.js';
+import { GIO_MAC_DINH } from '../scene/khong-khi.js';
 import { Traffic } from '../scene/traffic.js';
 import { PROVIDERS, resolveProvider } from '../scene/basemap.js';
 import { createImagery } from '../saban/imagery.js';
@@ -182,7 +183,7 @@ function makeTiles(lop, { metadata = true } = {}) {
   placeGroup(t.group, groupMatrix);
   t.group.name = `_3dtiles-${lop}`;
   t.addEventListener('load-model', ({ scene }) => {
-    adoptScene(scene, mats);
+    adoptScene(scene, mats, { tongMau: true }); // tông màu giống ảnh thật (tong-mau.js), trước khi ngam.js nhớ giá trị gốc
     ngam?.nhanTile(scene); // mặt đất nạp khi đang ở chế độ Ngầm: nhận độ mờ hiện hành
     if (lop === 'tat-ca' && !lopHieuLuc().nha) apDungNha(scene, false); // tile nạp sau khi đã tắt Nhà xưởng (hoặc đang ở Ngầm)
     if (lop === 'lo') { adoptLots(scene); lo3d?.themTile(scene); }
@@ -399,7 +400,7 @@ function failLoad(e) {
 }
 
 // ---------------- giờ trong ngày ----------------
-let hour = 12, trafficHour = null;
+let hour = GIO_MAC_DINH, trafficHour = null; // 8:30 — nắng xiên (task 10)
 function timeAt(h) {
   const d = new Date();
   // giờ Việt Nam = UTC+7 (như noonToday của trang sửa: 05:00 UTC = 12:00)
@@ -428,6 +429,7 @@ async function setNen(v) {
   lotEdgeMat.transparent = sat;
   lotEdgeMat.opacity = sat ? 0.45 : 1;
   lotEdgeMat.needsUpdate = true;
+  stage.setSoDo(!sat); // mặt đất trầm ngoài ranh + sương gần (task 10)
   if (!sat) {
     imagery.clear();
     $('nen-attr').hidden = true;
@@ -648,9 +650,9 @@ async function load() {
   const lb = meta.layers?.lo?.box;
   homePts = lb ? [[lb.min[0], -lb.max[2]], [lb.max[0], -lb.min[2]]] : [[bb[0], bb[1]], [bb[2], bb[3]]];
   home();
-  stage.setTime(timeAt(hour));
-  xem.exposure = calibrateExposure(stage); // như trang sửa: mặt ngang trong nắng = đúng albedo (đo một lần, lúc trưa)
-  applyHour();
+  // như trang sửa: mặt ngang trong nắng = đúng albedo — đo LÚC TRƯA (giờ mặc định 8:30 tối và ấm hơn trưa); gọi lại khi đổi bộ đèn
+  xem.canPhoiSang = () => { stage.setTime(timeAt(12)); xem.exposure = calibrateExposure(stage); applyHour(); return xem.exposure; };
+  xem.canPhoiSang();
 
   groupMatrix = sceneFromGoc(meta.goc, heightOf(meta.caoDo));
   xem.frame = groupMatrix.toArray();

@@ -321,3 +321,27 @@ test('hạ tầng: vật liệu `ngam` đục, `ngam-qh` trong suốt 0,35 khôn
     assert.equal(mesh.castShadow, bong, `${ten} đổ bóng: ${bong}`);
   }
 });
+
+// ---- task 10: tông màu giống ảnh thật (tong-mau.js) áp khi trang xem nạp tile ----
+import { chinhCho } from '../src/scene/tong-mau.js';
+test('tongMau: adoptScene(…, { tongMau: true }) chỉnh màu vật liệu GLB theo bảng (một lần), vật liệu dùng chung theo bảng; ngam giữ nguyên', () => {
+  const mats = makeMats();
+  const g = new THREE.Group();
+  const mk = (name, color = 0xffffff) => { const m = new THREE.MeshStandardMaterial({ color }); m.name = name; const o = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m); g.add(o); return o; };
+  const mai = mk('roof_white'), co = mk('khop_lo_co'), ngam = mk('ngam', 0x2bb3b1), noiBo = mk('duong-noi-bo', 0x606264);
+  adoptScene(g, mats, { tongMau: true });
+  assert.equal(mai.material.color.getHex(), new THREE.Color(chinhCho('roof_white').mau).getHex());
+  assert.equal(co.material.color.getHex(), new THREE.Color(chinhCho('khop_lo_co').mau).getHex());
+  assert.equal(ngam.material, mats.ngam, 'ngam: vật liệu dùng chung');
+  assert.equal(mats.ngam.userData.tongMau, undefined, 'hạ tầng ngầm không chỉnh');
+  assert.equal(noiBo.material, mats['duong-noi-bo']);
+  assert.equal(noiBo.material.color.getHex(), new THREE.Color(chinhCho('duong-noi-bo').mau).getHex(), 'màu theo tile rồi chỉnh theo bảng');
+  // tile thứ hai: vật liệu dùng chung không bị chỉnh chồng
+  const g2 = new THREE.Group(); const m2 = new THREE.MeshStandardMaterial({ color: 0x606264 }); m2.name = 'duong-noi-bo'; g2.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m2));
+  adoptScene(g2, mats, { tongMau: true });
+  assert.equal(mats['duong-noi-bo'].color.getHex(), new THREE.Color(chinhCho('duong-noi-bo').mau).getHex());
+  // không có tuỳ chọn → như trước
+  const g3 = new THREE.Group(); const m3 = new THREE.MeshStandardMaterial({ color: 0xffffff }); m3.name = 'roof_white'; g3.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m3));
+  adoptScene(g3, makeMats());
+  assert.equal(m3.color.getHex(), 0xffffff);
+});

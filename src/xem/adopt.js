@@ -8,6 +8,7 @@
 // của trang sửa). Cột đèn: thuộc tính aLamp (1 = bóng đèn) không xuất ra GLB — suy lại từ màu đỉnh (bóng #e8e2d0, cột #5d636b).
 import * as THREE from 'three';
 import { U, buildingMaterial, roadMaterial, waterMaterial, flatMaterial, lampMaterial, vehicleMaterial } from '../scene/materials.js';
+import { apTongMau } from '../scene/tong-mau.js';
 
 /** Tên vật liệu (bộ dựng tile) được thay bằng bản vá shader. */
 export const ADOPTED = Object.freeze(['nha', 'duong', 'cau', 'nuoc', 'mang-xanh', 'den', 'xe', 'duong-noi-bo', 'duong-ht', 'ngam', 'ngam-qh']);
@@ -72,8 +73,10 @@ function lampAttribute(geometry) {
  * Một mesh tile (Mesh hoặc InstancedMesh của GLTFLoader). `mats`: { <tên vật liệu>: Material } dùng chung (makeMats(), có thể thêm
  * tên khác). Tên có trong `mats` → thay vật liệu; tên khác → giữ vật liệu glTF (alphaMode BLEND với alpha 1 vẽ như đặc, như glb.js
  * của trang sửa). Đổi `_ainfo/_aroad` → `aInfo/aRoad`, `_COLOR` bản sao → instanceColor, thêm aLamp cho đèn; bật bóng đổ.
+ * `tongMau: true` (trang xem): cuối cùng chỉnh tông màu theo tên vật liệu (tong-mau.js, một lần mỗi vật liệu) — TRƯỚC khi ngam.js
+ * nhớ giá trị gốc (main.js gọi adoptScene trước ngam.nhanTile), nên khôi phục khi rời Ngầm trả về đúng màu đã chỉnh.
  */
-export function adoptMesh(mesh, mats) {
+export function adoptMesh(mesh, mats, { tongMau = false } = {}) {
   const g = mesh.geometry;
   for (const [from, to] of Object.entries(RENAME)) {
     const a = g.getAttribute(from);
@@ -106,16 +109,17 @@ export function adoptMesh(mesh, mats) {
       }
     }
   }
+  if (tongMau) for (const m of [].concat(mesh.material ?? [])) apTongMau(m);
   mesh.castShadow = !KHONG_BONG.has(name);
   mesh.receiveShadow = true;
 }
 
-/** adoptMesh cho mọi mesh dưới `root`. → số mesh đã đổi sang vật liệu dùng chung. */
-export function adoptScene(root, mats) {
+/** adoptMesh cho mọi mesh dưới `root` (opts như adoptMesh). → số mesh đã đổi sang vật liệu dùng chung. */
+export function adoptScene(root, mats, opts = {}) {
   let n = 0;
   root.traverse(o => {
     if (!o.isMesh) return;
-    adoptMesh(o, mats);
+    adoptMesh(o, mats, opts);
     if (Object.values(mats).includes(o.material)) n++;
   });
   return n;

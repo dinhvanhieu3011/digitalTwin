@@ -6,6 +6,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { U } from './materials.js';
 import { sunPosition } from './sun.js';
 import { Basemap } from './basemap.js';
+import { tiLeDiemAnh, BONG_MEM, khoangSuong, khungBong, MAU_NEN_NGOAI_SO_DO, NANG } from './khong-khi.js';
 const lerp = (a, b, t) => a + (b - a) * t;
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -14,11 +15,11 @@ export class Stage {
     this.host = host;
     this.onFrame = onFrame;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(tiLeDiemAnh(window.devicePixelRatio));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 0.98; // task 10: mái sáng không cháy trắng
     this.renderer.setClearColor(0x000000, 0);
     host.appendChild(this.renderer.domElement);
 
@@ -50,6 +51,7 @@ export class Stage {
     this.sun.shadow.mapSize.set(4096, 4096);
     this.sun.shadow.bias = -0.0003;
     this.sun.shadow.normalBias = 0.6;
+    this.sun.shadow.radius = BONG_MEM; // PCF (đĩa Vogel) với bán kính lọc → bóng mềm, không răng cưa ở tầm 400 m
     this.scene.add(this.sun, this.sun.target);
     this.moon = new THREE.DirectionalLight(0x9db4ff, 0.0);
     this.moon.position.set(-300, 500, 200);
@@ -59,6 +61,8 @@ export class Stage {
     this.scene.add(this.model);
     this.basemap = new Basemap(this.scene);
     this.radius = 400;
+    this.nang = { ...NANG }; // cường độ đèn ban ngày (khong-khi.js)
+    this.soDo = false;
     this.style = 'default';
     this.weather = { kind: 'clear', cloud: 0 };
     this._last = performance.now();
@@ -76,11 +80,8 @@ export class Stage {
     this.persp.far = Math.max(20000, R * 14); this.persp.updateProjectionMatrix();
     this.ortho.near = -R * 10; this.ortho.far = R * 20;
 
-    // khung bóng đổ phủ khu
-    const sc = this.sun.shadow.camera;
-    sc.left = -R * 1.15; sc.right = R * 1.15; sc.top = R * 1.15; sc.bottom = -R * 1.15;
-    sc.near = 1; sc.far = R * 6;
-    sc.updateProjectionMatrix();
+    // khung bóng đổ: theo tầm nhìn, đặt lại mỗi khung hình (_datKhungBong)
+    this._khungBong = null;
     this.sun.shadow.mapSize.set(R > 900 ? 4096 : 3072, R > 900 ? 4096 : 3072);
     if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
 
@@ -102,14 +103,15 @@ export class Stage {
     const az = bearing * Math.PI / 180;
     const dir = new THREE.Vector3(Math.sin(az) * Math.cos(altitude), Math.max(0.05, Math.sin(altitude)), -Math.cos(az) * Math.cos(altitude)).normalize();
     const R = this.radius;
-    this.sun.position.copy(dir).multiplyScalar(R * 2.5);
-    this.sun.target.position.set(0, 0, 0);
-    this.sun.intensity = 2.6 * ss(-0.02, 0.25, sinA) * (1 - cloud * 0.75);
-    this.sun.color.setRGB(1, lerp(0.97, 0.62, low), lerp(0.92, 0.4, low));
+    this._sunDir = dir;
+    this._khungBong = null;
+    this._datKhungBong();
+    this.sun.intensity = this.nang.mat * ss(-0.02, 0.25, sinA) * (1 - cloud * 0.75);
+    this.sun.color.setRGB(1, lerp(0.94, 0.62, low), lerp(0.84, 0.4, low)); // nắng ấm nhẹ (task 10)
     this.sun.castShadow = this.sun.intensity > 0.05;
     this.moon.intensity = 0.32 * night;
-    this.hemi.intensity = lerp(1.05, 0.3, night) * (1 - cloud * 0.15);
-    this.hemi.color.setRGB(lerp(0.86, 0.26, night), lerp(0.91, 0.34, night), lerp(1.0, 0.78, night));
+    this.hemi.intensity = lerp(this.nang.banCau, 0.3, night) * (1 - cloud * 0.15) * (1 + cloud * 0.8); // mây: bớt nắng, thêm sáng tán xạ
+    this.hemi.color.setRGB(lerp(0.88, 0.26, night), lerp(0.91, 0.34, night), lerp(0.96, 0.78, night));
     this.hemi.groundColor.setRGB(lerp(0.55, 0.06, night), lerp(0.5, 0.06, night), lerp(0.42, 0.14, night));
     U.uRain.value = this.weather.kind === 'rain' || this.weather.kind === 'storm' ? 1 : 0;
 
@@ -124,15 +126,72 @@ export class Stage {
     this.host.style.background = `linear-gradient(180deg, #${top.getHexString()} 0%, #${bot.getHexString()} 100%)`;
     // sương: màu chân trời, bắt đầu ngoài khu, dày hơn khi mây/mưa
     this.scene.fog.color.copy(bot);
-    this.scene.fog.near = R * (2.2 - cloud);
-    this.scene.fog.far = R * (8 - cloud * 4);
-    this.scene.environmentIntensity = lerp(0.55, 0.08, night);
+    const sg = khoangSuong(R, cloud, { soDo: this.soDo });
+    this.scene.fog.near = sg.near;
+    this.scene.fog.far = sg.far;
+    if (this._nenNgoai) this._nenNgoai.material.color.set(MAU_NEN_NGOAI_SO_DO).multiplyScalar(lerp(1, 0.18, night));
+    this.scene.environmentIntensity = lerp(this.nang.moiTruong, 0.08, night);
     return { altitudeDeg: altitude * 180 / Math.PI, bearing, night };
+  }
+
+  /**
+   * Khung bóng đổ theo tầm nhìn (task 10, khong-khi.js khungBong): gần thì hẹp → bóng cây / mép nhà rõ, xa thì phủ cả khu. Tâm khung
+   * = điểm nhìn bắt lưới điểm ảnh bóng TRONG HỆ ÁNH SÁNG (bóng không nhấp nháy khi kéo); bias theo độ sâu thật của khung.
+   */
+  _datKhungBong() {
+    const dir = this._sunDir;
+    if (!dir) return;
+    const c = this.controls, t = c.target;
+    const dist = this._topDown ? this._khoangCachTuongDuong() : this.camera.position.distanceTo(t);
+    // hệ ánh sáng (như lookAt: z = dir, x = up × z, y = z × x)
+    const z = dir, x = new THREE.Vector3(0, 1, 0).cross(z).normalize(), y = z.clone().cross(x);
+    const u = t.dot(x), v = t.dot(y);
+    const k = khungBong({ dist, R: this.radius, mapSize: this.sun.shadow.mapSize.x, tam: [u, v] });
+    const key = k.half + '|' + k.tam[0] + '|' + k.tam[1] + '|' + z.x + '|' + z.y + '|' + z.z;
+    if (key === this._khungBong) return;
+    this._khungBong = key;
+    const tam = t.clone().addScaledVector(x, k.tam[0] - u).addScaledVector(y, k.tam[1] - v);
+    const sc = this.sun.shadow.camera;
+    if (sc.right !== k.half || sc.far !== k.far) {
+      sc.left = -k.half; sc.right = k.half; sc.top = k.half; sc.bottom = -k.half;
+      sc.near = k.near; sc.far = k.far;
+      sc.updateProjectionMatrix();
+    }
+    this.sun.shadow.bias = k.bias;
+    this.sun.shadow.normalBias = k.normalBias;
+    this.sun.target.position.copy(tam);
+    this.sun.position.copy(tam).addScaledVector(z, k.dSun);
+    this.sun.target.updateMatrixWorld();
   }
 
   setWeather(w) {
     this.weather = w || { kind: 'clear', cloud: 0 };
     this.rain.visible = this.weather.kind === 'rain' || this.weather.kind === 'storm';
+    if (this._lastTime) this.setTime(this._lastTime);
+  }
+
+  // ---------------- nền Sơ đồ ----------------
+  /**
+   * on: nền Sơ đồ (không ảnh vệ tinh) — vẽ một mặt đất trầm rộng 12 R làm phông (vẽ trước mọi thứ, không thử / ghi chiều sâu như ảnh
+   * vệ tinh: không che hạ tầng ngầm), sương gần hơn: ngoài ranh khu không còn mặt be trống, mép khu không lơ lửng. Một lệnh vẽ.
+   */
+  setSoDo(on) {
+    this.soDo = !!on;
+    if (this.soDo && !this._nenNgoai) {
+      const g = new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2);
+      const m = new THREE.MeshLambertMaterial({ color: MAU_NEN_NGOAI_SO_DO, depthWrite: false, depthTest: false });
+      m.name = '_nen-ngoai';
+      this._nenNgoai = new THREE.Mesh(g, m);
+      this._nenNgoai.name = '_nen-ngoai';
+      this._nenNgoai.renderOrder = -1000;
+      this._nenNgoai.position.y = -0.6;
+      this._nenNgoai.receiveShadow = false;
+      this.scene.add(this._nenNgoai);
+    }
+    if (this._nenNgoai) {
+      this._nenNgoai.visible = this.soDo;
+      this._nenNgoai.scale.setScalar(this.radius * 12);
+    }
     if (this._lastTime) this.setTime(this._lastTime);
   }
 
@@ -142,7 +201,7 @@ export class Stage {
     const cv = this.renderer.domElement;
     cv.style.filter = name === 'illustration' ? 'saturate(0.78) sepia(0.3) contrast(1.05) brightness(1.04) hue-rotate(-6deg)' : '';
     cv.style.imageRendering = name === 'pixel' ? 'pixelated' : '';
-    this.renderer.setPixelRatio(name === 'pixel' ? 0.32 : Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(name === 'pixel' ? 0.32 : tiLeDiemAnh(window.devicePixelRatio));
     const wantOrtho = name === 'isometric';
     if (wantOrtho !== (this.camera === this.ortho)) {
       const target = this.controls.target.clone();
@@ -388,6 +447,7 @@ export class Stage {
     if (this._fly) this._stepFly();
     this.controls.update();
     if (this._topDown) this._datTopDown();
+    if (this.sun.castShadow) this._datKhungBong();
     if (this.rain.visible) this._stepRain(dt);
     this.tick(dt);
     this.renderer.render(this.scene, this.camera);
