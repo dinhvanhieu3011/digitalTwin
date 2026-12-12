@@ -14,6 +14,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildTrees, lampGeometry, PALETTE } from '../../src/scene/builders.js';
 import { lampMaterial } from '../../src/scene/materials.js';
 import { hashSeed, rng } from '../../src/geo.js';
+import { locCayUocTinh } from './lam-dep.mjs';
 
 /** Cao mặc định (m) khi kt[2] thiếu hoặc 0. */
 export const CAO_MAC_DINH = Object.freeze({ cay: 8, bui: 1.2, den: 12 });
@@ -109,8 +110,14 @@ export function cayDenIfcSources(haTang, { caoDoGoc = 0 } = {}) {
     return { x, y, loai: o.loai, slot: 'tan' + dang, mat: m.toArray(), color: c.toArray() };
   });
 
-  return [{
-    name: 'Cây, bụi, đèn IFC', kind: 'whole', units,
+  return [taoNguon(units, cay, mauDen, hinh)];
+}
+
+/** Nguồn 'whole' của lớp cay-den từ các đơn vị (cây / bụi / đèn IFC, cây ước tính) — hình, vật liệu dùng chung. */
+function taoNguon(units, cay, mauDen, hinh) {
+  const m = new THREE.Matrix4(), c = new THREE.Color();
+  return {
+    name: 'Cây, bụi, đèn IFC', kind: 'whole', units, cay, mauDen, hinh,
     build(us) {
       const nhom = new Map(); // khe → { geo, material, name, list }
       const them = (khe, geo, material, name, u, thanTheo) => {
@@ -138,5 +145,39 @@ export function cayDenIfcSources(haTang, { caoDoGoc = 0 } = {}) {
       }
       return out;
     },
-  }];
+  };
+}
+
+/**
+ * Cây ước tính của bộ dựng (placeTrees: dọc mọi đường quy hoạch, ven nước, mảng xanh, mép lô) → đơn vị cùng kiểu cây IFC (cùng ba
+ * dáng tán + thân, cùng InstancedMesh của ô → lệnh vẽ không tăng), thêm vào nguồn IFC (task 10, quyết định của chủ dự án: thêm lại
+ * cây ước tính trong lô và dọc mọi tuyến đường quy hoạch, kể cả chưa thi công). Bỏ cây cách cây / bụi IFC đang hiện < 6 m và cây
+ * trong `vungCam` (lô đã có mô hình xưởng — mô hình có cây riêng). Đường, nước, chân nhà: placeTrees đã tránh.
+ * Dáng, hướng, cỡ, màu: theo băm toạ độ cây (ổn định, không phụ thuộc thứ tự); dáng như buildTrees (vỉa hè: tròn / hai tầng;
+ * rừng: thêm tán cao thon). `nangTai(x, y)` (tuỳ chọn): cao độ mặt đất (m, lô được nâng). Đơn vị mang cờ `uoc: true`.
+ * sources: kết quả cayDenIfcSources (null / [] / [nguồn]). → Source[] (một nguồn) và số cây ước tính đã thêm.
+ */
+export function themCayUocTinh(sources, trees, { vungCam = [], nangTai = null } = {}) {
+  let src = (sources ?? []).find(s => s.cay);
+  if (!src) {
+    const cay = mauCay();
+    src = taoNguon([], cay, lampMaterial(), new Map());
+  }
+  const cayIfc = src.units.filter(u => u.loai === 'cay' || u.loai === 'bui').map(u => [u.x, u.y]);
+  const giu = locCayUocTinh(trees, { cayIfc, vungCam });
+  const palette = PALETTE.trees;
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
+  const them = giu.map(t => {
+    const r = rng(hashSeed(`uoc:${t.x.toFixed(2)},${t.y.toFixed(2)}`));
+    const v0 = r();
+    const dang = t.kind === 'street' ? (v0 < 0.6 ? 0 : 1) : t.kind === 'wood' ? (v0 < 0.45 ? 2 : v0 < 0.72 ? 0 : 1) : Math.floor(v0 * 3);
+    const sc = Number.isFinite(t.s) ? t.s : 1;
+    q.setFromAxisAngle(up, Math.floor(r() * 16) * (Math.PI / 8));
+    p.set(t.x, nangTai ? nangTai(t.x, t.y) : 0, -t.y);
+    m.compose(p, q, s.set(sc * (0.9 + r() * 0.2), sc * (0.85 + r() * 0.35), sc * (0.9 + r() * 0.2)));
+    c.set(palette[Math.floor(r() * palette.length)]).offsetHSL(0, 0, (Math.floor(r() * 3) - 1) * 0.03);
+    return { x: t.x, y: t.y, loai: 'cay', slot: 'tan' + dang, mat: m.toArray(), color: c.toArray(), uoc: true };
+  });
+  const out = taoNguon([...src.units, ...them], src.cay, src.mauDen, src.hinh);
+  return { sources: [out], soCay: them.length };
 }

@@ -213,20 +213,20 @@ async function listRevs(tilesDir) {
  * (acquireLock, chỉ cho test).
  * → { rev, dir } | { loi }. Không ném lỗi (trừ khi chính việc ghi nhật ký / tạo khoá hỏng).
  */
-export async function buildProject({ dataRoot, duAn, log = () => {}, keep = 3, validate, validateTimeoutMs = VALIDATE_TIMEOUT_MS, lockMaxAgeMs = LOCK_MAX_AGE_MS, hooks = {}, engineBuildings = false } = {}) {
+export async function buildProject({ dataRoot, duAn, log = () => {}, keep = 3, validate, validateTimeoutMs = VALIDATE_TIMEOUT_MS, lockMaxAgeMs = LOCK_MAX_AGE_MS, hooks = {}, engineBuildings = false, cayUocTinh = true, bienTheMai = true } = {}) {
   if (typeof duAn !== 'string' || !ID_RE.test(duAn)) return { loi: `id dự án không hợp lệ: ${duAn}` };
   const tilesDir = path.join(dataRoot, 'tiles', duAn);
   const lock = await acquireLock(tilesDir, { maxAgeMs: lockMaxAgeMs });
   if (!lock) return { loi: DANG_DUNG };
   try {
     await hooks.onLocked?.();
-    return await buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate: validate ?? (dir => defaultValidate(dir, { timeoutMs: validateTimeoutMs })), hooks, engineBuildings });
+    return await buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate: validate ?? (dir => defaultValidate(dir, { timeoutMs: validateTimeoutMs })), hooks, engineBuildings, cayUocTinh, bienTheMai });
   } finally {
     await lock.release();
   }
 }
 
-async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hooks, engineBuildings }) {
+async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hooks, engineBuildings, cayUocTinh, bienTheMai }) {
   const t0 = Date.now();
   const logFile = path.join(tilesDir, 'nhat-ky-dung.jsonl');
   const appendLog = async entry => {
@@ -258,13 +258,14 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
     const caoDoLo = bangCaoDoLo(cdl, canh.lo, canh.duAn?.ifc?.caoDoGoc ?? cdl?.caoDoGoc);
     if (cayDenIfc) { const n = demCayDenIfc(haTangDoc); log(`cây, bụi, đèn theo IFC: ${n.cay} cây, ${n.bui} bụi, ${n.den} đèn`); }
     if (cdl) log(`cao độ lô: ${caoDoLo.size} lô được nâng`);
-    const { layers, network, areaRing, proj, stats } = await buildEngineLayers(canh, { outDir: tmp, engineBuildings, giaoThong, cayDenIfc, caoDoLo });
+    const { layers, network, areaRing, proj, stats, soCayUocTinh } = await buildEngineLayers(canh, { outDir: tmp, engineBuildings, giaoThong, cayDenIfc, caoDoLo, cayUocTinh });
+    if (cayDenIfc) log(`cây ước tính thêm cạnh cây IFC: ${soCayUocTinh}`);
     let boQua = 0;
     const readModel = async file => {
       try { return await store.readBytes(`mo-hinh/${file}`); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
     };
     const ct = await buildCongTrinhLayer(canh, {
-      proj, readModel, outDir: tmp, caoDoLo,
+      proj, readModel, outDir: tmp, caoDoLo, bienTheMai,
       log: m => { if (String(m).startsWith(SKIP_PREFIX)) boQua++; log(m); },
     });
     if (ct) layers['cong-trinh'] = ct;
@@ -349,7 +350,7 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
       tatCa: inTatCa,
       ...(haTang ? { haTang } : {}),
       ...(cdl ? { caoDoLo: { nguon: cdl.nguon ?? null, soLo: caoDoLo.size } } : {}),
-      ...(cayDenIfc ? { cayDen: { nguon: 'ifc', ...demCayDenIfc(haTangDoc) } } : {}),
+      ...(cayDenIfc ? { cayDen: { nguon: 'ifc', ...demCayDenIfc(haTangDoc), uocTinh: soCayUocTinh } } : {}),
       dauVao,
       canhBao,
       stats,

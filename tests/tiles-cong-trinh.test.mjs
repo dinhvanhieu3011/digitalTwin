@@ -956,3 +956,67 @@ test('gộp: cùng đầu vào → cùng byte ra', async () => {
   assert.equal(outs[0].length, outs[1].length);
   outs[0].forEach((l, i) => { assert.equal(l.uri, outs[1][i].uri); assert.ok(l.buf.equals(outs[1][i].buf), l.uri); });
 });
+
+// ---- task 10: lưới lượng tử chung trong lá (khe tường / mái) và biến thể màu mái ----
+import { MAU_MAI, bienTheMai, tenMaiBienThe } from '../server/tiles/lam-dep.mjs';
+
+test('lượng tử chung: hai phần khác vật liệu có đỉnh trùng nhau → sau dựng + giải mã vẫn trùng ≤ 0,1 mm', async () => {
+  // tường 37,123 × 7,777 × 23,457; mái đặt đúng trên đỉnh tường (đáy mái = đỉnh tường) — hộp bao hai mesh lệch nhau theo y
+  const W = 37.123, H = 7.777, D = 23.457;
+  const buf = await gopGlb([
+    { node: 'Tuong', prims: [{ mat: 'son_tuong', size: [W, H, D], at: [0, 0, -D] }] },
+    { node: 'Mai', prims: [{ mat: 'son_mai', size: [W, 1.733, D], at: [0, H, -D] }] },
+  ]);
+  const a = { id: 'mh-k', ten: 'K', loai: 'cong-trinh', file: 'k.glb', bbox: hopBbox([0, 0, -D], [W, H + 1.733, 0]), heSo: 1 };
+  // hai chỗ đặt cách nhau ~190 m trong một lá: mesh mỗi vật liệu rộng ~190 m (bước lượng tử 16 bit ~3 mm)
+  const info = await buildCongTrinhLayer({ thuVien: [a], congTrinh: [ct('ct-k1', 'mh-k', 20.37, 30.11, { xoay: 17 }), ct('ct-k2', 'mh-k', 190.53, 140.29, { xoay: 241 })] }, { proj: P, readModel: reader({ 'k.glb': buf }).readModel, outDir: await tmpDir() });
+  const [leaf] = await leavesOf(info);
+  const prims = primsOf(leaf.doc);
+  const tuong = prims.find(p => p.material === 'son_tuong'), mai = prims.find(p => p.material === 'son_mai');
+  assert.ok(tuong && mai);
+  let n = 0, worst = 0;
+  for (const v of mai.verts) {
+    let best = Infinity;
+    for (const w of tuong.verts) best = Math.min(best, v.distanceTo(w));
+    if (best < 0.05) { n++; worst = Math.max(worst, best); }
+  }
+  assert.equal(n, 24, 'mỗi chỗ đặt 4 góc đáy mái × 3 mặt trùng đỉnh tường');
+  assert.ok(worst <= 1e-4, `lệch lớn nhất ${(worst * 1000).toFixed(3)} mm`);
+});
+
+test('biến thể mái: vật liệu roof_white mỗi chỗ đặt đổi theo băm mã (tên + màu), ≤ 5 biến thể; vật liệu khác giữ', async () => {
+  const buf = await gopGlb([
+    { node: 'Than', mesh: 'factory_building_walls', prims: [{ mat: 'panel_wall', size: [20, 8, 20], at: [0, 0, -20] }] },
+    { node: 'Mai', mesh: 'factory_building_roof', prims: [{ mat: 'roof_white', size: [20, 1, 20], at: [0, 8, -20] }] },
+  ]);
+  const a = { id: 'mh-r', ten: 'R', loai: 'cong-trinh', file: 'r.glb', bbox: hopBbox([0, 0, -20], [20, 9, 0]), heSo: 1 };
+  const cts = Array.from({ length: 12 }, (_, i) => ct('ct-r' + i, 'mh-r', 10 + (i % 4) * 40, 10 + Math.floor(i / 4) * 40));
+  const info = await buildCongTrinhLayer({ thuVien: [a], congTrinh: cts }, { proj: P, readModel: reader({ 'r.glb': buf }).readModel, outDir: await tmpDir() });
+  const [leaf] = await leavesOf(info);
+  const prims = primsOf(leaf.doc);
+  const mai = prims.filter(p => /^roof_white/.test(p.material));
+  const muon = new Set(cts.map(c => bienTheMai(c.id)));
+  assert.equal(mai.length, muon.size, 'một primitive mỗi biến thể có mặt');
+  assert.ok(mai.length >= 2 && mai.length <= MAU_MAI.length);
+  for (const p of mai) {
+    const k = MAU_MAI.findIndex((_, i) => tenMaiBienThe(i) === p.material);
+    assert.ok(k >= 0, p.material);
+    const f = p.prim.getMaterial().getBaseColorFactor();
+    // biến thể 0 giữ vật liệu gốc (màu của mẫu; trang chỉnh theo bảng), biến thể khác mang màu MAU_MAI[k]
+    if (k > 0) for (let j = 0; j < 3; j++) near(f[j], MAU_MAI[k][j], 1e-6, `${p.material} màu`);
+    for (const id of p.ids) assert.equal(bienTheMai(cts[id].id), k, `${cts[id].id} → biến thể ${k}`);
+  }
+  assert.equal(prims.filter(p => p.material === 'panel_wall').length, 1, 'tường không tách');
+  // phân loại nhà: mọi biến thể mái vẫn là nhà (ẩn khi tắt lớp Nhà xưởng)
+  const cls = laNhaTrang(await gltfScene(leaf.buf));
+  for (const [m, v] of cls) if (/^roof_white/.test(m.material.name)) assert.ok(v, m.material.name + ' là nhà');
+});
+
+test('biến thể mái tắt được (bienTheMai: false) → như cũ, một vật liệu roof_white', async () => {
+  const buf = await gopGlb([{ node: 'Mai', mesh: 'roof', prims: [{ mat: 'roof_white', size: [20, 1, 20], at: [0, 8, -20] }] }]);
+  const a = { id: 'mh-r', ten: 'R', loai: 'cong-trinh', file: 'r.glb', bbox: hopBbox([0, 8, -20], [20, 9, 0]), heSo: 1 };
+  const cts = Array.from({ length: 8 }, (_, i) => ct('ct-r' + i, 'mh-r', 10 + i * 30, 10));
+  const info = await buildCongTrinhLayer({ thuVien: [a], congTrinh: cts }, { proj: P, readModel: reader({ 'r.glb': buf }).readModel, outDir: await tmpDir(), bienTheMai: false });
+  const [leaf] = await leavesOf(info);
+  assert.deepEqual(primsOf(leaf.doc).map(p => p.material), ['roof_white']);
+});

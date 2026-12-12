@@ -17,6 +17,7 @@ import { buildSurveyedLotRoads } from '../../src/saban/duong-noi-bo-mesh.js';
 import { giaoThongMesh } from './layer-giao-thong.mjs';
 import { lotToLocal } from '../../src/saban/lots.js';
 import { pointInRing, pointInPolygon } from '../../src/geo.js';
+import { themCayUocTinh } from './layer-cay-den-ifc.mjs';
 import { clipToRing, flattenOverlaps } from './clip.mjs';
 
 /** Mục của composeStatic → lớp (null = bỏ: lớp phủ MeshBasic của trang sửa). Tên lạ → lỗi (compose.js đổi thì phải sửa ở đây). */
@@ -315,7 +316,7 @@ function loSource(lots, localLots, mauLoaiDat, inRing, caoDoLo = null) {
  * Tham số như trang sa bàn (src/saban/scene.js construct): surveyed = canh.khaoSat, skipLots = lotsWithModels(canh),
  * density (mặc định 0.7), treeDensity 0.75, cây/đèn ngoài khu bỏ (siteOk).
  */
-export function engineSources(canh, { density = 0.7, engineBuildings = true, giaoThong = null, cayDenIfc = null, caoDoLo = null } = {}) {
+export function engineSources(canh, { density = 0.7, engineBuildings = true, giaoThong = null, cayDenIfc = null, caoDoLo = null, cayUocTinh = true } = {}) {
   const surveyed = canh.khaoSat?.length ? canh.khaoSat : null;
   const M0 = buildEngineModel(canh, { surveyed, skipLots: lotsWithModels(canh), density });
   // như trang sửa (scene.js): công trình chỉ hiện khi lô có GLB gán — nhà ước tính / khảo sát của bộ dựng, pin mặt trời, xe đỗ KHÔNG
@@ -324,8 +325,12 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
   const { areaRing, proj } = M;
   const st = composeStatic({
     areaRing, osm: M.osm, buildings: M.buildings, seed: M.seed, treeDensity: 0.75,
-    groundColor: M.groundColor, yardOk: M.yardOk, siteOk: M.siteOk, treeOk: engineBuildings ? null : M.treeOk, solar: M.solar, parked: M.parked, extraLamps: M.edgeLamps,
+    groundColor: M.groundColor, yardOk: M.yardOk, siteOk: M.siteOk, treeOk: null, solar: M.solar, parked: M.parked, extraLamps: M.edgeLamps,
   });
+  // treeOk (bỏ cây trong / sát lô trống) áp riêng ở đây — composeStatic chỉ lọc ở bước cuối nên kết quả như truyền vào; cây ước tính
+  // thêm lại cạnh cây IFC (task 10) dùng danh sách CHƯA lọc treeOk (cây dọc mọi đường quy hoạch, cả đường giáp lô trống)
+  const treesSite = st.trees;
+  const trees = engineBuildings ? treesSite : treesSite.filter(t => M.treeOk(t.x, t.y));
   const inRing = ringAnchor(areaRing);
   const sources = { 'duong-nuoc': [], 'nha': [], 'cay-den': [], 'mat-phang': [], 'lo': [] };
   // cao độ mặt lô (đợt 1): caoDoLo = Map<mã lô, yCanh>; rỗng / không truyền → không nâng gì (byte như trước)
@@ -367,7 +372,7 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
     }
   }
 
-  const ctx = { mats: makeChunkMaterials(), chunkSeed: M.seed, treeLite: st.trees.length > 30000, lampsOn: true };
+  const ctx = { mats: makeChunkMaterials(), chunkSeed: M.seed, treeLite: trees.length > 30000, lampsOn: true };
   const keep = (list, at) => (list || []).filter(o => inRing(...at(o)));
   const xy = o => [o.x, o.y];
   // nhà theo lô của bản ghi (b.lot = mã lô); bồn nước tìm lại nhà theo toạ độ tâm
@@ -382,12 +387,20 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
   sources.nha.push(chunkSource('Nhà', { buildings: keep(M.buildings, b => b.c) }, ctx, 'nha', nangNhaLo));
   let radius = 50; // như World.setModel → chunkify của trang sửa
   for (const [x, y] of areaRing) radius = Math.max(radius, Math.hypot(x, y));
+  let soCayUocTinh = 0;
   if (cayDenIfc) {
-    // cây, bụi, cột đèn theo IFC thay cây và cột đèn ước tính; pin mặt trời và xe đỗ giữ như cũ
-    sources['cay-den'].push(...cayDenIfc);
+    // cây, bụi, cột đèn theo IFC thay cây và cột đèn ước tính; pin mặt trời và xe đỗ giữ như cũ. cayUocTinh (mặc định, task 10):
+    // thêm lại cây ước tính (không cột đèn) vào CÙNG nguồn với cây IFC — cùng khe instancing — trừ cây cách cây IFC < 6 m và cây
+    // trong lô có mô hình xưởng (mô hình tự có cây)
+    if (cayUocTinh !== false) {
+      const vungCam = (canh.lo || []).filter(l => M.skipLots.has(String(l.ma))).flatMap(l => lotToLocal(l, proj).rings);
+      const r = themCayUocTinh(cayDenIfc, treesSite.filter(t => inRing(t.x, t.y)), { vungCam, nangTai: nangMat });
+      sources['cay-den'].push(...r.sources);
+      soCayUocTinh = r.soCay;
+    } else sources['cay-den'].push(...cayDenIfc);
     sources['cay-den'].push(chunkSource('Đèn, pin, xe', { solar: keep(M.solar, xy), parked: keep(M.parked, xy) }, ctx, 'cay-den'));
   } else {
-    sources['cay-den'].push(treeSource(st.trees, ctx, radius, inRing));
+    sources['cay-den'].push(treeSource(trees, ctx, radius, inRing));
     sources['cay-den'].push(chunkSource('Đèn, pin, xe', {
       lamps: keep(st.lamps, xy), solar: keep(M.solar, xy), parked: keep(M.parked, xy),
     }, ctx, 'cay-den'));
@@ -402,5 +415,5 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
     sources[lop] = sources[lop].filter(s => s.units.length);
     if (!sources[lop].length) delete sources[lop];
   }
-  return { M, st, areaRing, proj, network: st.network, sources, stats };
+  return { M, st, areaRing, proj, network: st.network, sources, stats, soCayUocTinh };
 }

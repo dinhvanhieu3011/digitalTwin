@@ -27,13 +27,14 @@ const exactPosition = o => EXACT_POSITION.has(o.name);
  * không có mặt. Không ném lỗi khi ≠ 0 — một tam giác hỏng không chặn công bố; số đếm là tín hiệu cho nhật ký dựng.
  * Lớp không có đối tượng: không có khoá, không có thư mục. `box` ở hệ cảnh (x Đông, y lên, z = −Bắc).
  * `cayDenIfc` (cayDenIfcSources): cây, bụi, đèn theo IFC thay cây và cột đèn ước tính. `caoDoLo` (Map<mã lô, yCanh>): nâng mặt lô,
- * mảng xanh / đường nội bộ trong lô, nhà trên lô; rỗng / không truyền → như trước.
+ * mảng xanh / đường nội bộ trong lô, nhà trên lô; rỗng / không truyền → như trước. `cayUocTinh` (mặc định true, task 10): có cây IFC
+ * vẫn thêm lại cây ước tính (không cột đèn) — số cây ở `soCayUocTinh`.
  * `network`: đồ thị đường cho xe chạy (composeStatic), JSON được. Cùng đầu vào → cùng tệp ra (engine có seed).
  */
-export async function buildEngineLayers(canh, { outDir, density, engineBuildings = false, giaoThong = null, cayDenIfc = null, caoDoLo = null } = {}) {
+export async function buildEngineLayers(canh, { outDir, density, engineBuildings = false, giaoThong = null, cayDenIfc = null, caoDoLo = null, cayUocTinh = true } = {}) {
   if (!outDir) throw new TypeError('buildEngineLayers: thiếu outDir');
   // sản phẩm: công trình chỉ có ở lô gán GLB (như trang sửa) — lô ruộng / đất trống để trống, không nhà ước tính, pin mặt trời, xe đỗ
-  const { sources, areaRing, proj, network, stats } = engineSources(canh, { density, engineBuildings, giaoThong, cayDenIfc, caoDoLo });
+  const { sources, areaRing, proj, network, stats, soCayUocTinh } = engineSources(canh, { density, engineBuildings, giaoThong, cayDenIfc, caoDoLo, cayUocTinh });
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const [x, y] of areaRing) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   const bounds = { min: [x0, y0], max: [x1, y1] };
@@ -43,5 +44,5 @@ export async function buildEngineLayers(canh, { outDir, density, engineBuildings
     const info = await writeLayer(sources[lop], { bounds, dir: path.join(outDir, lop), features: FEATURES[lop] ?? null, exactPosition });
     if (info) layers[lop] = info;
   }
-  return { layers, network, areaRing, proj, stats };
+  return { layers, network, areaRing, proj, stats, soCayUocTinh };
 }

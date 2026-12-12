@@ -602,11 +602,11 @@ const hashDir = async d => {
 const ifcCay = (ma, x, y, extra = {}) => ({ ma, lop: 'IfcBuildingElementProxy', loai: 'cay', tenLoai: 'Cây xanh vỉa hè', trangThai: 'da-lam', vt: [x, y, 2.5], kt: [8, 8, 9], xoay: 0, ...extra });
 const ifcDen = (ma, x, y) => ({ ma, lop: 'IfcLightFixture', loai: 'den', tenLoai: 'CotDen', trangThai: 'dang-lam', vt: [x, y, 2.5], kt: [2.2, 0.5, 13], xoay: 0.3 });
 
-test('có cayDenIfc: không còn nguồn cây và cột đèn ước tính; xe đỗ, pin giữ như cũ', async () => {
+test('có cayDenIfc + cayUocTinh: false: không còn nguồn cây và cột đèn ước tính; xe đỗ, pin giữ như cũ', async () => {
   const canh = await canhPinXe();
   const base = engineSources(canh, { engineBuildings: true });
   const haTang = { 'cay-xanh': { doiTuong: [ifcCay('c1', 10, 10), ifcCay('c2', -20, 5)] }, 'chieu-sang': { doiTuong: [ifcDen('d1', 0, 0)] } };
-  const sub = engineSources(canh, { engineBuildings: true, cayDenIfc: cayDenIfcSources(haTang, { caoDoGoc: 2.1 }) });
+  const sub = engineSources(canh, { engineBuildings: true, cayUocTinh: false, cayDenIfc: cayDenIfcSources(haTang, { caoDoGoc: 2.1 }) });
   const unitsOf = (r, name) => r.sources['cay-den'].filter(s => s.name === name).flatMap(s => s.units);
   // nguồn ước tính cũ
   assert.ok(unitsOf(base, 'Cây').length > 100, 'gốc có cây ước tính');
@@ -627,9 +627,9 @@ test('có cayDenIfc: không còn nguồn cây và cột đèn ước tính; xe �
   for (const lop of ['duong-nuoc', 'nha', 'mat-phang', 'lo']) assert.deepEqual(sub.sources[lop].map(s => [s.name, s.units.length]), base.sources[lop].map(s => [s.name, s.units.length]));
 });
 
-test('có cayDenIfc rỗng (file có, chưa đối tượng nào đã làm): vẫn bỏ cây và đèn ước tính', async () => {
+test('có cayDenIfc rỗng (file có, chưa đối tượng nào đã làm) + cayUocTinh: false: vẫn bỏ cây và đèn ước tính', async () => {
   const canh = await canhPinXe();
-  const r = engineSources(canh, { engineBuildings: true, cayDenIfc: [] });
+  const r = engineSources(canh, { engineBuildings: true, cayUocTinh: false, cayDenIfc: [] });
   assert.equal(r.sources['cay-den'].length, 1);
   assert.ok(r.sources['cay-den'][0].units.every(u => u.type === 'solar' || u.type === 'parked'));
 });
@@ -706,4 +706,54 @@ test('caoDoLo: nhà thuộc lô có mã được nâng theo yCanh (khối nhà v
     if (want) nang++; else giu++;
   }
   assert.ok(nang > 0 && giu > 0, `nâng ${nang}, giữ ${giu} đỉnh`);
+});
+
+// ---- task 10: cây ước tính thêm lại cạnh cây IFC (cayUocTinh, mặc định bật) ----
+import { BAN_KINH_CAY_IFC } from '../server/tiles/lam-dep.mjs';
+test('cayUocTinh (mặc định): có cây IFC vẫn thêm cây ước tính (instancing), không cây nào cách cây IFC < 6 m; không cột đèn ước tính', async () => {
+  const canh = await canhPinXe();
+  const goc = engineSources(canh, { engineBuildings: false, cayUocTinh: false });
+  const cayGoc = goc.sources['cay-den'].filter(s => s.name === 'Cây').flatMap(s => s.units);
+  // cây IFC đặt đúng chỗ vài cây ước tính của bản không IFC (sát chúng) + một cây xa
+  const ifc = cayGoc.slice(0, 5).map((u, i) => ifcCay('c' + i, u.x + 1, u.y));
+  const sub = engineSources(canh, { engineBuildings: false, cayDenIfc: cayDenIfcSources({ 'cay-xanh': { doiTuong: ifc } }, { caoDoGoc: 2.1 }) });
+  // cây ước tính gộp vào CÙNG nguồn với cây IFC (cùng khe instancing → lệnh vẽ không tăng theo nguồn)
+  assert.equal(sub.sources['cay-den'].filter(s => s.name === 'Cây').length, 0, 'không có nguồn cây ước tính riêng');
+  const nguon = sub.sources['cay-den'].find(s => s.units.some(u => u.uoc));
+  assert.ok(nguon, 'có đơn vị cây ước tính');
+  const us = nguon.units.filter(u => u.uoc);
+  assert.equal(nguon.units.filter(u => !u.uoc).length, ifc.length, 'cây IFC giữ nguyên');
+  assert.ok(us.length >= cayGoc.length - 5, `${us.length} cây ước tính (bản không IFC, có lọc lô trống: ${cayGoc.length})`);
+  for (const u of us) for (const o of ifc) assert.ok(Math.hypot(u.x - o.vt[0], u.y - o.vt[1]) >= BAN_KINH_CAY_IFC, 'xa cây IFC ≥ 6 m');
+  // cây ước tính vẫn là InstancedMesh (lệnh vẽ phẳng)
+  const parts = nguon.build([...us.slice(0, 50), ...nguon.units.filter(u => !u.uoc)]);
+  assert.ok(parts.length && parts.every(p => p.isInstancedMesh));
+  const tan = parts.filter(p => p.name === 'Cây');
+  assert.ok(tan.length <= 3, `tán: một InstancedMesh mỗi dáng (${tan.length})`);
+  assert.equal(tan.reduce((n, p) => n + p.count, 0), 50 + ifc.length);
+  // không cột đèn ước tính
+  assert.ok(!sub.sources['cay-den'].some(s => s.units.some(u => u.type === 'lamps')));
+  // tắt lại được
+  const tat = engineSources(canh, { engineBuildings: false, cayUocTinh: false, cayDenIfc: cayDenIfcSources({ 'cay-xanh': { doiTuong: ifc } }, { caoDoGoc: 2.1 }) });
+  assert.ok(!tat.sources['cay-den'].some(s => s.units.some(u => u.uoc)));
+});
+
+test('cayUocTinh: không cây ước tính nào trong lô đã có mô hình xưởng (mô hình có cây riêng); cây ven đường quy hoạch có mặt', async () => {
+  const canh = await canhPinXe();
+  // lô CN-01 có mô hình công trình
+  canh.thuVien = [{ id: 'mh-1', loai: 'cong-trinh', file: 'x.glb' }];
+  canh.congTrinh = [{ id: 'ct-1', moHinh: 'mh-1', lo: [canh.lo[0].id], trangThai: 'da-dat', lon: 0, lat: 0 }];
+  const sub = engineSources(canh, { engineBuildings: false, cayDenIfc: cayDenIfcSources({ 'cay-xanh': { doiTuong: [ifcCay('c1', 0, 0)] } }, { caoDoGoc: 2.1 }) });
+  const us = sub.sources['cay-den'].flatMap(s => s.units).filter(u => u.uoc);
+  const lot = lotToLocal(canh.lo[0], sub.proj);
+  assert.ok(us.length > 0);
+  for (const u of us) assert.ok(!lot.rings.some(p => pointInRing(u.x, u.y, p[0])), 'không cây trong lô có mô hình');
+});
+
+test('cayUocTinh với cayDenIfc rỗng (chưa cây IFC nào đã làm): vẫn có cây ước tính, không cột đèn ước tính', async () => {
+  const canh = await canhPinXe();
+  const r = engineSources(canh, { engineBuildings: false, cayDenIfc: [] });
+  const us = r.sources['cay-den'].flatMap(s => s.units);
+  assert.ok(us.filter(u => u.uoc).length > 50);
+  assert.ok(!us.some(u => u.type === 'lamps'));
 });

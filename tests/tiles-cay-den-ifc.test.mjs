@@ -183,11 +183,24 @@ test('buildProject: có cao độ lô + cây/đèn IFC → meta.caoDoLo, meta.ca
     caoDoLo: { nguon: 'nội suy từ mặt đường IFC, bán kính 40 m', caoDoGoc: 2.1, lo: { 'CN-01': { z: 2.6, n: 5 }, 'CN-02': { z: 2.9, n: 5 }, 'KHONG': { z: 3, n: 1 } } },
     haTang: { 'cay-xanh': doc(cay('c1', { vt: [0, 0, 2.3] }), cay('c2', { vt: [5, 5, 2.3], trangThai: 'chua-lam' }), bui('b1', { vt: [8, 8, 2.3] })), 'chieu-sang': doc(den('d1', { vt: [20, 0, 2.3] })) },
   });
-  const r = await buildProject({ engineBuildings: true, dataRoot: root, duAn: 'mau', validate: ok });
+  const r = await buildProject({ engineBuildings: true, cayUocTinh: false, dataRoot: root, duAn: 'mau', validate: ok });
   assert.equal(r.loi, undefined, r.loi);
   const meta = await readJson(path.join(r.dir, 'meta.json'));
   assert.deepEqual(meta.caoDoLo, { nguon: 'nội suy từ mặt đường IFC, bán kính 40 m', soLo: 2 });
-  assert.deepEqual(meta.cayDen, { nguon: 'ifc', cay: 1, bui: 1, den: 1 });
+  assert.deepEqual(meta.cayDen, { nguon: 'ifc', cay: 1, bui: 1, den: 1, uocTinh: 0 });
   assert.ok(Object.keys(meta.dauVao).some(k => k.endsWith('ifc/cao-do-lo.json')));
   assert.ok(meta.layers['cay-den'].bytes < mb.layers['cay-den'].bytes, 'bỏ 800 cây ước tính');
+});
+
+test('buildProject cayUocTinh (mặc định bật, task 10): cây ước tính thêm cạnh cây IFC, số cây ghi vào meta.cayDen.uocTinh', async () => {
+  const root = await project({ haTang: { 'cay-xanh': doc(cay('c1', { vt: [0, 0, 2.3] })) } });
+  const r = await buildProject({ dataRoot: root, duAn: 'mau', validate: ok });
+  assert.equal(r.loi, undefined, r.loi);
+  const meta = await readJson(path.join(r.dir, 'meta.json'));
+  assert.equal(meta.cayDen.nguon, 'ifc');
+  assert.ok(meta.cayDen.uocTinh > 50, `uocTinh ${meta.cayDen.uocTinh}`);
+  const r2 = await buildProject({ dataRoot: root, duAn: 'mau', validate: ok, cayUocTinh: false });
+  const m2 = await readJson(path.join(r2.dir, 'meta.json'));
+  assert.equal(m2.cayDen.uocTinh, 0);
+  assert.ok(m2.layers['cay-den'].bytes < meta.layers['cay-den'].bytes, 'tắt cây ước tính → lớp cay-den nhẹ hơn');
 });

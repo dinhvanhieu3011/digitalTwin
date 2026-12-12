@@ -14,7 +14,7 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { Document, NodeIO, Logger, Primitive, PropertyType, getBounds } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshFeatures } from '@gltf-transform/extensions';
-import { convertPrimitiveToLines, convertPrimitiveToTriangles, copyToDocument, dedup, dequantize, meshopt } from '@gltf-transform/functions';
+import { convertPrimitiveToLines, convertPrimitiveToTriangles, copyToDocument, dedup, dequantize } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
 import { placementToObject } from '../../src/saban/transform.js';
 import { groundOffset } from '../../src/saban/glb-util.js';
@@ -23,6 +23,8 @@ import { loaiOf, validBbox } from '../../src/saban/placement-logic.js';
 import { writeLayer, encodeTile, LEAF_SIZE } from './layer-tiles.mjs';
 import { writeFeatureTable, MAX_LEAF_BYTES } from './gltf-out.mjs';
 import { phanLoaiNha } from '../../src/xem/nha.js';
+import { MAI_GOC, MAU_MAI, bienTheMai as chonMai, tenMaiBienThe } from './lam-dep.mjs';
+import { nenLuoiChung } from './luong-tu-chung.mjs';
 
 /** Tên vật liệu của hộp mức thô. */
 export const COARSE_MATERIAL = 'cong-trinh-tho';
@@ -378,10 +380,13 @@ function gopNhom(doc, buffer, { items, mode, material, sems }, IdArray) {
  * GLB lá: mỗi mẫu chép một lần (hình, vật liệu, ảnh), ảnh/vật liệu trùng giữa các mẫu gộp (dedup, giữ tên); rồi mọi primitive của
  * mọi chỗ đặt × phần CÙNG vật liệu, cùng phân loại nhà (nhaCuaPhan), cùng chế độ vẽ và bộ thuộc tính → MỘT primitive toạ độ cảnh
  * (gopNhom; `_FEATURE_ID_0` theo đỉnh = số thứ tự chỗ đặt), mỗi primitive gộp một node + một mesh (TEN_GOP_NHA / TEN_GOP_KHAC) dưới
- * cảnh, thứ tự nhóm = thứ tự gặp đầu tiên (chỗ đặt → phần → primitive). Nén meshopt như gltf-out ('high', vị trí 16 bit).
+ * cảnh, thứ tự nhóm = thứ tự gặp đầu tiên (chỗ đặt → phần → primitive). Nén meshopt như gltf-out ('high', vị trí 16 bit) với LƯỚI
+ * LƯỢNG TỬ CHUNG cho cả lá (luong-tu-chung.mjs: đỉnh trùng giữa hai vật liệu vẫn trùng sau giải mã; mesh rộng > 1 km giữ float).
+ * `bienThe` (mặc định true): vật liệu mái `roof_white` của mỗi chỗ đặt đổi sang biến thể theo băm mã chỗ đặt (lam-dep.mjs) — mỗi
+ * biến thể một vật liệu dùng chung trong lá (bản sao của roof_white, tên + màu riêng), nên gộp theo vật liệu vẫn giữ.
  * → { buf, bytes, bbox } (bbox hệ cảnh, đo trước lượng tử).
  */
-async function encodeLeaf(units) {
+async function encodeLeaf(units, { bienThe = true } = {}) {
   const doc = new Document();
   doc.setLogger(silent());
   const root = doc.getRoot();
@@ -416,6 +421,20 @@ async function encodeLeaf(units) {
   await doc.transform(dedup({ propertyTypes: [PropertyType.TEXTURE, PropertyType.MATERIAL], keepUniqueNames: true }));
   const groups = new Map(); // khoá → { items, mode, material, sems, nha }
   const matId = new Map(root.listMaterials().map((x, i) => [x, i]));
+  const maiCua = new Map(); // `${id vật liệu gốc}|k` → vật liệu biến thể
+  const doiMai = (material, u) => {
+    if (!bienThe || material?.getName() !== MAI_GOC) return material;
+    const k = chonMai(u.ct.id);
+    if (k === 0) return material;
+    const key = matId.get(material) + '|' + k;
+    if (!maiCua.has(key)) {
+      const f = material.getBaseColorFactor();
+      const m = material.clone().setName(tenMaiBienThe(k)).setBaseColorFactor([...MAU_MAI[k], f[3]]);
+      maiCua.set(key, m);
+      matId.set(m, matId.size);
+    }
+    return maiCua.get(key);
+  };
   units.forEach((u, k) => {
     const tpl = copies.get(u.model);
     const P = placementMatrix(u.ct, u.proj, u.bbox, u.asset.heSo, u.nang);
@@ -425,7 +444,7 @@ async function encodeLeaf(units) {
       const nha = nhaCuaPhan(t.getName(), prims.map(p => p.getMaterial()?.getName()), String(u.ct.id));
       const M = new THREE.Matrix4().fromArray(part.matrix).premultiply(P);
       prims.forEach((prim, i) => {
-        const material = prim.getMaterial(), key = `${matId.get(material) ?? -1}|${nha[i] ? 1 : 0}|${prim.getMode()}|${attrKey(prim)}`;
+        const material = doiMai(prim.getMaterial(), u), key = `${matId.get(material) ?? -1}|${nha[i] ? 1 : 0}|${prim.getMode()}|${attrKey(prim)}`;
         let g = groups.get(key);
         if (!g) groups.set(key, g = { items: [], mode: prim.getMode(), material, sems: prim.listSemantics().filter(s => s !== '_FEATURE_ID_0').sort(), nha: nha[i] });
         g.items.push({ prim, M, k });
@@ -443,7 +462,7 @@ async function encodeLeaf(units) {
   for (const a of root.listAccessors()) a.setBuffer(buffer);
   for (const b of root.listBuffers()) if (b !== buffer) b.dispose();
   const bb = getBounds(scene);
-  await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'high', quantizePosition: 16, quantizeColor: 16 }));
+  await nenLuoiChung(doc, { encoder: MeshoptEncoder, level: 'high', quantizePosition: 16, quantizeColor: 16 });
   const buf = Buffer.from(await (await getIO()).writeBinary(doc));
   return { buf, bytes: buf.length, bbox: { min: [...bb.min], max: [...bb.max] } };
 }
@@ -457,8 +476,9 @@ async function encodeLeaf(units) {
  * Thuộc tính mỗi chỗ đặt (STRING): ma_cho_dat, ma_mo_hinh, ten_mo_hinh, loai (loaiOf của mẫu).
  * → LayerInfo { dir, bytes, files, box, tiles } | null (không chỗ đặt hợp lệ; không tạo thư mục).
  * Một lá vượt MAX_LEAF_BYTES → ném lỗi nêu mã chỗ đặt (lá chỉ một chỗ: chính mẫu đó quá lớn).
+ * `bienTheMai` (mặc định true): mái `roof_white` nhận một trong MAU_MAI.length màu theo băm mã chỗ đặt (task 10); false → như cũ.
  */
-export async function buildCongTrinhLayer(canh, { proj, readModel, outDir, log = () => {}, caoDoLo = null } = {}) {
+export async function buildCongTrinhLayer(canh, { proj, readModel, outDir, log = () => {}, caoDoLo = null, bienTheMai = true } = {}) {
   if (!outDir) throw new TypeError('buildCongTrinhLayer: thiếu outDir');
   if (!proj || typeof readModel !== 'function') throw new TypeError('buildCongTrinhLayer: thiếu proj / readModel');
   const assets = new Map((canh?.thuVien ?? []).map(a => [a.id, a]));
@@ -515,7 +535,7 @@ export async function buildCongTrinhLayer(canh, { proj, readModel, outDir, log =
   };
   const encode = async (t, n) => {
     if (t.coarse) return encodeTile(t.objects, COARSE_FEATURES);
-    const r = await encodeLeaf(t.objects);
+    const r = await encodeLeaf(t.objects, { bienThe: bienTheMai !== false });
     if (r.bytes > MAX_LEAF_BYTES) {
       const ids = t.objects.map(u => u.ct.id);
       throw new Error(ids.length === 1
