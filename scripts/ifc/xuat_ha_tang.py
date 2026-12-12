@@ -6,7 +6,10 @@
     python scripts/ifc/xuat_ha_tang.py --du-an songkhoai [--data data] [--bo-mon cap-nuoc thoat-mua …] [--ngo-ghep 1.0] [--ngo-thiet-bi 1.0]
 
 Hiệu chỉnh toạ độ theo file IFC: `scripts/ifc/hieu-chinh.json` (xem `hieu_chinh.py`), áp trước khi gán trạng thái và dựng đồ thị.
-Có `--bo-mon` thì chỉ xuất các bộ môn đó (không tính lại cao độ lô). Một file IFC không mở được → thoát mã 1; file không có → cảnh báo, bỏ bộ môn.
+Có `--bo-mon` thì chỉ xuất các bộ môn đó (không tính lại cao độ lô: đọc `cao-do-lo.json` đã có). Một file IFC không mở được → thoát mã 1;
+file không có → cảnh báo, bỏ bộ môn.
+Mỗi nút đồ thị mạng có `zMat` (cao độ mặt đất thật tại nút, xem `mang.z_mat`): mặt đường IFC, không thì cao độ lô chứa nút
+(lô mặt nước không nâng, như bộ dựng tile), không thì `du-an.json` `ifc.caoDoGoc`.
 """
 import argparse
 import datetime
@@ -18,7 +21,7 @@ import time
 from collections import Counter
 
 import numpy as np
-from shapely.geometry import Polygon
+from shapely.geometry import Polygon, shape
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -71,8 +74,28 @@ def doc_manh(fc, to_xy):
     return kq
 
 
-def xuat_bo_mon(bo_mon, duong_ifc, local, manh, ngay, ra, ngo_ghep, ngo_thiet_bi, hc=None):
-    """Một bộ môn: đọc IFC, hiệu chỉnh toạ độ, gán trạng thái, ghi `<bộ môn>.json` và (nếu có) `mang-<bộ môn>.json`. → dòng thống kê."""
+LOP_NUOC = ('DAT_KHAC_Songsuoi_HT', 'DAT_KHAC_Honuoc_HT')  # = LOP_NUOC của server/tiles/publish.mjs: lô nước không nâng theo cao độ
+
+def mat_dat_lo(lo, cao_do, to_xy):
+    """[(đa giác shapely mét cục bộ, z thật)] của các lô có cao độ trong `cao_do` ({mã: {'z'}}), trừ lô mặt nước."""
+    kq = []
+    for l in lo:
+        e = (cao_do or {}).get(l['ma'])
+        if not e or not l.get('geom') or (l.get('chiTieu') or {}).get('phanLop') in LOP_NUOC:
+            continue
+        g = shape(l['geom'])
+        for p in (g.geoms if hasattr(g, 'geoms') else [g]):
+            vong = [list(zip(*to_xy(np.array([c[0] for c in r.coords]), np.array([c[1] for c in r.coords])))) for r in [p.exterior, *p.interiors]]
+            poly = Polygon(vong[0], vong[1:])
+            if not poly.is_valid:
+                poly = poly.buffer(0)
+            if not poly.is_empty:
+                kq.append((poly, float(e['z'])))
+    return kq
+
+def xuat_bo_mon(bo_mon, duong_ifc, local, manh, ngay, ra, ngo_ghep, ngo_thiet_bi, hc=None, mat_dat=None):
+    """Một bộ môn: đọc IFC, hiệu chỉnh toạ độ, gán trạng thái, ghi `<bộ môn>.json` và (nếu có) `mang-<bộ môn>.json`. → dòng thống kê.
+    `mat_dat` = (ZSampler | None, [(đa giác lô, z)], caoDoGoc): gán `zMat` cho nút đồ thị; None → không gán."""
     ds, tk = ha_tang.doc_doi_tuong(duong_ifc, bo_mon, local)
     if hc:
         hieu_chinh.dich(ds, hc['dx'], hc['dy'])
@@ -83,21 +106,23 @@ def xuat_bo_mon(bo_mon, duong_ifc, local, manh, ngay, ra, ngo_ghep, ngo_thiet_bi
     dong = {'boMon': bo_mon, 'thongKe': tk, 'mang': None}
     if bo_mon in MANG:
         g = mang.tu_hinh_hoc(ds, ngo_ghep, ngo_thiet_bi, bo_mon=bo_mon)
+        if mat_dat:
+            mang.gan_z_mat(g, *mat_dat)
         ghi_json(os.path.join(ra, f'mang-{bo_mon}.json'), g)
         dong['mang'] = {k: g[k] for k in ('thanhPhan', 'tach', 'thietBiRoi', 'vong')}
         dong['mang'].update(nut=len(g['nut']), canh=len(g['canh']), tyLe=mang.ty_le_lon_nhat(g))
     return dong
 
 
-def tinh_cao_do_lo(base, goc, local, du_an):
-    lo = doc_json(os.path.join(base, 'lo.json'))['lo']
-    to_arr = lambda lon, lat: to_xy_goc(goc)(np.asarray(lon, float), np.asarray(lat, float))
-    zs = ifc_geo.ZSampler(ifc_geo._slabs(os.path.join(base, 'ifc', 'goc', '02_GiaoThong.ifc'), local))
-    kq = cao_do_lo.tinh(lo, zs, to_arr)
+def to_arr_goc(goc):
+    f = to_xy_goc(goc)
+    return lambda lon, lat: f(np.asarray(lon, float), np.asarray(lat, float))
+
+def tinh_cao_do_lo(base, goc, du_an, lo, zs):
+    kq = cao_do_lo.tinh(lo, zs, to_arr_goc(goc))
     ghi_json(os.path.join(base, 'ifc', 'cao-do-lo.json'),
              {'nguon': NGUON_CAO_DO, 'caoDoGoc': du_an['ifc']['caoDoGoc'], 'lo': kq})
     return kq, len(lo)
-
 
 def in_bang(dong, cao_do, tong_lo):
     print('\n=== Thống kê theo bộ môn ===')
@@ -141,6 +166,28 @@ def main(argv=None):
         return 1
     ngay = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
     dong, loi = [], []
+    # mặt đường IFC (một lần, ~100 s): cho cao độ lô và cho zMat của nút đồ thị mạng
+    cao_do, tong_lo, zs = None, 0, None
+    lo = doc_json(os.path.join(base, 'lo.json'))['lo']
+    try:
+        t1 = time.time()
+        zs = ifc_geo.ZSampler(ifc_geo._slabs(os.path.join(base, 'ifc', 'goc', '02_GiaoThong.ifc'), local))
+        print(f'mặt đường IFC: {len(zs.t)} tam giác, {time.time() - t1:.0f} s')
+    except Exception as e:
+        loi.append('mat-duong')
+        print(f'LỖI: mặt đường IFC: {type(e).__name__}: {e}', file=sys.stderr)
+    if not a.bo_mon and zs is not None:
+        try:
+            cao_do, tong_lo = tinh_cao_do_lo(base, goc, du_an, lo, zs)
+        except Exception as e:
+            loi.append('cao-do-lo')
+            print(f'LỖI: cao độ lô: {type(e).__name__}: {e}', file=sys.stderr)
+    if cao_do is None:  # --bo-mon hoặc lỗi: dùng cao độ lô đã xuất lần trước (nếu có)
+        p_cdl = os.path.join(base, 'ifc', 'cao-do-lo.json')
+        cdl = doc_json(p_cdl)['lo'] if os.path.exists(p_cdl) else {}
+    else:
+        cdl = cao_do
+    mat_dat = (zs, mat_dat_lo(lo, cdl, to_xy_goc(goc)), du_an['ifc']['caoDoGoc'])
     for bo_mon in a.bo_mon or ha_tang.BO_MON:
         duong_ifc = os.path.join(base, 'ifc', 'goc', ha_tang.BO_MON[bo_mon])
         if not os.path.exists(duong_ifc):
@@ -149,19 +196,12 @@ def main(argv=None):
         t1 = time.time()
         try:
             dong.append(xuat_bo_mon(bo_mon, duong_ifc, local, manh, ngay, ra, a.ngo_ghep, a.ngo_thiet_bi,
-                                  hieu_chinh.lay(bang_hc, bo_mon)))
+                                  hieu_chinh.lay(bang_hc, bo_mon), mat_dat))
         except Exception as e:  # file hỏng: làm nốt các bộ môn khác rồi thoát mã 1
             loi.append(bo_mon)
             print(f'LỖI: không đọc được {duong_ifc}: {type(e).__name__}: {e}', file=sys.stderr)
             continue
         print(f'{bo_mon}: xong trong {time.time() - t1:.0f} s')
-    cao_do, tong_lo = None, 0
-    if not a.bo_mon:
-        try:
-            cao_do, tong_lo = tinh_cao_do_lo(base, goc, local, du_an)
-        except Exception as e:
-            loi.append('cao-do-lo')
-            print(f'LỖI: cao độ lô: {type(e).__name__}: {e}', file=sys.stderr)
     in_bang(dong, cao_do, tong_lo)
     print(f'\ntổng thời gian {time.time() - t0:.0f} s')
     return 1 if loi else 0

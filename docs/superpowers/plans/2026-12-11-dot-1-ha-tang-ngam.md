@@ -118,9 +118,10 @@ tests/e2e/dashboard.mjs                                           # SỬA: thêm
 `data/du-an/<id>/ifc/ha-tang/mang-<bộ môn>.json` (5 file: 4 mạng nước + `dien-trung-the`), **mọi mạng dựng từ hình học** (quan hệ cổng của Revit đo được là vỡ vụn: cấp nước 255 thành phần theo cổng, 5 theo hình học):
 
 ```jsonc
-{ "boMon": "cap-nuoc", "nguon": "hinh-hoc", "ngoGhep": 1.0, "ngoThietBi": 1.0,
+{ "boMon": "cap-nuoc", "nguon": "hinh-hoc", "ngoGhep": 1.0, "ngoThietBi": 1.0 /* + nửa đường chéo đáy, tối đa 5 m; thiết bị cạnh đáy > 20 m không nối */,
   "nut":  [{ "id": 0, "loai": "noi" /* noi | cuoi | van | ho-ga | cua-xa | tru-cuu-hoa | hop-tuoi | tram-bom | rmu | tba */,
-             "ma": null /* GlobalId thiết bị nếu nút là thiết bị */, "maKhac": [] /* thiết bị khác cùng nút */, "x": 0, "y": 0, "z": 0 }],
+             "ma": null /* GlobalId thiết bị nếu nút là thiết bị */, "maKhac": [] /* thiết bị khác cùng nút */, "x": 0, "y": 0, "z": 0,
+             "zMat": 2.31 /* cao độ mặt đất thật tại nút (m): mặt đường IFC nếu nút trên slab, không thì cao độ lô chứa nút (cao-do-lo.json), không thì du-an.json ifc.caoDoGoc; đồ thị cũ không có */ }],
   "canh": [{ "id": 0, "ma": "<ma đối tượng ống, có thể kèm #i>", "a": 0, "b": 1, "dn": 225, "dai": 12.31, "zA": 1.10, "zB": 1.09, "trangThai": "da-lam" }],
   "thanhPhan": 5        /* số thành phần liên thông có ít nhất một cạnh */,
   "tach": 0             /* số chỗ một đầu ống nối vào THÂN ống khác (ống bị tách thành hai cạnh cùng `ma`) */,

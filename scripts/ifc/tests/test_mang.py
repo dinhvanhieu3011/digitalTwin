@@ -213,3 +213,36 @@ def test_thiet_bi_nho_canh_ong_van_noi():
     g = mang.tu_hinh_hoc(ds)
     v = nut_loai(g, 'van')[0]
     assert bac(g)[v['id']] == 2 and g['thietBiRoi'] == 0 and len(g['canh']) == 2
+
+# --- zMat: cao độ mặt đất tại nút (đường IFC → lô → caoDoGoc)
+import numpy as np
+from shapely.geometry import box as hop
+
+def duong_gia(pts):
+    """Mặt đường giả: dải y ∈ [0, 10], z = 2 + 0,01·x; ngoài dải → None."""
+    return [2 + 0.01 * x if 0 <= y <= 10 else None for x, y in np.asarray(pts, float).reshape(-1, 2)]
+
+LO = [(hop(0, 20, 50, 60), 2.6), (hop(60, 20, 100, 60), 3.0)]
+
+def test_z_mat_nut_tren_duong():
+    assert mang.z_mat([(30, 5)], duong_gia, LO, 2.1) == [pytest.approx(2.3)]
+
+def test_z_mat_nut_trong_lo():
+    assert mang.z_mat([(10, 30), (80, 59.9)], duong_gia, LO, 2.1) == [2.6, 3.0]
+
+def test_z_mat_nut_ngoai_duong_va_lo():
+    assert mang.z_mat([(55, 40), (10, 200)], duong_gia, LO, 2.1) == [2.1, 2.1]
+
+def test_z_mat_duong_uu_tien_hon_lo_va_khong_co_nguon():
+    # lô chồng lên đường: lấy cao độ đường; không có mặt đường, không lô → caoDoGoc
+    assert mang.z_mat([(10, 5)], duong_gia, [(hop(0, 0, 50, 60), 9.0)], 2.1) == [pytest.approx(2.1)]
+    assert mang.z_mat([(10, 5), (0, 0)], None, [], 2.1) == [2.1, 2.1]
+    assert mang.z_mat([], duong_gia, LO, 2.1) == []
+
+def test_gan_z_mat_vao_do_thi():
+    ds = [ong('a', (0, 5, 1), (30, 5, 1)), ong('b', (30, 5, 1), (30, 40, 1))]
+    g = mang.tu_hinh_hoc(ds)
+    mang.gan_z_mat(g, duong_gia, LO, 2.1)
+    z = {(n['x'], n['y']): n['zMat'] for n in g['nut']}
+    assert z[(0, 5)] == pytest.approx(2.0) and z[(30, 5)] == pytest.approx(2.3) and z[(30, 40)] == 2.6
+    assert all(isinstance(n['zMat'], float) for n in g['nut'])

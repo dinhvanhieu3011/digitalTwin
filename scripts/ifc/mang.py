@@ -191,6 +191,31 @@ def tu_hinh_hoc(doi_tuong, ngo_ghep=1.0, ngo_thiet_bi=1.0, bo_mon=None):
     return g
 
 
+def z_mat(diem, zs, lo, cao_do_goc):
+    """Cao độ mặt đất thật (m) tại từng điểm (x, y) mét cục bộ: mặt đường / hè IFC (`zs` = `ifc_geo.ZSampler`, trả None ngoài
+    slab) nếu điểm nằm trên slab; không thì cao độ của lô chứa điểm (`lo` = [(đa giác shapely mét cục bộ, z)], cùng giá trị
+    `cao-do-lo.json`); không thì `cao_do_goc`. `zs` None → bỏ bước đường. → list float, làm tròn mm."""
+    pts = np.asarray(diem, float).reshape(-1, 2)
+    if not len(pts):
+        return []
+    kq = [None] * len(pts)
+    if zs is not None:
+        kq = list(zs(pts))
+    con = [i for i, v in enumerate(kq) if v is None]
+    if con and lo:
+        cay = shapely.STRtree([p for p, _ in lo])
+        q, k = cay.query(shapely.points(pts[con]), predicate='intersects')
+        for qi, ki in sorted(zip(q.tolist(), k.tolist())):  # nhiều lô chứa một điểm (ranh chung): lô chỉ số nhỏ nhất
+            if kq[con[qi]] is None:
+                kq[con[qi]] = lo[ki][1]
+    return [_lam_tron(cao_do_goc if v is None else v, 3) for v in kq]
+
+def gan_z_mat(g, zs, lo, cao_do_goc):
+    """Thêm `zMat` (cao độ mặt đất thật tại nút, xem `z_mat`) vào mọi nút của đồ thị `g`; trả `g`."""
+    for n, z in zip(g['nut'], z_mat([(n['x'], n['y']) for n in g['nut']], zs, lo, cao_do_goc)):
+        n['zMat'] = z
+    return g
+
 def _thanh_phan_canh(g):
     """{gốc: tổng chiều dài} cho các thành phần liên thông có ít nhất một cạnh."""
     cha = {}
