@@ -6,7 +6,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { U } from './materials.js';
 import { sunPosition } from './sun.js';
 import { Basemap } from './basemap.js';
-import { tiLeDiemAnh, BONG_MEM, khoangSuong, khungBong, MAU_NEN_NGOAI_SO_DO, NANG, LOP_CAY, bongCay } from './khong-khi.js';
+import { tiLeDiemAnh, BONG_MEM, khoangSuong, khungBong, MAU_NEN_NGOAI_SO_DO, NANG, bongCay, taoSoCay } from './khong-khi.js';
 const lerp = (a, b, t) => a + (b - a) * t;
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -62,7 +62,7 @@ export class Stage {
     this.basemap = new Basemap(this.scene);
     this.radius = 400;
     this.nang = { ...NANG }; // cường độ đèn ban ngày (khong-khi.js)
-    this.bongCay = true; // cây đang đổ bóng (khung bóng hẹp) — mesh cây mới nạp nhận theo giá trị này (adopt.js)
+    this.soCay = taoSoCay(); // mesh cây (adopt.js đăng ký khi tile nạp, main.js bỏ khi dỡ): bóng cây theo tầm nhìn
     this.soDo = false;
     this.style = 'default';
     this.weather = { kind: 'clear', cloud: 0 };
@@ -152,10 +152,9 @@ export class Stage {
     this._khungBong = key;
     const tam = t.clone().addScaledVector(x, k.tam[0] - u).addScaledVector(y, k.tam[1] - v);
     const sc = this.sun.shadow.camera;
-    // cây (lớp LOP_CAY, adopt.js) đổ bóng khi khung bóng hẹp; xa: bóng cây nhỏ hơn điểm ảnh bóng, bỏ khỏi lượt vẽ bóng. three lọc
-    // lượt bóng theo lớp của camera VẼ (không phải camera bóng) nên bật / tắt castShadow từng mesh cây — chỉ khi ngưỡng đổi
-    const bc = bongCay(k.half);
-    if (bc !== this.bongCay) { this.bongCay = bc; this.scene.traverse(o => { if (o.isMesh && o.layers.isEnabled(LOP_CAY)) o.castShadow = bc; }); }
+    // cây đổ bóng khi khung bóng hẹp; xa: bóng cây nhỏ hơn điểm ảnh bóng, bỏ khỏi lượt vẽ bóng. three lọc lượt bóng theo lớp của camera
+    // VẼ (không phải camera bóng) nên đổi castShadow từng mesh cây — qua sổ cây (cả tile đang ẩn, không nằm trong cảnh), chỉ khi ngưỡng đổi
+    this.soCay.dat(bongCay(k.half));
     if (sc.right !== k.half || sc.far !== k.far) {
       sc.left = -k.half; sc.right = k.half; sc.top = k.half; sc.bottom = -k.half;
       sc.near = k.near; sc.far = k.far;

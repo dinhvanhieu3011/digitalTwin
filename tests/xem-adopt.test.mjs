@@ -13,7 +13,7 @@ import { buildingMaterial, lampMaterial, lampPoolMaterial, roadMaterial, U } fro
 import { composeStatic } from '../src/scene/compose.js';
 import { Traffic } from '../src/scene/traffic.js';
 import { writeGlb } from '../server/tiles/gltf-out.mjs';
-import { adoptMesh, adoptScene, makeMats, openMask, ADOPTED } from '../src/xem/adopt.js';
+import { adoptMesh, adoptScene, boDangKyCay, makeMats, openMask, ADOPTED } from '../src/xem/adopt.js';
 
 const FIX = fileURLToPath(new URL('./fixtures/saban/du-an/mau/', import.meta.url));
 async function modelMau() {
@@ -347,7 +347,8 @@ test('tongMau: adoptScene(…, { tongMau: true }) chỉnh màu vật liệu GLB 
 });
 
 import { LOP_CAY } from '../src/scene/khong-khi.js';
-test('cây (vật liệu `cay`, InstancedMesh): thêm lớp LOP_CAY; bongCay: false → không đổ bóng (nạp khi đang nhìn xa); mesh khác không đổi', () => {
+import { taoSoCay } from '../src/scene/khong-khi.js';
+test('cây (vật liệu `cay`, InstancedMesh): thêm lớp LOP_CAY, đăng ký vào sổ cây (soCay) → nhận trạng thái bóng hiện hành; mesh khác không', () => {
   const mats = makeMats();
   const mk = () => {
     const g = new THREE.Group();
@@ -357,13 +358,44 @@ test('cây (vật liệu `cay`, InstancedMesh): thêm lớp LOP_CAY; bongCay: fa
     const nha = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mn); g.add(nha);
     return { g, cay, nha };
   };
+  const soCay = taoSoCay();
   const a = mk();
-  adoptScene(a.g, mats);
+  adoptScene(a.g, mats, { soCay });
   assert.ok(a.cay.layers.isEnabled(0) && a.cay.layers.isEnabled(LOP_CAY), 'cây: lớp 0 + LOP_CAY');
   assert.ok(!a.nha.layers.isEnabled(LOP_CAY));
   assert.equal(a.cay.castShadow, true);
+  assert.equal(soCay.soLuong, 1, 'chỉ mesh cây đăng ký');
+  soCay.dat(false);
   const b = mk();
-  adoptScene(b.g, mats, { bongCay: false });
-  assert.equal(b.cay.castShadow, false);
+  adoptScene(b.g, mats, { soCay });
+  assert.equal(b.cay.castShadow, false, 'nạp khi đang nhìn xa: không đổ bóng');
   assert.equal(b.nha.castShadow, true);
+  assert.equal(a.cay.castShadow, false);
+  // gỡ tile: bỏ đăng ký mesh cây dưới root
+  boDangKyCay(b.g, soCay);
+  assert.equal(soCay.soLuong, 1);
+});
+
+import { ganMoiTruong, NUOC_PHAN_CHIEU } from '../src/xem/adopt.js';
+test('ganMoiTruong: nước dùng envMap riêng = môi trường cảnh (để envMapIntensity có tác dụng, three bỏ qua nó khi envMap null); đổi môi trường → theo', () => {
+  const mats = makeMats();
+  const env = new THREE.Texture(), env2 = new THREE.Texture();
+  ganMoiTruong(mats, env);
+  assert.equal(mats.nuoc.envMap, env);
+  assert.equal(mats.nuoc.envMapIntensity, NUOC_PHAN_CHIEU);
+  assert.ok(NUOC_PHAN_CHIEU >= 0.3 && NUOC_PHAN_CHIEU <= 1);
+  const v = mats.nuoc.version;
+  ganMoiTruong(mats, env);
+  assert.equal(mats.nuoc.version, v, 'cùng môi trường: không biên dịch lại');
+  ganMoiTruong(mats, env2);
+  assert.equal(mats.nuoc.envMap, env2);
+  ganMoiTruong(mats, null);
+  assert.equal(mats.nuoc.envMap, null);
+  // vật liệu khác không đổi
+  assert.equal(mats.duong.envMap, null);
+  // ban đêm: phản chiếu giảm như môi trường cảnh trước đây (0,55 → 0,08)
+  ganMoiTruong(mats, env, 1);
+  assert.ok(Math.abs(mats.nuoc.envMapIntensity - NUOC_PHAN_CHIEU * 0.15) < 1e-9);
+  ganMoiTruong(mats, env, 0);
+  assert.equal(mats.nuoc.envMapIntensity, NUOC_PHAN_CHIEU);
 });

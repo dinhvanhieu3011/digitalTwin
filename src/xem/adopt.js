@@ -77,7 +77,7 @@ function lampAttribute(geometry) {
  * `tongMau: true` (trang xem): cuối cùng chỉnh tông màu theo tên vật liệu (tong-mau.js, một lần mỗi vật liệu) — TRƯỚC khi ngam.js
  * nhớ giá trị gốc (main.js gọi adoptScene trước ngam.nhanTile), nên khôi phục khi rời Ngầm trả về đúng màu đã chỉnh.
  */
-export function adoptMesh(mesh, mats, { tongMau = false, bongCay = true } = {}) {
+export function adoptMesh(mesh, mats, { tongMau = false, soCay = null } = {}) {
   const g = mesh.geometry;
   for (const [from, to] of Object.entries(RENAME)) {
     const a = g.getAttribute(from);
@@ -113,8 +113,32 @@ export function adoptMesh(mesh, mats, { tongMau = false, bongCay = true } = {}) 
   if (tongMau) for (const m of [].concat(mesh.material ?? [])) apTongMau(m);
   mesh.castShadow = !KHONG_BONG.has(name);
   mesh.receiveShadow = true;
-  // cây: đánh dấu lớp LOP_CAY (giữ lớp 0); đổ bóng theo tầm nhìn (`bongCay`: stage.bongCay — stage.js bật / tắt khi khung bóng đổi)
-  if (name === 'cay') { mesh.layers.enable(LOP_CAY); if (bongCay === false) mesh.castShadow = false; }
+  // cây: đánh dấu lớp LOP_CAY (giữ lớp 0); đổ bóng theo tầm nhìn — đăng ký vào sổ cây của Stage (`soCay`, khong-khi.js taoSoCay):
+  // nhận trạng thái hiện hành, Stage đổi castShadow của mọi mesh đã đăng ký kể cả tile đang ẩn
+  if (name === 'cay') { mesh.layers.enable(LOP_CAY); soCay?.dangKy(mesh); }
+}
+
+/** Độ phản chiếu trời của mặt nước (envMapIntensity; môi trường cảnh chỉ 0,05 để bóng đổ thấy rõ — khong-khi.js NANG). */
+export const NUOC_PHAN_CHIEU = 0.6;
+
+/**
+ * Gắn môi trường cảnh (`scene.environment`) làm envMap riêng của mặt nước: three 0.186 chỉ dùng material.envMapIntensity khi
+ * material.envMap có giá trị — không thì lấy scene.environmentIntensity (0,05) cho mọi vật liệu. Gọi lại khi môi trường / giờ đổi
+ * (`dem`: mức đêm 0–1).
+ */
+export function ganMoiTruong(mats, env, dem = 0) {
+  const m = mats?.nuoc;
+  if (!m) return;
+  // ban đêm (U.uNight 0–1) phản chiếu giảm còn 15 % — như môi trường cảnh trước đây (0,55 → 0,08)
+  m.envMapIntensity = NUOC_PHAN_CHIEU * (1 - 0.85 * Math.max(0, Math.min(1, dem || 0)));
+  if (m.envMap === (env ?? null)) return;
+  m.envMap = env ?? null;
+  m.needsUpdate = true;
+}
+
+/** Tile dỡ: bỏ đăng ký mesh cây dưới `root` khỏi sổ cây (không giữ mesh đã huỷ). */
+export function boDangKyCay(root, soCay) {
+  if (soCay) root.traverse(o => { if (o.isMesh && o.layers.isEnabled(LOP_CAY)) soCay.boDangKy(o); });
 }
 
 /** adoptMesh cho mọi mesh dưới `root` (opts như adoptMesh). → số mesh đã đổi sang vật liệu dùng chung. */

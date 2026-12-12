@@ -23,7 +23,7 @@ import { loaiOf, validBbox } from '../../src/saban/placement-logic.js';
 import { writeLayer, encodeTile, LEAF_SIZE } from './layer-tiles.mjs';
 import { writeFeatureTable, MAX_LEAF_BYTES } from './gltf-out.mjs';
 import { phanLoaiNha } from '../../src/xem/nha.js';
-import { MAI_GOC, MAU_MAI, bienTheMai as chonMai, tenMaiBienThe } from './lam-dep.mjs';
+import { MAI_GOC, MAU_MAI, NHAM_MAI, bienTheMai as chonMai, tenMaiBienThe } from './lam-dep.mjs';
 import { nenLuoiChung } from './luong-tu-chung.mjs';
 
 /** Tên vật liệu của hộp mức thô. */
@@ -429,7 +429,7 @@ async function encodeLeaf(units, { bienThe = true } = {}) {
     const key = matId.get(material) + '|' + k;
     if (!maiCua.has(key)) {
       const f = material.getBaseColorFactor();
-      const m = material.clone().setName(tenMaiBienThe(k)).setBaseColorFactor([...MAU_MAI[k], f[3]]);
+      const m = material.clone().setName(tenMaiBienThe(k)).setBaseColorFactor([...MAU_MAI[k], f[3]]).setRoughnessFactor(NHAM_MAI);
       maiCua.set(key, m);
       matId.set(m, matId.size);
     }

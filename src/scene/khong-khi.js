@@ -63,3 +63,26 @@ export const NANG = Object.freeze({ mat: 3.0, banCau: 0.3, moiTruong: 0.05 });
 export const LOP_CAY = 1;
 export const NUA_KHUNG_BONG_CAY = 2000; // m
 export const bongCay = half => half <= NUA_KHUNG_BONG_CAY;
+
+/**
+ * Sổ mesh cây (bóng theo tầm nhìn): mesh cây đăng ký khi tile nạp (adopt), bỏ đăng ký khi tile dỡ. `dat(bat)` đặt castShadow cho MỌI
+ * mesh đã đăng ký — kể cả mesh của tile đang ẩn mà TilesRenderer đã tách khỏi cảnh (duyệt cảnh sẽ sót chúng). Mesh mới đăng ký nhận
+ * trạng thái hiện hành. → { dangKy(mesh), boDangKy(mesh), dat(bat) → true nếu đổi, bat, soLuong }.
+ */
+export function taoSoCay() {
+  const ds = new Set();
+  let bat = true;
+  return {
+    dangKy(m) { ds.add(m); m.castShadow = bat; },
+    boDangKy(m) { ds.delete(m); },
+    dat(v) {
+      v = !!v;
+      if (v === bat) return false;
+      bat = v;
+      for (const m of ds) m.castShadow = v;
+      return true;
+    },
+    get bat() { return bat; },
+    get soLuong() { return ds.size; },
+  };
+}

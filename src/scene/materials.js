@@ -254,7 +254,7 @@ export function trafficMaterial() {
 // và nắng phản chiếu lấp lánh. Biên độ gợn giảm theo fwidth (một điểm ảnh phủ quá nửa bước sóng thì tắt dần) — không còn sọc răng cưa
 // (moiré) như bản cũ khi nhìn xa.
 export function waterMaterial() {
-  const m = new THREE.MeshStandardMaterial({ color: 0x46706a, roughness: 0.16, metalness: 0.0, envMapIntensity: 8.0, // môi trường cảnh 0,05 (khong-khi.js NANG): nước vẫn phản chiếu trời ≈ 0,4
+  const m = new THREE.MeshStandardMaterial({ color: 0x46706a, roughness: 0.16, metalness: 0.0, envMapIntensity: 1.0, // có tác dụng khi envMap gắn riêng (adopt.js ganMoiTruong)
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   m.name = 'nuoc';
   return patch(m, 'water', {

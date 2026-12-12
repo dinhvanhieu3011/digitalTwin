@@ -20,6 +20,9 @@ export const MAU_MAI = Object.freeze([
   Object.freeze([0.46, 0.41, 0.33]),          // be (#b5ab9b)
 ]);
 
+/** Độ nhám của mọi biến thể mái — bằng độ nhám trang xem đặt cho `roof_white` (src/scene/tong-mau.js), để mọi mái cùng độ bóng. */
+export const NHAM_MAI = 0.62;
+
 /** Tên vật liệu của biến thể k. */
 export const tenMaiBienThe = k => (k === 0 ? MAI_GOC : `${MAI_GOC}_m${k}`);
 

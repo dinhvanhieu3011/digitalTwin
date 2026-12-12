@@ -72,3 +72,27 @@ test('bóng cây theo tầm nhìn: khung bóng hẹp (gần, ≤ góc 4 của an
   for (const dist of [3000, 7000]) assert.equal(bongCay(khungBong({ dist, R }).half), false, `tầm ${dist} m`);
   assert.ok(NUA_KHUNG_BONG_CAY >= 1500 && NUA_KHUNG_BONG_CAY <= 2500);
 });
+
+import * as THREE from 'three';
+import { taoSoCay } from '../src/scene/khong-khi.js';
+test('taoSoCay: bóng cây tới MỌI mesh đã đăng ký kể cả mesh đang tách khỏi cảnh (tile ẩn); mesh mới nhận trạng thái hiện hành; bỏ đăng ký', () => {
+  const so = taoSoCay();
+  const scene = new THREE.Scene();
+  const a = new THREE.Mesh(), b = new THREE.Mesh();
+  a.castShadow = b.castShadow = true;
+  scene.add(a, b);
+  so.dangKy(a); so.dangKy(b);
+  scene.remove(b); // TilesRenderer gỡ tile ẩn khỏi cảnh
+  assert.equal(so.dat(false), true, 'đổi trạng thái');
+  assert.equal(a.castShadow, false); assert.equal(b.castShadow, false, 'mesh tách khỏi cảnh vẫn nhận');
+  assert.equal(so.dat(false), false, 'không đổi → không duyệt');
+  const c = new THREE.Mesh(); c.castShadow = true;
+  so.dangKy(c);
+  assert.equal(c.castShadow, false, 'mesh mới nhận trạng thái hiện hành');
+  so.boDangKy(c);
+  so.dat(true);
+  assert.equal(a.castShadow, true); assert.equal(b.castShadow, true);
+  assert.equal(c.castShadow, false, 'đã bỏ đăng ký: không đổi');
+  assert.equal(so.bat, true);
+  assert.equal(so.soLuong, 2);
+});

@@ -82,3 +82,8 @@ test('loang (nền Sơ đồ, mặt cỏ): vá shader loang màu tần số th�
   assert.ok(sh.uniforms.uTmLoang, 'uniform loang');
   assert.match(m.customProgramCacheKey(), /tm:grass/);
 });
+
+import { NHAM_MAI } from '../server/tiles/lam-dep.mjs';
+test('độ nhám mái: biến thể của bộ dựng (NHAM_MAI) = độ nhám bảng chỉnh cho roof_white', () => {
+  assert.equal(NHAM_MAI, chinhCho('roof_white').nham);
+});

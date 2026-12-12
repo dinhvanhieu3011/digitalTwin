@@ -958,7 +958,7 @@ test('gộp: cùng đầu vào → cùng byte ra', async () => {
 });
 
 // ---- task 10: lưới lượng tử chung trong lá (khe tường / mái) và biến thể màu mái ----
-import { MAU_MAI, bienTheMai, tenMaiBienThe } from '../server/tiles/lam-dep.mjs';
+import { MAU_MAI, NHAM_MAI, bienTheMai, tenMaiBienThe } from '../server/tiles/lam-dep.mjs';
 
 test('lượng tử chung: hai phần khác vật liệu có đỉnh trùng nhau → sau dựng + giải mã vẫn trùng ≤ 0,1 mm', async () => {
   // tường 37,123 × 7,777 × 23,457; mái đặt đúng trên đỉnh tường (đáy mái = đỉnh tường) — hộp bao hai mesh lệch nhau theo y
@@ -1004,6 +1004,8 @@ test('biến thể mái: vật liệu roof_white mỗi chỗ đặt đổi theo 
     const f = p.prim.getMaterial().getBaseColorFactor();
     // biến thể 0 giữ vật liệu gốc (màu của mẫu; trang chỉnh theo bảng), biến thể khác mang màu MAU_MAI[k]
     if (k > 0) for (let j = 0; j < 3; j++) near(f[j], MAU_MAI[k][j], 1e-6, `${p.material} màu`);
+    // biến thể mang sẵn độ nhám của mái gốc sau khi trang chỉnh (tong-mau.js) → mọi mái cùng độ bóng
+    if (k > 0) near(p.prim.getMaterial().getRoughnessFactor(), NHAM_MAI, 1e-6, `${p.material} nhám`);
     for (const id of p.ids) assert.equal(bienTheMai(cts[id].id), k, `${cts[id].id} → biến thể ${k}`);
   }
   assert.equal(prims.filter(p => p.material === 'panel_wall').length, 1, 'tường không tách');

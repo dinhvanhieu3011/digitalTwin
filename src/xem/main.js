@@ -19,7 +19,7 @@ import { createImagery } from '../saban/imagery.js';
 import { makeEllipsoidProjection } from '../saban/proj.js';
 import { calibrateExposure } from '../saban/exposure.js';
 import { sceneFromGoc, sceneFromEcef, enuToEcefMatrix, heightOf, placeGroup } from './frame.js';
-import { makeMats, adoptScene, openMask } from './adopt.js';
+import { makeMats, adoptScene, boDangKyCay, ganMoiTruong, openMask } from './adopt.js';
 import { featureOf, boundaryEdges, featureTriangles } from './features.js';
 import { taoLo3d, bayToi } from './lo-3d.js';
 import { phanLoaiNha } from './nha.js';
@@ -183,13 +183,14 @@ function makeTiles(lop, { metadata = true } = {}) {
   placeGroup(t.group, groupMatrix);
   t.group.name = `_3dtiles-${lop}`;
   t.addEventListener('load-model', ({ scene }) => {
-    adoptScene(scene, mats, { tongMau: true, bongCay: stage.bongCay }); // tông màu giống ảnh thật (tong-mau.js), trước khi ngam.js nhớ giá trị gốc; bóng cây theo tầm nhìn
+    adoptScene(scene, mats, { tongMau: true, soCay: stage.soCay }); // tông màu giống ảnh thật (tong-mau.js), trước khi ngam.js nhớ giá trị gốc; bóng cây theo tầm nhìn
     ngam?.nhanTile(scene); // mặt đất nạp khi đang ở chế độ Ngầm: nhận độ mờ hiện hành
     if (lop === 'tat-ca' && !lopHieuLuc().nha) apDungNha(scene, false); // tile nạp sau khi đã tắt Nhà xưởng (hoặc đang ở Ngầm)
     if (lop === 'lo') { adoptLots(scene); lo3d?.themTile(scene); }
   });
   t.addEventListener('dispose-model', ({ scene }) => {
     if (lop === 'lo') lo3d?.boTile(scene);
+    boDangKyCay(scene, stage.soCay);
     scene.traverse(o => {
       if (o.isInstancedMesh) o.dispose(); // instanceMatrix/instanceColor trên GPU
       if (o.userData.xemOwned) o.geometry.dispose();
@@ -408,7 +409,8 @@ function timeAt(h) {
 }
 function applyHour() {
   if (!stage || !meta) return;
-  stage.setTime(timeAt(hour));
+  const { night } = stage.setTime(timeAt(hour));
+  ganMoiTruong(mats, stage.scene.environment, night); // phản chiếu của nước theo giờ
   if (xem.traffic && (trafficHour == null || Math.abs(trafficHour - hour) > 0.08)) { trafficHour = hour; xem.traffic.setHour(hour); }
   cauNoi.set({ gio: hour });
 }
@@ -634,6 +636,7 @@ async function load() {
 
   openMask();
   stage = new Stage(host, { onFrame });
+  ganMoiTruong(mats, stage.scene.environment); // nước phản chiếu trời (môi trường cảnh yếu để bóng rõ)
   stage.tick = tick;
   xem.stage = stage;
   imagery = createImagery(stage);
