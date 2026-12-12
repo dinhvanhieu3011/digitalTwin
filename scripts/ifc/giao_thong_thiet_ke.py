@@ -12,15 +12,13 @@ import argparse
 import json
 import math
 import os
-import statistics as stt
 import sys
 
-from shapely.geometry import box
 from shapely.ops import unary_union
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from giao_thong_hien_trang import CELL, cat_luoi, coords_co_z, tims_from_nen
 
-CELL = 20.0                                         # m: cắt mảnh theo lưới này để mỗi đỉnh có z riêng
 LOAI = ('duong', 'he')
 
 
@@ -35,13 +33,7 @@ def build(slabs, cell=CELL):
         for poly in getattr(g, 'geoms', [g]):
             if poly.geom_type != 'Polygon' or poly.is_empty:
                 continue
-            x0, y0, x1, y1 = poly.bounds
-            for gx in range(int(math.floor(x0 / cell)), int(math.ceil(x1 / cell))):
-                for gy in range(int(math.floor(y0 / cell)), int(math.ceil(y1 / cell))):
-                    cut = poly.intersection(box(gx * cell, gy * cell, (gx + 1) * cell, (gy + 1) * cell))
-                    for q in getattr(cut, 'geoms', [cut]):
-                        if q.geom_type == 'Polygon' and q.area >= 0.5:
-                            out.append({'loai': k, 'geom': q})
+            out.extend({'loai': k, 'geom': q} for q in cat_luoi(poly, cell))
     out.sort(key=lambda r: (LOAI.index(r['loai']), round(r['geom'].centroid.x, 1), round(r['geom'].centroid.y, 1)))
     return out
 
@@ -52,20 +44,7 @@ def to_geojson(pieces, to_ll, zs=None):
     properties: loai, cao_do (trung vị z hoặc null), dien_tich_m2."""
     feats = []
     for p in pieces:
-        rings = [list(p['geom'].exterior.coords)] + [list(r.coords) for r in p['geom'].interiors]
-        pts = [q for r in rings for q in r]
-        z = list(zs(pts)) if zs else [None] * len(pts)
-        have = [v for v in z if v is not None]
-        med = stt.median(have) if have else None
-        coords, k = [], 0
-        for r in rings:
-            ring = []
-            for (x, y) in r:
-                zv = z[k] if z[k] is not None else med
-                k += 1
-                lon, lat = to_ll(x, y)
-                ring.append([round(lon, 8), round(lat, 8)] + ([round(zv, 3)] if zv is not None else []))
-            coords.append(ring)
+        coords, med = coords_co_z(p['geom'], to_ll, zs)
         feats.append({'type': 'Feature', 'geometry': {'type': 'Polygon', 'coordinates': coords},
                       'properties': {'loai': p['loai'], 'cao_do': round(med, 3) if med is not None else None,
                                      'dien_tich_m2': round(p['geom'].area, 1)}})
@@ -88,7 +67,6 @@ def tim_ngoai_mat(tims, mat, ranh, tol=3.0):
 # ---------------------------------------------------------------- dòng lệnh
 def main(argv=None):
     import ifc_geo
-    from giao_thong_hien_trang import tims_from_nen
     from shapely.geometry import Polygon
     ap = argparse.ArgumentParser()
     ap.add_argument('--du-an', required=True)
@@ -111,7 +89,8 @@ def main(argv=None):
     fc['ghi_chu'] = 'Sinh bởi scripts/ifc/giao_thong_thiet_ke.py; đỉnh [lon, lat, z IFC (m)]; không sửa tay'
     out = os.path.join(base, 'ifc', 'giao-thong-thiet-ke.json')
     tmp = out + '.tmp'
-    json.dump(fc, open(tmp, 'w', encoding='utf-8'), ensure_ascii=False)
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(fc, f, ensure_ascii=False)
     os.replace(tmp, out)
 
     for k in LOAI:

@@ -100,6 +100,38 @@ def band(line, s0, s1, lo, hi):
     return p if p.is_valid else p.buffer(0)
 
 
+# ---------------------------------------------------------------- dùng chung với giao_thong_thiet_ke.py
+def cat_luoi(poly, cell=CELL, min_area=0.5):
+    """Cắt Polygon theo lưới cell m (gx ngoài, gy trong) → các Polygon có diện tích >= min_area."""
+    x0, y0, x1, y1 = poly.bounds
+    for gx in range(int(math.floor(x0 / cell)), int(math.ceil(x1 / cell))):
+        for gy in range(int(math.floor(y0 / cell)), int(math.ceil(y1 / cell))):
+            cut = poly.intersection(box(gx * cell, gy * cell, (gx + 1) * cell, (gy + 1) * cell))
+            for q in getattr(cut, 'geoms', [cut]):
+                if q.geom_type == 'Polygon' and q.area >= min_area:
+                    yield q
+
+
+def coords_co_z(geom, to_ll, zs=None):
+    """Polygon (mét cục bộ) → (coordinates GeoJSON, trung vị z hoặc None). Đỉnh [lon, lat, z] khi zs(điểm) có cao độ;
+    đỉnh thiếu z lấy trung vị z của mảnh; mảnh không có z nào → toạ độ 2D."""
+    rings = [list(geom.exterior.coords)] + [list(r.coords) for r in geom.interiors]
+    pts = [q for r in rings for q in r]
+    z = list(zs(pts)) if zs else [None] * len(pts)
+    have = [v for v in z if v is not None]
+    med = stt.median(have) if have else None
+    coords, k = [], 0
+    for r in rings:
+        ring = []
+        for (x, y) in r:
+            zv = z[k] if z[k] is not None else med
+            k += 1
+            lon, lat = to_ll(x, y)
+            ring.append([round(lon, 8), round(lat, 8)] + ([round(zv, 3)] if zv is not None else []))
+        coords.append(ring)
+    return coords, med
+
+
 # ---------------------------------------------------------------- dựng mảnh
 def build(tims, ifc_duong, cells, centres, sua=None):
     """tims: [{tim, part, logioi, line}] (mét cục bộ); ifc_duong: shapely mặt đường IFC; cells: danh-gia-*.json gộp;
@@ -190,16 +222,10 @@ def build(tims, ifc_duong, cells, centres, sua=None):
             if poly.geom_type != 'Polygon' or poly.area < 5:
                 continue
             poly = poly.simplify(0.2)
-            x0, y0, x1, y1 = poly.bounds
-            for gx in range(int(math.floor(x0 / CELL)), int(math.ceil(x1 / CELL))):
-                for gy in range(int(math.floor(y0 / CELL)), int(math.ceil(y1 / CELL))):
-                    cut = poly.intersection(box(gx * CELL, gy * CELL, (gx + 1) * CELL, (gy + 1) * CELL))
-                    for q in getattr(cut, 'geoms', [cut]):
-                        if q.geom_type != 'Polygon' or q.area < 0.5:
-                            continue
-                        c = q.centroid
-                        o = min(keys, key=lambda k: math.hypot(centres[k]['x'] - c.x, centres[k]['y'] - c.y))
-                        out.append({'trang_thai': st, 'nguon': NGUON[st], 'o': o, 'geom': q})
+            for q in cat_luoi(poly):
+                c = q.centroid
+                o = min(keys, key=lambda k: math.hypot(centres[k]['x'] - c.x, centres[k]['y'] - c.y))
+                out.append({'trang_thai': st, 'nguon': NGUON[st], 'o': o, 'geom': q})
     out.sort(key=lambda r: (ORDER.index(r['trang_thai']), round(r['geom'].centroid.x, 1), round(r['geom'].centroid.y, 1)))
     return out
 
@@ -210,20 +236,7 @@ def to_geojson(pieces, to_ll, zs=None):
     properties: trang_thai, nguon, o, cao_do (trung vị z hoặc null), dien_tich_m2."""
     feats = []
     for p in pieces:
-        rings = [list(p['geom'].exterior.coords)] + [list(r.coords) for r in p['geom'].interiors]
-        pts = [q for r in rings for q in r]
-        z = list(zs(pts)) if zs else [None] * len(pts)
-        have = [v for v in z if v is not None]
-        med = stt.median(have) if have else None
-        coords, k = [], 0
-        for r in rings:
-            ring = []
-            for (x, y) in r:
-                zv = z[k] if z[k] is not None else med
-                k += 1
-                lon, lat = to_ll(x, y)
-                ring.append([round(lon, 8), round(lat, 8)] + ([round(zv, 3)] if zv is not None else []))
-            coords.append(ring)
+        coords, med = coords_co_z(p['geom'], to_ll, zs)
         feats.append({'type': 'Feature', 'geometry': {'type': 'Polygon', 'coordinates': coords},
                       'properties': {'trang_thai': p['trang_thai'], 'nguon': p['nguon'], 'o': p['o'],
                                      'cao_do': round(med, 3) if med is not None else None, 'dien_tich_m2': round(p['geom'].area, 1)}})
@@ -264,7 +277,8 @@ def main(argv=None):
     fc['ghi_chu'] = 'Sinh bởi scripts/ifc/giao_thong_hien_trang.py; đỉnh [lon, lat, z IFC (m)]; không sửa tay'
     out = os.path.join(base, 'ifc', 'giao-thong-hien-trang.json')
     tmp = out + '.tmp'
-    json.dump(fc, open(tmp, 'w', encoding='utf-8'), ensure_ascii=False)
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(fc, f, ensure_ascii=False)
     os.replace(tmp, out)
     ha = {st: round(sum(p['geom'].area for p in pieces if p['trang_thai'] == st) / 1e4, 2) for st in ORDER}
     n3 = sum(1 for f in fc['features'] if len(f['geometry']['coordinates'][0][0]) == 3)
