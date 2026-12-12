@@ -257,12 +257,12 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
     const caoDoLo = bangCaoDoLo(cdl, canh.lo, canh.duAn?.ifc?.caoDoGoc ?? cdl?.caoDoGoc);
     if (cayDenIfc) { const n = demCayDenIfc(haTangDoc); log(`cây, bụi, đèn theo IFC: ${n.cay} cây, ${n.bui} bụi, ${n.den} đèn`); }
     if (cdl) log(`cao độ lô: ${caoDoLo.size} lô được nâng`);
-    const { layers, network, areaRing, proj, stats, soCayUocTinh, thongKeGiaoThong } = await buildEngineLayers(canh, { outDir: tmp, engineBuildings, giaoThong, cayDenIfc, caoDoLo, cayUocTinh });
+    const { layers, network, areaRing, proj, stats, soCayUocTinh, cayDen, thongKeGiaoThong } = await buildEngineLayers(canh, { outDir: tmp, engineBuildings, giaoThong, cayDenIfc, caoDoLo, cayUocTinh });
     if (thongKeGiaoThong) {
       const tk = thongKeGiaoThong;
       log(`giao thông thiết kế: ${tk.manh} mảnh (${Math.round(tk.dienTich.duong)} m² đường, ${Math.round(tk.dienTich.he)} m² hè), khoét lỗi ${stats.khoetLoi}`);
     }
-    if (cayDenIfc) log(`cây ước tính thêm cạnh cây IFC: ${soCayUocTinh}`);
+    if (cayDenIfc) log(`cây, bụi, đèn IFC: bỏ ${cayDen.boNuoc} trong nước, ${cayDen.boDuong} trên mặt đường; cây ước tính thêm cạnh cây IFC: ${soCayUocTinh}`);
     let boQua = 0;
     const readModel = async file => {
       try { return await store.readBytes(`mo-hinh/${file}`); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
@@ -356,7 +356,7 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
       ...(haTang ? { haTang } : {}),
       ...(thongKeGiaoThong ? { giaoThong: { nguon: 'ifc-thiet-ke', manh: thongKeGiaoThong.manh, dienTich: thongKeGiaoThong.dienTich, khoetLoi: stats.khoetLoi } } : {}),
       ...(cdl ? { caoDoLo: { nguon: cdl.nguon ?? null, soLo: caoDoLo.size } } : {}),
-      ...(cayDenIfc ? { cayDen: { nguon: 'ifc', ...demCayDenIfc(haTangDoc), uocTinh: soCayUocTinh } } : {}),
+      ...(cayDenIfc ? { cayDen: { nguon: 'ifc', ...demCayDenIfc(haTangDoc), uocTinh: soCayUocTinh, boNuoc: cayDen.boNuoc, boDuong: cayDen.boDuong } } : {}),
       dauVao,
       canhBao,
       stats,

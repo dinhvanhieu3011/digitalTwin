@@ -766,8 +766,8 @@ test('caoDoLo: nhà thuộc lô có mã được nâng theo yCanh (khối nhà v
 });
 
 // ---- task 10: cây ước tính thêm lại cạnh cây IFC (cayUocTinh, mặc định bật) ----
-import { BAN_KINH_CAY_IFC } from '../server/tiles/lam-dep.mjs';
-test('cayUocTinh (mặc định): có cây IFC vẫn thêm cây ước tính (instancing), không cây nào cách cây IFC < 6 m; không cột đèn ước tính', async () => {
+import { BAN_KINH_BU } from '../server/tiles/layer-cay-den-ifc.mjs';
+test('cayUocTinh (mặc định): có cây IFC vẫn thêm cây ước tính (instancing), không cây nào cách cây IFC < 25 m; không cột đèn ước tính', async () => {
   const canh = await canhPinXe();
   const goc = engineSources(canh, { engineBuildings: false, cayUocTinh: false });
   const cayGoc = goc.sources['cay-den'].filter(s => s.name === 'Cây').flatMap(s => s.units);
@@ -780,12 +780,12 @@ test('cayUocTinh (mặc định): có cây IFC vẫn thêm cây ước tính (in
   assert.ok(nguon, 'có đơn vị cây ước tính');
   const us = nguon.units.filter(u => u.uoc);
   assert.equal(nguon.units.filter(u => !u.uoc).length, ifc.length, 'cây IFC giữ nguyên');
-  // mọi cây của bản không IFC (đã qua treeOk) cách mọi cây IFC ≥ 6 m đều có mặt
+  // mọi cây của bản không IFC (đã qua treeOk) cách mọi cây IFC ≥ 25 m đều có mặt
   const co = new Set(us.map(u => u.x + ',' + u.y));
-  const canCo = cayGoc.filter(g => ifc.every(o => Math.hypot(g.x - o.vt[0], g.y - o.vt[1]) >= BAN_KINH_CAY_IFC));
+  const canCo = cayGoc.filter(g => ifc.every(o => Math.hypot(g.x - o.vt[0], g.y - o.vt[1]) >= BAN_KINH_BU));
   assert.ok(canCo.length > 100);
   for (const g of canCo) assert.ok(co.has(g.x + ',' + g.y), `cây (${g.x.toFixed(1)}, ${g.y.toFixed(1)}) của bản không IFC phải có`);
-  for (const u of us) for (const o of ifc) assert.ok(Math.hypot(u.x - o.vt[0], u.y - o.vt[1]) >= BAN_KINH_CAY_IFC, 'xa cây IFC ≥ 6 m');
+  for (const u of us) for (const o of ifc) assert.ok(Math.hypot(u.x - o.vt[0], u.y - o.vt[1]) >= BAN_KINH_BU, 'xa cây IFC ≥ 25 m');
   // cây ước tính vẫn là InstancedMesh (lệnh vẽ phẳng)
   const parts = nguon.build([...us.slice(0, 50), ...nguon.units.filter(u => !u.uoc)]);
   assert.ok(parts.length && parts.every(p => p.isInstancedMesh));
@@ -797,6 +797,41 @@ test('cayUocTinh (mặc định): có cây IFC vẫn thêm cây ước tính (in
   // tắt lại được
   const tat = engineSources(canh, { engineBuildings: false, cayUocTinh: false, cayDenIfc: cayDenIfcSources({ 'cay-xanh': { doiTuong: ifc } }, { caoDoGoc: 2.1 }) });
   assert.ok(!tat.sources['cay-den'].some(s => s.units.some(u => u.uoc)));
+});
+
+test('cây IFC giữa dải nước: không đơn vị nào của nguồn cay-den nằm trong M.osm.waterAreas', async () => {
+  const canh = await canhMau();
+  canh.duAn.hienTrang = { dai: [{ tim: 0, loai: 'nuoc', lech: [-3, 3] }] };
+  const base = engineSources(canh);
+  const w = base.M.daiGiua.nuoc[0][0];
+  const [cx, cy] = [w.reduce((s, p) => s + p[0], 0) / w.length, w.reduce((s, p) => s + p[1], 0) / w.length];
+  const trongNuoc = (x, y) => base.M.osm.waterAreas.some(a => !a.pool && pointInPolygon(x, y, a.rings));
+  assert.ok(trongNuoc(cx, cy), 'tâm vành đầu nằm trong nước');
+  const ifc = [ifcCay('trong-nuoc', cx, cy), ifcCay('ngoai-nuoc', cx + 400, cy + 400)];
+  assert.ok(!trongNuoc(cx + 400, cy + 400));
+  const sub = engineSources(canh, { engineBuildings: false, cayDenIfc: cayDenIfcSources({ 'cay-xanh': { doiTuong: ifc } }, { caoDoGoc: 2.1 }) });
+  assert.equal(sub.cayDen.boNuoc, 1);
+  assert.equal(sub.cayDen.boDuong, 0);
+  const us = sub.sources['cay-den'].flatMap(s => s.units).filter(u => u.loai);
+  for (const u of us) assert.ok(!trongNuoc(u.x, u.y), `(${u.x.toFixed(1)}, ${u.y.toFixed(1)}) trong nước`);
+  assert.ok(us.some(u => !u.uoc && u.x === cx + 400), 'cây ngoài nước giữ');
+});
+
+test('cayDenIfc + giaoThong: cây IFC trên mặt đường thiết kế bị bỏ (boDuong), đèn giữ', async () => {
+  const canh = await canhMau();
+  const gt = await gtMau(canh);
+  const probe = engineSources(canh, { giaoThong: gt });
+  // tìm điểm trên đường
+  const { areaRing } = probe;
+  let p = null;
+  const x0 = Math.min(...areaRing.map(a => a[0])), x1 = Math.max(...areaRing.map(a => a[0])), y0 = Math.min(...areaRing.map(a => a[1])), y1 = Math.max(...areaRing.map(a => a[1]));
+  for (let x = x0; x < x1 && !p; x += 2) for (let y = y0; y < y1; y += 2) if (probe.duongTai(x, y)) { p = [x, y]; break; }
+  assert.ok(p, 'có điểm trên mặt đường');
+  const haTang = { 'cay-xanh': { doiTuong: [ifcCay('tren-duong', p[0], p[1])] }, 'chieu-sang': { doiTuong: [ifcDen('den-duong', p[0], p[1])] } };
+  const r = engineSources(canh, { giaoThong: gt, cayUocTinh: false, cayDenIfc: cayDenIfcSources(haTang, { caoDoGoc: 2.1 }) });
+  assert.equal(r.cayDen.boDuong, 1);
+  const us = r.sources['cay-den'].flatMap(s => s.units).filter(u => u.loai);
+  assert.deepEqual(us.map(u => u.loai), ['den']);
 });
 
 test('cayUocTinh: không cây ước tính nào trong lô đã có mô hình xưởng (mô hình có cây riêng); cây ven đường quy hoạch có mặt', async () => {

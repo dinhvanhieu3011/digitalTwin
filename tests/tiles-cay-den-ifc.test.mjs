@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
-import { cayDenIfcSources, demCayDenIfc, CAO_MAC_DINH } from '../server/tiles/layer-cay-den-ifc.mjs';
+import { cayDenIfcSources, demCayDenIfc, locCayDen, themCayUocTinh, CAO_MAC_DINH } from '../server/tiles/layer-cay-den-ifc.mjs';
 import { bangCaoDoLo, docCaoDoLo, buildProject } from '../server/tiles/publish.mjs';
 
 const FIX = fileURLToPath(new URL('./fixtures/saban/du-an/mau/', import.meta.url));
@@ -41,21 +41,67 @@ test('không có cay-xanh.json và chieu-sang.json → null', () => {
   assert.equal(cayDenIfcSources({ 'cap-nuoc': doc() }, { caoDoGoc: 2.1 }), null);
 });
 
-test('mỗi cay/bui/den đã làm hoặc đang làm một bản sao; chua-lam không có', () => {
+test('mọi trạng thái (da-lam, dang-lam, chua-lam) một bản sao mỗi cay/bui/den', () => {
   const haTang = {
     'cay-xanh': doc(cay('c1'), cay('c2', { trangThai: 'dang-lam' }), cay('c3', { trangThai: 'chua-lam' }), bui('b1'), bui('b2', { trangThai: 'chua-lam' })),
     'chieu-sang': doc(den('d1'), den('d2', { trangThai: 'dang-lam' }), den('d3', { trangThai: 'chua-lam' }), { ma: 'o1', loai: 'ong-luon', trangThai: 'da-lam', truc: [[0, 0, 0], [1, 0, 0]] }),
   };
   const b = banSao(cayDenIfcSources(haTang, { caoDoGoc: 2.1 }));
   // bụi dùng chung mesh tán tròn với cây (tên 'Cây'), không có thân
-  assert.equal(dem(b, 'Cây'), 3, 'cây + bụi');
-  assert.equal(dem(b, 'Thân cây'), 2, 'mỗi cây một thân, bụi không có');
-  assert.equal(dem(b, 'Cột đèn'), 2, 'đèn');
-  assert.deepEqual(demCayDenIfc(haTang), { cay: 2, bui: 1, den: 2 });
+  assert.equal(dem(b, 'Cây'), 5, 'cây + bụi');
+  assert.equal(dem(b, 'Thân cây'), 3, 'mỗi cây một thân, bụi không có');
+  assert.equal(dem(b, 'Cột đèn'), 3, 'đèn');
+  assert.deepEqual(demCayDenIfc(haTang), { cay: 3, bui: 2, den: 3 });
   // chỉ một trong hai file vẫn dựng
-  assert.equal(dem(banSao(cayDenIfcSources({ 'chieu-sang': haTang['chieu-sang'] }, { caoDoGoc: 2.1 })), 'Cột đèn'), 2);
-  // có file nhưng chưa có đối tượng nào đã làm → mảng rỗng (không phải null: vẫn bỏ cây, đèn ước tính)
-  assert.deepEqual(cayDenIfcSources({ 'cay-xanh': doc(cay('x', { trangThai: 'chua-lam' })) }, { caoDoGoc: 2.1 }).filter(s => s.units.length), []);
+  assert.equal(dem(banSao(cayDenIfcSources({ 'chieu-sang': haTang['chieu-sang'] }, { caoDoGoc: 2.1 })), 'Cột đèn'), 3);
+  // có file nhưng chưa đối tượng cay/bui/den nào → mảng rỗng (không phải null: vẫn bỏ cây, đèn ước tính)
+  assert.deepEqual(cayDenIfcSources({ 'cay-xanh': doc() }, { caoDoGoc: 2.1 }), []);
+});
+
+/** Nguồn thử cho locCayDen: cây (0,0), bụi (10,0), cây (20,0), đèn (30,0), đèn (40,0). */
+const nguonLoc = () => cayDenIfcSources({
+  'cay-xanh': doc(cay('c0', { vt: [0, 0, 2.1] }), bui('b1', { vt: [10, 0, 2.1] }), cay('c2', { vt: [20, 0, 2.1] })),
+  'chieu-sang': doc(den('d3', { vt: [30, 0, 2.1] }), den('d4', { vt: [40, 0, 2.1] })),
+}, { caoDoGoc: 2.1 });
+const trongNuocThu = (x, y) => (x === 0 && y === 0) || (x === 40 && y === 0);
+const trenDuongThu = (x, y) => (x === 10 && y === 0) || (x === 30 && y === 0);
+
+test('locCayDen: bỏ mọi loại trong nước, bỏ cây/bụi trên đường, giữ đèn trên đường', () => {
+  const r = locCayDen(nguonLoc(), { trongNuoc: trongNuocThu, trenDuong: trenDuongThu });
+  assert.equal(r.boNuoc, 2);
+  assert.equal(r.boDuong, 1);
+  const us = r.sources.flatMap(s => s.units);
+  assert.deepEqual(us.map(u => [u.loai, u.x]).sort((a, b) => a[1] - b[1]), [['cay', 20], ['den', 30]]);
+  assert.equal(dem(banSao(r.sources), 'Cây'), 1);
+  assert.equal(dem(banSao(r.sources), 'Cột đèn'), 1);
+  // trenDuong null → bụi (10,0) giữ
+  const r2 = locCayDen(nguonLoc(), { trongNuoc: trongNuocThu, trenDuong: null });
+  assert.equal(r2.boDuong, 0);
+  assert.deepEqual(r2.sources.flatMap(s => s.units).map(u => u.x).sort((a, b) => a - b), [10, 20, 30]);
+  // không bộ lọc → giữ nguyên
+  const r3 = locCayDen(nguonLoc(), {});
+  assert.equal(r3.boNuoc + r3.boDuong, 0);
+  assert.equal(r3.sources.flatMap(s => s.units).length, 5);
+});
+
+test('locCayDen: null / [] giữ nguyên ngữ nghĩa', () => {
+  assert.deepEqual(locCayDen(null, { trongNuoc: trongNuocThu }), { sources: null, boNuoc: 0, boDuong: 0 });
+  assert.deepEqual(locCayDen([], { trongNuoc: trongNuocThu }), { sources: [], boNuoc: 0, boDuong: 0 });
+});
+
+test('themCayUocTinh: cây ước tính cách cây IFC < 25 m bị bỏ; trong nước / trên đường bị bỏ', () => {
+  const ifc = cayDenIfcSources({ 'cay-xanh': doc(cay('c0', { vt: [0, 0, 2.1] })) }, { caoDoGoc: 2.1 });
+  const t = (x, y) => ({ x, y, s: 1, kind: 'street' });
+  const r = themCayUocTinh(ifc, [t(20, 0), t(30, 0)]);
+  assert.equal(r.soCay, 1);
+  assert.deepEqual(r.sources[0].units.filter(u => u.uoc).map(u => u.x), [30]);
+  // banKinh tuỳ chỉnh
+  assert.equal(themCayUocTinh(ifc, [t(20, 0), t(30, 0)], { banKinh: 6 }).soCay, 2);
+  // trong nước / trên đường
+  const r2 = themCayUocTinh(ifc, [t(30, 0), t(40, 0), t(50, 0), t(60, 0)], { trongNuoc: (x) => x === 40, trenDuong: (x) => x === 50 });
+  assert.deepEqual(r2.sources[0].units.filter(u => u.uoc).map(u => u.x), [30, 60]);
+  // không có IFC (null): vẫn lọc nước
+  assert.equal(themCayUocTinh(null, [t(1, 1), t(2, 2)], { trongNuoc: x => x === 1 }).soCay, 1);
 });
 
 test('vị trí bản sao: x, y cảnh = z − caoDoGoc, z cảnh = −y', () => {
@@ -187,7 +233,7 @@ test('buildProject: có cao độ lô + cây/đèn IFC → meta.caoDoLo, meta.ca
   assert.equal(r.loi, undefined, r.loi);
   const meta = await readJson(path.join(r.dir, 'meta.json'));
   assert.deepEqual(meta.caoDoLo, { nguon: 'nội suy từ mặt đường IFC, bán kính 40 m', soLo: 2 });
-  assert.deepEqual(meta.cayDen, { nguon: 'ifc', cay: 1, bui: 1, den: 1, uocTinh: 0 });
+  assert.deepEqual(meta.cayDen, { nguon: 'ifc', cay: 2, bui: 1, den: 1, uocTinh: 0, boNuoc: 0, boDuong: 0 });
   assert.ok(Object.keys(meta.dauVao).some(k => k.endsWith('ifc/cao-do-lo.json')));
   assert.ok(meta.layers['cay-den'].bytes < mb.layers['cay-den'].bytes, 'bỏ 800 cây ước tính');
 });

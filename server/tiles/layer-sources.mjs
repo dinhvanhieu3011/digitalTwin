@@ -17,7 +17,7 @@ import { buildSurveyedLotRoads } from '../../src/saban/duong-noi-bo-mesh.js';
 import { manhThietKe, giaoThongMesh, duongTai, thongKeManh } from './layer-giao-thong.mjs';
 import { lotToLocal } from '../../src/saban/lots.js';
 import { pointInRing, pointInPolygon } from '../../src/geo.js';
-import { themCayUocTinh } from './layer-cay-den-ifc.mjs';
+import { themCayUocTinh, locCayDen, BAN_KINH_BU } from './layer-cay-den-ifc.mjs';
 import { clipToRing, flattenOverlaps } from './clip.mjs';
 
 /** Mục của composeStatic → lớp (null = bỏ: lớp phủ MeshBasic của trang sửa). Tên lạ → lỗi (compose.js đổi thì phải sửa ở đây). */
@@ -318,6 +318,18 @@ function loSource(lots, localLots, mauLoaiDat, inRing, caoDoLo = null) {
  * Tham số như trang sa bàn (src/saban/scene.js construct): surveyed = canh.khaoSat, skipLots = lotsWithModels(canh),
  * density (mặc định 0.7), treeDensity 0.75, cây/đèn ngoài khu bỏ (siteOk).
  */
+/** (x, y) → true nếu nằm trong một vùng nước (không tính hồ bơi); bbox lọc trước, rồi pointInPolygon. waterAreas = [{ rings, pool? }]. */
+function taoTrongNuoc(waterAreas) {
+  const v = [];
+  for (const w of waterAreas ?? []) {
+    if (w.pool || !w.rings?.[0]?.length) continue;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of w.rings[0]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    v.push({ rings: w.rings, x0, y0, x1, y1 });
+  }
+  return (x, y) => v.some(a => x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1 && pointInPolygon(x, y, a.rings));
+}
+
 export function engineSources(canh, { density = 0.7, engineBuildings = true, giaoThong = null, cayDenIfc = null, caoDoLo = null, cayUocTinh = true } = {}) {
   const surveyed = canh.khaoSat?.length ? canh.khaoSat : null;
   const M0 = buildEngineModel(canh, { surveyed, skipLots: lotsWithModels(canh), density });
@@ -399,19 +411,23 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
   sources.nha.push(chunkSource('Nhà', { buildings: keep(M.buildings, b => b.c) }, ctx, 'nha', nangNhaLo));
   let radius = 50; // như World.setModel → chunkify của trang sửa
   for (const [x, y] of areaRing) radius = Math.max(radius, Math.hypot(x, y));
-  let soCayUocTinh = 0;
+  let soCayUocTinh = 0, cayDen = { boNuoc: 0, boDuong: 0 };
   if (cayDenIfc) {
-    // cây, bụi, cột đèn theo IFC thay cây và cột đèn ước tính; pin mặt trời và xe đỗ giữ như cũ. cayUocTinh (mặc định, task 10):
-    // thêm lại cây ước tính (không cột đèn) vào CÙNG nguồn với cây IFC — cùng khe instancing — trừ cây cách cây IFC < 6 m và cây
-    // trong lô có mô hình xưởng (mô hình tự có cây)
+    // cây, bụi, cột đèn theo IFC (mọi trạng thái) thay cây và cột đèn ước tính; pin mặt trời và xe đỗ giữ như cũ. Bỏ bản sao trong nước
+    // (mọi loại) và cây, bụi trên mặt đường thiết kế (spec 7.9 điểm 6). cayUocTinh (mặc định, task 10): thêm lại cây ước tính
+    // (không cột đèn) vào CÙNG nguồn với cây IFC — cùng khe instancing — trừ cây cách cây / bụi IFC < 25 m (spec 7.9 điểm 8), cây
+    // trong nước / trên đường và cây trong lô có mô hình xưởng (mô hình tự có cây)
+    const trongNuoc = taoTrongNuoc(M.osm.waterAreas);
+    const loc = locCayDen(cayDenIfc, { trongNuoc, trenDuong: duongTaiFn });
+    cayDen = { boNuoc: loc.boNuoc, boDuong: loc.boDuong };
     if (cayUocTinh !== false) {
       const vungCam = (canh.lo || []).filter(l => M.skipLots.has(String(l.ma))).flatMap(l => lotToLocal(l, proj).rings);
       // chân nhà khảo sát (nhà thật trên ảnh): bản dựng sản phẩm bỏ nhà khỏi composeStatic nên placeTrees không tránh được
       const chanNha = M0.buildings.filter(b => b.source === 'survey').map(b => b.rings);
-      const r = themCayUocTinh(cayDenIfc, treesUoc.filter(t => inRing(t.x, t.y)), { vungCam, chanNha, nangTai: nangMat });
+      const r = themCayUocTinh(loc.sources, treesUoc.filter(t => inRing(t.x, t.y)), { vungCam, chanNha, nangTai: nangMat, banKinh: BAN_KINH_BU, trongNuoc, trenDuong: duongTaiFn });
       sources['cay-den'].push(...r.sources);
       soCayUocTinh = r.soCay;
-    } else sources['cay-den'].push(...cayDenIfc);
+    } else sources['cay-den'].push(...loc.sources);
     sources['cay-den'].push(chunkSource('Đèn, pin, xe', { solar: keep(M.solar, xy), parked: keep(M.parked, xy) }, ctx, 'cay-den'));
   } else {
     sources['cay-den'].push(treeSource(trees, ctx, radius, inRing));
@@ -430,5 +446,5 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
     sources[lop] = sources[lop].filter(s => s.units.length);
     if (!sources[lop].length) delete sources[lop];
   }
-  return { M, st, areaRing, proj, network: st.network, sources, stats, soCayUocTinh, duongTai: duongTaiFn, thongKeGiaoThong: thongKeGt };
+  return { M, st, areaRing, proj, network: st.network, sources, stats, soCayUocTinh, cayDen, duongTai: duongTaiFn, thongKeGiaoThong: thongKeGt };
 }

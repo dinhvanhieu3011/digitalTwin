@@ -1,5 +1,5 @@
 // Cây, bụi, cột đèn theo IFC (Revit) → nguồn của lớp `cay-den`, thay cây và cột đèn ước tính của bộ dựng (quyết định 5 của đợt 1).
-// Mỗi đối tượng `loai` ∈ {cay, bui, den} có `trangThai` ≠ 'chua-lam' là MỘT bản sao tại `vt`, đặt theo `kt` / `xoay`:
+// Mỗi đối tượng `loai` ∈ {cay, bui, den} MỌI `trangThai` (da-lam, dang-lam, chua-lam: spec 7.9 điểm 6) là MỘT bản sao tại `vt`, đặt theo `kt` / `xoay`:
 // - hình và vật liệu lấy từ src/scene/builders.js (ba dáng tán + thân của buildTrees, lampGeometry của buildLamps) và
 //   src/scene/materials.js (lampMaterial, tên 'den': trang xem gắn lại shader đèn đêm theo tên này, aLamp suy từ màu đỉnh) — nhìn như cũ;
 // - cây: tán rộng theo kt[0], cao theo kt[2] (thiếu / 0 → 8 m), dáng tán, màu, hướng xoay chọn theo mã đối tượng (cùng mã → cùng dáng);
@@ -7,6 +7,8 @@
 //   bụi = tán tròn dùng chung mesh với cây, hạ đáy tán xuống vt, không thân (cao mặc định 1,2 m); cọ (`Palm`) dùng chung hình cây;
 // - đèn: hình lampGeometry cao kt[2] (mặc định 12 m; vt là đáy hộp bao nên phần chôn dưới đất nằm trong kt[2]), cần dài theo kt[0]
 //   (Cot2Den, Dien3Den: hộp bao đối xứng → hai cần ngược hướng, cột ở tâm hộp), tâm hộp bao rơi đúng vt (kt[0] là cả hộp; cột một cần nằm lệch khỏi tâm hộp 0,85 m, cột đôi ở tâm).
+// locCayDen bỏ bản sao nằm trong nước (mọi loại) hoặc trên mặt đường thiết kế (cây, bụi; đèn trên đường giữ); themCayUocTinh chỉ bù
+// cây ước tính cách cây / bụi IFC ≥ 25 m (spec 7.9 điểm 8), không đặt trong nước / trên đường.
 // Nguồn kiểu 'whole' (một đơn vị mỗi bản sao, neo = (vt.x, vt.y)); layer-tiles.mjs chia ô theo neo. Toạ độ cảnh: x = Đông,
 // y = z − caoDoGoc, z cảnh = −Bắc.
 import * as THREE from 'three';
@@ -18,6 +20,8 @@ import { locCayUocTinh } from './lam-dep.mjs';
 
 /** Lề quanh chân nhà khảo sát không đặt cây ước tính (m). */
 export const LE_CHAN_NHA = 1;
+/** Bán kính (m) quanh cây / bụi IFC không bù cây ước tính (spec 7.9 điểm 8). */
+export const BAN_KINH_BU = 25;
 
 /** Cao mặc định (m) khi kt[2] thiếu hoặc 0. */
 export const CAO_MAC_DINH = Object.freeze({ cay: 8, bui: 1.2, den: 12 });
@@ -26,18 +30,17 @@ const DEN_CAN_DAU = 0.31; // nửa dài bóng đèn: tâm bóng ở đầu cần
 const FILE_CAY = 'cay-xanh', FILE_DEN = 'chieu-sang';
 
 const dung = v => typeof v === 'number' && Number.isFinite(v) && v > 0;
-const daLam = o => o.trangThai !== 'chua-lam';
 
-/** Đối tượng IFC đã làm / đang làm của loại cần dùng: [{ o, loai }] theo thứ tự file (cây, bụi rồi đèn). */
+/** Đối tượng IFC (mọi trạng thái) của loại cần dùng: [{ o, loai }] theo thứ tự file (cây, bụi rồi đèn). */
 function chon(haTang) {
   const out = [];
   for (const [file, loais] of [[FILE_CAY, ['cay', 'bui']], [FILE_DEN, ['den']]]) {
-    for (const o of haTang?.[file]?.doiTuong ?? []) if (loais.includes(o.loai) && daLam(o)) out.push(o);
+    for (const o of haTang?.[file]?.doiTuong ?? []) if (loais.includes(o.loai)) out.push(o);
   }
   return out;
 }
 
-/** Số cây, bụi, đèn sẽ được đặt (đã làm + đang làm) → { cay, bui, den }. */
+/** Số cây, bụi, đèn sẽ được đặt (mọi trạng thái) → { cay, bui, den }. */
 export function demCayDenIfc(haTang) {
   const n = { cay: 0, bui: 0, den: 0 };
   for (const o of chon(haTang)) n[o.loai]++;
@@ -63,7 +66,7 @@ function hinhDen(H, reach, hai, dx) {
 
 /**
  * Nguồn của lớp cay-den từ file trung gian của IFC. haTang = docHaTang(…): cần `cay-xanh` (loai cay, bui) và/hoặc `chieu-sang`
- * (loai den). Không có cả hai file → null (bộ dựng giữ cây, đèn ước tính); có file nhưng chưa đối tượng nào đã làm → [] (vẫn bỏ
+ * (loai den). Không có cả hai file → null (bộ dựng giữ cây, đèn ước tính); có file nhưng chưa đối tượng cay / bui / den nào → [] (vẫn bỏ
  * cây, đèn ước tính). → Source[] ('whole') | null.
  */
 export function cayDenIfcSources(haTang, { caoDoGoc = 0 } = {}) {
@@ -152,23 +155,44 @@ function taoNguon(units, cay, mauDen, hinh) {
 }
 
 /**
+ * Bỏ bản sao IFC không hợp lệ về vị trí. `trongNuoc(x, y)`: bỏ MỌI loại (cây, bụi, đèn) trong nước; `trenDuong(x, y)` (null → không lọc):
+ * bỏ cây, bụi trên mặt đường thiết kế, đèn trên đường giữ. sources: kết quả cayDenIfcSources (null / [] giữ nguyên).
+ * → { sources, boNuoc, boDuong } (nguồn dựng lại bằng taoNguon, hình và vật liệu dùng chung).
+ */
+export function locCayDen(sources, { trongNuoc = null, trenDuong = null } = {}) {
+  let boNuoc = 0, boDuong = 0;
+  if (!sources?.length) return { sources, boNuoc, boDuong };
+  const out = sources.map(src => {
+    if (!src.cay) return src;
+    const giu = src.units.filter(u => {
+      if (trongNuoc?.(u.x, u.y)) { boNuoc++; return false; }
+      if (u.loai !== 'den' && trenDuong?.(u.x, u.y)) { boDuong++; return false; }
+      return true;
+    });
+    return taoNguon(giu, src.cay, src.mauDen, src.hinh);
+  });
+  return { sources: out, boNuoc, boDuong };
+}
+
+/**
  * Cây ước tính của bộ dựng (placeTrees: dọc mọi đường quy hoạch, ven nước, mảng xanh, mép lô) → đơn vị cùng kiểu cây IFC (cùng ba
  * dáng tán + thân, cùng InstancedMesh của ô → lệnh vẽ không tăng), thêm vào nguồn IFC (task 10, quyết định của chủ dự án: thêm lại
- * cây ước tính trong lô và dọc mọi tuyến đường quy hoạch, kể cả chưa thi công). Bỏ cây cách cây / bụi IFC đang hiện < 6 m và cây
+ * cây ước tính trong lô và dọc mọi tuyến đường quy hoạch, kể cả chưa thi công). Bỏ cây cách cây / bụi IFC đang hiện < `banKinh` (25 m) và cây
  * trong `vungCam` (lô đã có mô hình xưởng — mô hình có cây riêng) và cây cách chân nhà khảo sát (`chanNha`, [[vành]]) < LE_CHAN_NHA m
  * (bản dựng sản phẩm không truyền nhà cho placeTrees). Đường, nước: placeTrees đã tránh. Đơn vị mang `kieu` = loại cây của placeTrees.
  * Dáng, hướng, cỡ, màu: theo băm toạ độ cây (ổn định, không phụ thuộc thứ tự); dáng như buildTrees (vỉa hè: tròn / hai tầng;
  * rừng: thêm tán cao thon). `nangTai(x, y)` (tuỳ chọn): cao độ mặt đất (m, lô được nâng). Đơn vị mang cờ `uoc: true`.
  * sources: kết quả cayDenIfcSources (null / [] / [nguồn]). → Source[] (một nguồn) và số cây ước tính đã thêm.
  */
-export function themCayUocTinh(sources, trees, { vungCam = [], chanNha = [], nangTai = null } = {}) {
+export function themCayUocTinh(sources, trees, { vungCam = [], chanNha = [], nangTai = null, banKinh = BAN_KINH_BU, trongNuoc = null, trenDuong = null } = {}) {
   let src = (sources ?? []).find(s => s.cay);
   if (!src) {
     const cay = mauCay();
     src = taoNguon([], cay, lampMaterial(), new Map());
   }
   const cayIfc = src.units.filter(u => u.loai === 'cay' || u.loai === 'bui').map(u => [u.x, u.y]);
-  const giu = locCayUocTinh(locCayUocTinh(trees, { cayIfc, vungCam }), { vungCam: chanNha, leCam: LE_CHAN_NHA });
+  const khoDat = trees.filter(t => !trongNuoc?.(t.x, t.y) && !trenDuong?.(t.x, t.y));
+  const giu = locCayUocTinh(locCayUocTinh(khoDat, { cayIfc, banKinh, vungCam }), { vungCam: chanNha, leCam: LE_CHAN_NHA });
   const palette = PALETTE.trees;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
   const them = giu.map(t => {
