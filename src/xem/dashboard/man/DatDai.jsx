@@ -4,6 +4,8 @@ import Panel from '../components/Panel.jsx';
 import LandMix from '../components/LandMix.jsx';
 import LandFilters from '../components/LandFilters.jsx';
 import LotInfo from '../components/LotInfo.jsx';
+import LopNgam from '../components/LopNgam.jsx';
+import TracDoc from '../components/TracDoc.jsx';
 import LotGrid from '../components/LotGrid.jsx';
 import { layDuLieu } from '../du-lieu.js';
 import { bangMauLo, locLoTrong } from '../logic.js';
@@ -44,7 +46,10 @@ export default function DatDai({ cauNoi }) {
         <LandFilters loc={loc} dispatch={dispatch} />
       </Panel>
       <LotInfo loChon={tt.loChon} lopLo={tt.lopLo} style={{ right: 16, top: 64, width: 420, height: 1000 }} />
-      <LotGrid ds={ds} maChon={tt.loChon?.ma ?? null} onChon={chon} style={{ left: 384, bottom: 16, width: 1676, height: 168 }} />
+      <LopNgam kieu="panel" lopNgam={tt.lopNgam} quyHoach={tt.quyHoach} haTang={tt.haTang} onBatLop={(ma, b) => cauNoi.lenh.batLopNgam(ma, b)} onBatQuyHoach={(b) => cauNoi.lenh.batQuyHoach(b)} style={{ left: 384, top: 156, width: 300 }} />
+      {tt.cheDoNhin === 'mat-cat'
+        ? <TracDoc matCat={tt.matCat} style={{ left: 384, bottom: 16, width: 1676, height: 280 }} />
+        : <LotGrid ds={ds} maChon={tt.loChon?.ma ?? null} onChon={chon} style={{ left: 384, bottom: 16, width: 1676, height: 168 }} />}
     </>
   );
 }

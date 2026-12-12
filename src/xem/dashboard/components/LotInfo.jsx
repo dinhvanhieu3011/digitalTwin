@@ -9,7 +9,7 @@ export default function LotInfo({ loChon, lopLo = true, style, className }) {
   const r = loChon ? dongThongTinLo(loChon.ma, loChon.hang) : null;
   return (
     <Panel tieuDe="Thông tin lô đất" style={style} className={`db-li${className ? ` ${className}` : ''}`}>
-      {lopLo === false ? <div className="db-li__quyen" role="alert">Không có quyền xem lớp lô đất</div> : null}
+      {lopLo === false ? <div className="db-li__quyen" role="alert">Bản dựng không có lớp lô đất</div> : null}
       {!r ? (
         <div className="db-li__trong">Bấm một lô trên bản đồ hoặc trong danh sách</div>
       ) : (

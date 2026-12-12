@@ -61,7 +61,7 @@ export function phaiBoChon(doiTuongChon, lopConLai) {
   return !con.has(lop);
 }
 
-const TEN_LOAI = {
+export const TEN_LOAI = {
   ong: 'Ống', co: 'Co nối', cong: 'Cống', 'ong-luon': 'Ống luồn cáp',
   van: 'Van', 'ho-ga': 'Hố ga', 'cua-xa': 'Cửa xả', 'tru-cuu-hoa': 'Trụ cứu hoả', 'hop-tuoi': 'Hộp vòi tưới', 'tram-bom': 'Trạm bơm',
   rmu: 'Tủ RMU', tba: 'Trạm biến áp', 'tu-dien': 'Tủ điện', cot: 'Cột', khac: 'Thiết bị',

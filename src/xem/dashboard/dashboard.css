@@ -212,3 +212,48 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 .db-lt__ss { display: flex; gap: 6px; margin-top: 2px; }
 .db-lt__b { display: inline-flex; padding: 3px 5px; border-radius: 5px; color: #E5675A; background: rgba(229, 103, 90, 0.12); }
 .db-lt__b.is-san { color: #7CC4A0; background: rgba(124, 196, 160, 0.14); }
+
+/* ---- Chế độ nhìn, mạng ngầm, thông tin đối tượng hạ tầng, trắc dọc (đợt 1: hạ tầng ngầm) ---- */
+/* Bốn nút 2D | 3D | Ngầm | Mặt cắt: như mẫu 01-TongQuan, ở đầu phải của thanh chỉ số (khung 2520×1080: thanh x 16–2068, y 64–144;
+   cách mép phải thanh 12 px, giữa theo chiều cao thanh). */
+.db-khung > .db-cdn { position: absolute; right: 464px; top: 85px; }
+.db-cdn .db-seg__n { height: 30px; }
+
+/* Lớp hiển thị ở Tổng quan chỉ có 296 px dưới bảng Trạng thái: phần mở của Mạng ngầm cuộn bên trong. */
+.db-lopds { overflow-y: auto; }
+
+/* Mạng ngầm: nhúng trong "Lớp hiển thị" (Tổng quan) hoặc panel thu gọn riêng (Đất đai). */
+.db-ln--nhung { margin-top: 6px; padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.db-ln__td { flex: 1; text-align: left; color: var(--db-chu); font-size: 12.5px; font-weight: 600; }
+.db-lop--qh { margin-top: 2px; padding-top: 2px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.db-ln--panel { padding: 10px 14px 8px; }
+.db-ln--panel .db-panel__dau { margin-bottom: 0; }
+.db-ln--panel.is-mo .db-panel__dau { margin-bottom: 6px; }
+.db-ln__gap {
+  display: flex; align-items: center; justify-content: space-between; width: 100%; height: 26px; padding: 0; border: 0; background: transparent;
+  color: var(--db-phu); font: inherit; font-size: 11.5px; cursor: pointer;
+}
+.db-ln__gap:hover { color: var(--db-chu); }
+.db-ln__dem { margin-left: auto; margin-right: 8px; }
+.db-ln__gap:focus-visible { outline: 2px solid var(--db-xanh); outline-offset: 1px; }
+
+/* Thông tin đối tượng hạ tầng: panel nổi 360 px, dưới thanh chỉ số, bên trái bảng phải 420 px (cách 16 px). */
+.db-khung > .db-dt { right: 452px; top: 156px; width: 360px; padding: 14px 16px 12px; }
+.db-dt .db-panel__dau { display: none; }
+.db-dt__dau { display: flex; align-items: flex-start; gap: 9px; margin-bottom: 6px; }
+.db-dt__cham { flex: none; width: 10px; height: 10px; margin-top: 5px; border-radius: 3px; }
+.db-dt__ten { flex: 1; min-width: 0; font-size: 15px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+.db-dt__dong {
+  flex: none; width: 26px; height: 26px; margin: -3px -6px 0 0; padding: 0; border: 0; border-radius: 6px; background: transparent;
+  color: var(--db-phu); font: inherit; font-size: 14px; cursor: pointer;
+}
+.db-dt__dong:hover { background: rgba(255, 255, 255, 0.08); color: var(--db-chu); }
+.db-dt__dong:focus-visible { outline: 2px solid var(--db-xanh); outline-offset: 1px; }
+.db-dt__gt { min-width: 0; overflow-wrap: anywhere; }
+
+/* Bảng trắc dọc: thay bảng dưới của màn khi ở chế độ Mặt cắt. */
+.db-td { display: flex; flex-direction: column; padding: 12px 16px 10px; }
+.db-td .db-panel__dau { margin-bottom: 2px; }
+.db-td__goi-y { font-size: 11px; color: var(--db-phu); margin-bottom: 4px; }
+.db-td__bieu { flex: 1; min-height: 0; }
+.db-td__chu { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--db-phu); }
