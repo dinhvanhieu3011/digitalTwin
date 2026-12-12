@@ -66,7 +66,7 @@ hố ga, trạm biến áp, đèn).
 | File | Đối tượng chính |
 |---|---|
 | 02_GiaoThong | 12 slab (1 mặt đường, 11 hè) |
-| 02_CayXanh | 2.604 cây (`IfcGeographicElement`) + 5.717 proxy |
+| 02_CayXanh | 8.321 đối tượng, đo lại 2026-12-11: ~5.700 cây (vỉa hè 4.289, giao thông 729, `Fan Palm` 651) + 2.604 bụi (`LVF-PL-043`, cao 1,2 m) + vài thảm cỏ; chỉ 12 hình gốc dùng chung |
 | 03_ThoatNuocMua | 1.822 proxy: cống, hố ga thăm/thu (`HoGaTham_TNM_D1000_…`), cửa xả (`CuaXa_D1000`) |
 | 04_CapNuoc | 550 đoạn ống (`HDPE_DN225`…), 526 phụ kiện, 94 van; có `InvertElevation` |
 | 04_HoDieuHoa_Kenh | 44 proxy: các kênh, trạm bơm |
@@ -262,6 +262,21 @@ Các điểm dưới đây thay cho mọi chỗ khác trong tài liệu nếu m�
 6. **PostGIS:** không có chuỗi kết nối. Cao độ mặt lô nội suy từ mép đường IFC (mục 7.2), ghi nguồn "nội suy". Có `PGURL`
    sau này thì bổ sung bước dò lớp san nền.
 
+### 7.8. Chủ dự án chốt thêm (2026-12-12)
+
+Thay cho mọi chỗ khác trong tài liệu nếu mâu thuẫn; các điểm 1–3 sửa mục 4 và 7.7 như ghi từng điểm.
+
+1. **Máy demo là MacBook M1 Pro, và phải mượt.** Thay giả định "máy có card đồ hoạ rời" ở 7.7 điểm 5 và ngưỡng "dưới 30 khung hình/giây"
+   ở mục 4. Máy dev không có card rời (Intel UHD 630) nên số đo ở đây chỉ là cận dưới; chủ dự án tự đo trên M1 Pro theo đoạn mã ở
+   `Readme.Md` (ngưỡng mượt ≥ 50 khung hình/giây). Màn Retina bị kẹp tỉ lệ điểm ảnh ở 1,5.
+2. **Ưu tiên đẹp hơn chính xác, phong cách giống ảnh thật** (giờ mặc định 8:30, bóng mềm, sương, tông màu, nước phản chiếu trời, mái
+   biến thể). Thay phản mục tiêu "3D đẹp giả" ở mục 4 trong phạm vi: ánh sáng, vật liệu và các thứ làm đẹp ở dưới (xưởng mẫu, cây ước
+   tính) được phép; mô hình hạ tầng ngầm và cao độ vẫn đọc từ IFC.
+3. **Giữ 60 xưởng mẫu tự điền** (đảo 7.7 điểm 1; tắt được bằng cờ dựng `--khong-xuong-mau`). Số lô "đã thuê" trên dashboard vẫn là số
+   minh hoạ.
+4. **Cây ước tính dọc mọi đường quy hoạch** (tắt bằng `--khong-cay-uoc-tinh`); cây trong lô chỉ ở lô có công trình. Thay quyết định
+   cũ của đợt 1 "bỏ toàn bộ cây ước tính": cây IFC (đã làm / đang làm) vẫn là nguồn chính, cây ước tính chỉ bù dọc đường chưa có cây IFC.
+
 ## 8. Kiểm thử
 
 - Test đơn vị (Node, không cần trình duyệt) cho: hàm thuần của từng màn, script sinh số liệu (tính nhất quán ở 7.5), đồ thị
@@ -278,13 +293,13 @@ Mỗi đợt kết thúc bằng một bản chạy được và trình cho chủ
 | Đợt | Nội dung | Xong khi |
 |---|---|---|
 | 0 | Khung dự án: mang mã sang, build mới, máy chủ tĩnh, một trang; hai màn sẵn có (01, 02) chạy trên `data/tiles` v18; menu đủ 11 mục; test mang sang đều qua | Mở `index.html` thấy Sông Khoai 3D với màn Tổng quan và Đất đai |
-| 1 | IFC → 7 lớp ngầm + thuộc tính + đồ thị mạng; cây, đèn theo IFC; cao độ mặt đất; bốn chế độ nhìn | Bật Ngầm thấy đủ 7 mạng đúng vị trí dưới đường; chọn một ống ra thuộc tính; mặt cắt cho trắc dọc |
+| 1 — **xong 2026-12-12** | IFC → 7 lớp ngầm + thuộc tính + đồ thị mạng; cây, đèn theo IFC; cao độ mặt đất; bốn chế độ nhìn | Bật Ngầm thấy đủ 7 mạng đúng vị trí dưới đường; chọn một ống ra thuộc tính; mặt cắt cho trắc dọc |
 | 2 | Bỏ xưởng tự điền, khoanh lại nhà theo ảnh; bảng công trình đặc biệt được duyệt; nhãn nổi; rà cảnh so ảnh vệ tinh | Ảnh chụp cảnh đặt cạnh ảnh vệ tinh ở 6 vị trí được chủ dự án duyệt |
 | 3 | Màn 04 Cấp điện, 05 Cấp nước, 06 Thoát nước, 07 XLNT + số liệu công khai | Kịch bản cô lập van và mô phỏng mưa chạy trên mạng thật |
 | 4 | Màn 03 Khách hàng, 08 Môi trường, 09 An ninh, 10 Giao thông, 11 Tài sản; hoàn thiện 01, 02 | Đủ 11 màn |
 | 5 | Kịch bản demo, mô phỏng "trực tiếp", hiệu năng, E2E đủ 11 màn, hướng dẫn chạy | Chạy trọn kịch bản demo không lỗi trên máy trình bày |
 
-Đợt 1 là đợt rủi ro nhất (chất lượng IFC chưa kiểm), nên làm ngay sau khung.
+Đợt 1 là đợt rủi ro nhất (chất lượng IFC chưa kiểm), nên làm ngay sau khung. **Đã xong** (tile v26, e2e H–N qua; số đo hiệu năng và giới hạn ở `Readme.Md`).
 
 ## 10. Ràng buộc
 
