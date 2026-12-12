@@ -264,7 +264,8 @@ Các điểm dưới đây thay cho mọi chỗ khác trong tài liệu nếu m�
 
 ### 7.8. Chủ dự án chốt thêm (2026-12-12)
 
-Thay cho mọi chỗ khác trong tài liệu nếu mâu thuẫn; các điểm 1–3 sửa mục 4 và 7.7 như ghi từng điểm.
+Thay cho mọi chỗ khác trong tài liệu nếu mâu thuẫn; các điểm 1–3 sửa mục 4 và 7.7 như ghi từng điểm. Điểm 1 và 2 là chủ dự án
+chốt; điểm 3 và 4 là đề xuất của người viết đi kèm câu hỏi phong cách (chủ dự án chỉ trả lời "A."), chưa được xác nhận riêng.
 
 1. **Máy demo là MacBook M1 Pro, và phải mượt.** Thay giả định "máy có card đồ hoạ rời" ở 7.7 điểm 5 và ngưỡng "dưới 30 khung hình/giây"
    ở mục 4. Máy dev không có card rời (Intel UHD 630) nên số đo ở đây chỉ là cận dưới; chủ dự án tự đo trên M1 Pro theo đoạn mã ở
@@ -272,9 +273,9 @@ Thay cho mọi chỗ khác trong tài liệu nếu mâu thuẫn; các điểm 1�
 2. **Ưu tiên đẹp hơn chính xác, phong cách giống ảnh thật** (giờ mặc định 8:30, bóng mềm, sương, tông màu, nước phản chiếu trời, mái
    biến thể). Thay phản mục tiêu "3D đẹp giả" ở mục 4 trong phạm vi: ánh sáng, vật liệu và các thứ làm đẹp ở dưới (xưởng mẫu, cây ước
    tính) được phép; mô hình hạ tầng ngầm và cao độ vẫn đọc từ IFC.
-3. **Giữ 60 xưởng mẫu tự điền** (đảo 7.7 điểm 1; tắt được bằng cờ dựng `--khong-xuong-mau`). Số lô "đã thuê" trên dashboard vẫn là số
+3. **Đề xuất của người viết (chủ dự án chỉ chọn phong cách A; chưa xác nhận riêng điểm này): giữ 60 xưởng mẫu tự điền** (đảo 7.7 điểm 1; tắt được bằng cờ dựng `--khong-xuong-mau`). Số lô "đã thuê" trên dashboard vẫn là số
    minh hoạ.
-4. **Cây ước tính dọc mọi đường quy hoạch** (tắt bằng `--khong-cay-uoc-tinh`); cây trong lô chỉ ở lô có công trình. Thay quyết định
+4. **Đề xuất của người viết (chủ dự án chỉ chọn phong cách A; chưa xác nhận riêng điểm này): cây ước tính dọc mọi đường quy hoạch** (tắt bằng `--khong-cay-uoc-tinh`); cây trong lô chỉ ở lô có công trình. Thay quyết định
    cũ của đợt 1 "bỏ toàn bộ cây ước tính": cây IFC (đã làm / đang làm) vẫn là nguồn chính, cây ước tính chỉ bù dọc đường chưa có cây IFC.
 
 ## 8. Kiểm thử

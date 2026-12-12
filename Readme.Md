@@ -87,7 +87,7 @@ python -m venv .venv-ifc
 Xuất file trung gian hạ tầng (ghi `data/du-an/<id>/ifc/ha-tang/*.json` và `ifc/cao-do-lo.json`, cần `ifc/giao-thong-hien-trang.json` có sẵn; ~2 phút):
 
 ```
-.venv-ifc/Scripts/python scripts/ifc/xuat_ha_tang.py --du-an songkhoai [--bo-mon cap-nuoc thoat-mua] [--ngo-ghep 0.5]
+.venv-ifc/Scripts/python scripts/ifc/xuat_ha_tang.py --du-an songkhoai [--bo-mon cap-nuoc thoat-mua]
 ```
 
 ## Chế độ nhìn và hạ tầng ngầm

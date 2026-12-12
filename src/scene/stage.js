@@ -293,12 +293,12 @@ export class Stage {
     o.lookAt(c.target);
     o.updateMatrixWorld();
   }
-  /** Góc cực lớn nhất của camera (rad; 1,38 = mặc định, > π/2 = được xuống dưới mặt đất). Áp ngay: camera vượt giới hạn bị kéo về. */
   /** Bật / tắt đổ bóng của mặt trời (chế độ Ngầm tắt). Chỉ đổi `sun.castShadow`: three bỏ qua cả lượt vẽ bản đồ bóng khi không có đèn nào đổ bóng; bản đồ bóng giữ nguyên nên bật lại không dựng lại. */
   setBong(bat) {
     this._bongBat = !!bat;
     this.sun.castShadow = this._bongBat && this.sun.intensity > 0.05;
   }
+  /** Góc cực lớn nhất của camera (rad; 1,38 = mặc định, > π/2 = được xuống dưới mặt đất). Áp ngay: camera vượt giới hạn bị kéo về. */
   setTiltLimit(rad) {
     if (!Number.isFinite(rad)) return;
     this._tilt = rad;
