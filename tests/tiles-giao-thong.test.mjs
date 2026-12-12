@@ -175,3 +175,41 @@ test('inputRels có file thiết kế, không còn file hiện trạng', () => {
   assert.ok(r.includes('du-an/songkhoai/ifc/giao-thong-thiet-ke.json'));
   assert.ok(!r.includes('du-an/songkhoai/ifc/giao-thong-hien-trang.json'));
 });
+
+// ---- kênh giữa hai đường một chiều (spec 7.9 điểm 4b): lô Songsuoi nằm ≥ 50 % dưới mặt đường IFC chưa khoét ----
+import { kenhGiuaDuong, TI_LE_KENH_GIUA } from '../server/tiles/layer-giao-thong.mjs';
+
+const loKenh = (ma, x0, y0, x1, y1, phanLop = 'DAT_KHAC_Songsuoi_HT') => ({
+  id: 'lo-' + ma, ma, chiTieu: { phanLop },
+  geom: { type: 'Polygon', coordinates: [ring(rect(x0, y0, x1, y1))] },
+});
+const duongTho = () => duongTai(manhThietKe(fc(feat([ring(sq(0, 0, 200, 2))])), proj, 2).manh);   // mảnh đường x 0–200, y 0–200
+
+test('kenhGiuaDuong: lô kênh 10×100 m trọn trong mảnh đường → có; rings là các phần [vành ngoài, lỗ…]', () => {
+  assert.equal(TI_LE_KENH_GIUA, 0.5);
+  const r = kenhGiuaDuong([loKenh('K-1', 50, 20, 60, 120)], proj, duongTho());
+  assert.deepEqual(r.map(k => k.ma), ['K-1']);
+  assert.equal(r[0].rings.length, 1);
+  assert.ok(r[0].rings[0][0].length >= 4);
+});
+
+test('kenhGiuaDuong: lô kênh nửa trong nửa ngoài (40 %) → không; 60 % → có; tiLe tuỳ chỉnh', () => {
+  // x 0–200: lô x 190–215 có 10/25 = 40 % trong
+  assert.deepEqual(kenhGiuaDuong([loKenh('K-2', 190, 20, 215, 120)], proj, duongTho()), []);
+  assert.equal(kenhGiuaDuong([loKenh('K-3', 185, 20, 210, 120)], proj, duongTho()).length, 1);   // 60 %
+  assert.equal(kenhGiuaDuong([loKenh('K-2', 190, 20, 215, 120)], proj, duongTho(), { tiLe: 0.3 }).length, 1);
+});
+
+test('kenhGiuaDuong: lô không phải Songsuoi (hồ, đất khác) dưới đường → không; lô thiếu phanLop / geom không ném', () => {
+  const r = kenhGiuaDuong([
+    loKenh('H-1', 50, 20, 60, 120, 'DAT_KHAC_Honuoc_HT'), loKenh('CN-1', 50, 20, 60, 120, 'DAT_SX_Congnghiep_HT'),
+    { id: 'x', ma: 'X', chiTieu: {}, geom: null }, { id: 'y', ma: 'Y' },
+  ], proj, duongTho());
+  assert.deepEqual(r, []);
+});
+
+test('kenhGiuaDuong: tất định, lô hẹp (< bước lấy mẫu) vẫn đo được qua điểm trong lô', () => {
+  const a = kenhGiuaDuong([loKenh('K-4', 50, 20, 51, 120)], proj, duongTho());
+  assert.equal(a.length, 1);
+  assert.deepEqual(kenhGiuaDuong([loKenh('K-4', 50, 20, 51, 120)], proj, duongTho()), a);
+});

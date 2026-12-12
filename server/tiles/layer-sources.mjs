@@ -14,9 +14,9 @@ import * as THREE from 'three';
 import { buildEngineModel, lotsWithModels } from '../../src/saban/engine-model.js';
 import { composeStatic, composeChunk, chunkify, makeChunkMaterials } from '../../src/scene/compose.js';
 import { buildSurveyedLotRoads } from '../../src/saban/duong-noi-bo-mesh.js';
-import { manhThietKe, giaoThongMesh, duongTai, thongKeManh } from './layer-giao-thong.mjs';
+import { manhThietKe, giaoThongMesh, duongTai, thongKeManh, kenhGiuaDuong } from './layer-giao-thong.mjs';
 import { lotToLocal } from '../../src/saban/lots.js';
-import { pointInRing, pointInPolygon } from '../../src/geo.js';
+import { pointInRing, pointInPolygon, ensureCCW } from '../../src/geo.js';
 import { themCayUocTinh, locCayDen, BAN_KINH_BU } from './layer-cay-den-ifc.mjs';
 import { clipToRing, flattenOverlaps } from './clip.mjs';
 
@@ -338,7 +338,16 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
   const M = engineBuildings ? M0 : { ...M0, buildings: [], solar: [], parked: [] };
   const { areaRing, proj } = M;
   // có IFC thiết kế (spec 7.9): vỉa hè / dải bê tông tự sinh của roadnet không vẽ — hè lấy từ IFC
-  const osm = giaoThong ? { ...M.osm, greens: M.osm.greens.filter(g => g.nguon !== 'roadnet') } : M.osm;
+  let osm = M.osm, kenhGiua = [];
+  if (giaoThong) {
+    osm = { ...M.osm, greens: M.osm.greens.filter(g => g.nguon !== 'roadnet') };
+    // kênh giữa hai đường một chiều (spec 7.9 điểm 4b): lô Songsuoi ≥ 50 % dưới mặt đường IFC chưa khoét — khoét khỏi mặt đường,
+    // vẽ nước nếu quy hoạch đang ẩn nước ở lô đó (nuocAn), bỏ cây trong kênh
+    kenhGiua = kenhGiuaDuong(canh.lo || [], proj, duongTai(manhThietKe(giaoThong.fc, proj, giaoThong.caoDoGoc).manh));
+    const nuocAn = new Set(canh.duAn?.hienTrang?.nuocAn || []);
+    const them = kenhGiua.filter(k => nuocAn.has('lo:' + k.ma)).flatMap(k => k.rings.map(rs => ({ rings: [ensureCCW(rs[0]), ...rs.slice(1)] })));
+    if (them.length) osm = { ...osm, waterAreas: osm.waterAreas.concat(them) };
+  }
   const st = composeStatic({
     areaRing, osm, buildings: M.buildings, seed: M.seed, treeDensity: 0.75,
     groundColor: M.groundColor, yardOk: M.yardOk, siteOk: M.siteOk, treeOk: null, solar: M.solar, parked: M.parked, extraLamps: M.edgeLamps,
@@ -379,8 +388,8 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
   // mặt đường + hè theo IFC thiết kế; khoét hào nước và dải cỏ giữa của roadnet (slab IFC phủ kín hành lang)
   let duongTaiFn = null, khoetLoi = 0, thongKeGt = null;
   if (giaoThong) {
-    const r = manhThietKe(giaoThong.fc, proj, giaoThong.caoDoGoc, { khoet: [...M.daiGiua.nuoc, ...M.daiGiua.co] });
-    thongKeGt = thongKeManh(r.manh);
+    const r = manhThietKe(giaoThong.fc, proj, giaoThong.caoDoGoc, { khoet: [...M.daiGiua.nuoc, ...M.daiGiua.co, ...kenhGiua.flatMap(k => k.rings)] });
+    thongKeGt = { ...thongKeManh(r.manh), kenhGiua: kenhGiua.length };
     khoetLoi = r.stats.khoetLoi;
     duongTaiFn = duongTai(r.manh);
     const mesh = giaoThongMesh(r.manh, areaRing);
@@ -417,7 +426,7 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
     // (mọi loại) và cây, bụi trên mặt đường thiết kế (spec 7.9 điểm 6). cayUocTinh (mặc định, task 10): thêm lại cây ước tính
     // (không cột đèn) vào CÙNG nguồn với cây IFC — cùng khe instancing — trừ cây cách cây / bụi IFC < 25 m (spec 7.9 điểm 8), cây
     // trong nước / trên đường và cây trong lô có mô hình xưởng (mô hình tự có cây)
-    const trongNuoc = taoTrongNuoc(M.osm.waterAreas);
+    const trongNuoc = taoTrongNuoc(osm.waterAreas);
     const loc = locCayDen(cayDenIfc, { trongNuoc, trenDuong: duongTaiFn });
     cayDen = { boNuoc: loc.boNuoc, boDuong: loc.boDuong };
     if (cayUocTinh !== false) {
@@ -446,5 +455,5 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
     sources[lop] = sources[lop].filter(s => s.units.length);
     if (!sources[lop].length) delete sources[lop];
   }
-  return { M, st, areaRing, proj, network: st.network, sources, stats, soCayUocTinh, cayDen, duongTai: duongTaiFn, thongKeGiaoThong: thongKeGt };
+  return { M, st, areaRing, proj, network: st.network, sources, stats, soCayUocTinh, cayDen, duongTai: duongTaiFn, thongKeGiaoThong: thongKeGt, kenhGiua };
 }

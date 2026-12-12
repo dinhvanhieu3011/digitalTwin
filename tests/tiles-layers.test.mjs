@@ -873,3 +873,52 @@ test('cayUocTinh (fix 1): cây ước tính không phải "street" phải qua tr
     assert.ok(d >= 1 - 1e-6, `cây (${u.x.toFixed(1)}, ${u.y.toFixed(1)}) trong chân nhà khảo sát + 1 m (cách ${d.toFixed(2)} m)`);
   }
 });
+
+// ---- kênh giữa hai đường một chiều (spec 7.9 điểm 4b): lô Songsuoi ≥ 50 % dưới mặt đường IFC ----
+/** canh mẫu + hai lô Songsuoi 10×100 m (x 500–510 và 530–540, y 500–600): "K-AN" bị ẩn (nuocAn), "K-HIEN" đang hiện. */
+async function canhKenh() {
+  const canh = await canhMau();
+  const { proj } = engineSources(canh);
+  const lo = (ma, x) => ({
+    id: 'lo-' + ma, ma, chiTieu: { phanLop: 'DAT_KHAC_Songsuoi_HT', loaiDat: 'Sông, kênh' },
+    geom: { type: 'Polygon', coordinates: [[[x, 500], [x + 10, 500], [x + 10, 600], [x, 600], [x, 500]].map(([a, b]) => proj.toLL(a, b))] },
+  });
+  canh.lo.push(lo('K-AN', 500), lo('K-HIEN', 530));
+  canh.duAn.hienTrang = { ...(canh.duAn.hienTrang || {}), nuocAn: ['lo:K-AN'] };
+  return canh;
+}
+const gtPhu = (canh, x0, y0, x1, y1) => {
+  const { proj } = engineSources(canh);
+  const ring = [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]].map(([a, b]) => [...proj.toLL(a, b), 2.1]);
+  return { caoDoGoc: 2.1, fc: { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { loai: 'duong' }, geometry: { type: 'Polygon', coordinates: [ring] } }] } };
+};
+
+test('kênh giữa: lô Songsuoi dưới mặt đường bị khoét khỏi mặt đường, lô ẩn thêm nước, cây IFC trong kênh bị bỏ', async () => {
+  const canh = await canhKenh();
+  const phu = gtPhu(canh, 480, 480, 560, 620), xa = gtPhu(canh, -50, -50, -40, -40);
+  const sub = engineSources(canh, { giaoThong: phu });
+  const khong = engineSources(canh, { giaoThong: xa });
+  assert.deepEqual(sub.kenhGiua.map(k => k.ma), ['K-AN', 'K-HIEN']);
+  assert.equal(sub.thongKeGiaoThong.kenhGiua, 2);
+  assert.deepEqual(khong.kenhGiua, []);
+  assert.equal(khong.thongKeGiaoThong.kenhGiua, 0);
+  assert.equal(sub.duongTai(505, 550), false, 'kênh ẩn: không còn mặt đường');
+  assert.equal(sub.duongTai(535, 550), false, 'kênh hiện: không còn mặt đường');
+  assert.equal(sub.duongTai(520, 550), true, 'dải đường giữa hai kênh còn');
+  assert.equal(sub.duongTai(490, 550), true);
+  // nước: lô ẩn được thêm (lô hiện đã có sẵn từ engine-model → không trùng)
+  const nuoc = r => (r.sources['duong-nuoc'].find(s => s.name === 'Mặt nước')?.units.length ?? 0);
+  assert.ok(nuoc(sub) > nuoc(khong), `Mặt nước ${nuoc(sub)} > ${nuoc(khong)}`);
+  // không giaoThong: hành vi cũ
+  const base = engineSources(canh);
+  assert.deepEqual(base.kenhGiua, []);
+  assert.equal(base.thongKeGiaoThong, null);
+  // cây IFC ở tâm lô ẩn / hiện bị bỏ (trong nước), cây trên dải đường bị bỏ (boDuong), cây xa giữ
+  const ifc = [ifcCay('an', 505, 550), ifcCay('hien', 535, 550), ifcCay('dai', 520, 550), ifcCay('xa', 700, 700)];
+  const dich = o => engineSources(canh, { engineBuildings: false, giaoThong: phu, cayUocTinh: false, cayDenIfc: cayDenIfcSources({ 'cay-xanh': { doiTuong: ifc } }, { caoDoGoc: 2.1 }), ...o });
+  const r = dich();
+  assert.equal(r.cayDen.boNuoc, 2, 'cây trong kênh ẩn + kênh hiện');
+  assert.equal(r.cayDen.boDuong, 1, 'cây ở dải đường giữa hai kênh vẫn là cây trên đường');
+  const us = r.sources['cay-den'].flatMap(s => s.units).filter(u => u.loai);
+  assert.deepEqual(us.map(u => u.x), [700]);
+});

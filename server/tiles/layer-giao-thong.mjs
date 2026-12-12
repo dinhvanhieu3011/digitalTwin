@@ -10,6 +10,7 @@ import { clipToRing } from './clip.mjs';
 import { triangulateMp } from '../../src/saban/duong-noi-bo-mesh.js';
 import { safeOp } from '../../src/saban/flat.js';
 import { pointInPolygon } from '../../src/geo.js';
+import { lotToLocal } from '../../src/saban/lots.js';
 
 /** Mặt đường cao hơn mặt đất (y 0) và mảng xanh (≤ 0,024), thấp hơn đường nội bộ khảo sát không liên quan (0,03 ở lô) — vật liệu có polygonOffset. */
 export const LO_Y_ROAD = 0.05;
@@ -145,4 +146,33 @@ export function duongTai(manh) {
     for (const e of l) if (x >= e.bbox[0] && x <= e.bbox[2] && y >= e.bbox[1] && y <= e.bbox[3] && pointInPolygon(x, y, e.rings)) return true;
     return false;
   };
+}
+
+/** Lô Songsuoi có ≥ tỉ lệ này diện tích nằm dưới mặt đường IFC chưa khoét → kênh giữa hai đường một chiều (spec 7.9 điểm 4b). */
+export const TI_LE_KENH_GIUA = 0.5;
+
+/**
+ * Lô kênh (chiTieu.phanLop có "Songsuoi") nằm dưới mặt đường IFC chưa khoét ≥ tiLe diện tích. Đo bằng lưới điểm mẫu `buoc` m (lệch nửa
+ * bước khỏi bbox) trong lô; lô hẹp không dính điểm nào thì chia nhỏ bước (≤ 6 lần). trenDuongTho = duongTai(manh chưa khoét).
+ * → [{ ma, rings }]: rings = các phần [vành ngoài, lỗ…] mét cục bộ (như lotToLocal), thứ tự theo lots.
+ */
+export function kenhGiuaDuong(lots, proj, trenDuongTho, { tiLe = TI_LE_KENH_GIUA, buoc = 2 } = {}) {
+  const out = [];
+  for (const l of lots ?? []) {
+    if (!/Songsuoi/.test(String(l?.chiTieu?.phanLop ?? ''))) continue;
+    const { rings, bbox } = lotToLocal(l, proj);
+    if (!rings.length) continue;
+    let trong = 0, tren = 0;
+    for (let b = buoc, k = 0; k < 7 && !trong; b /= 2, k++) {
+      for (let x = bbox[0] + b / 2; x < bbox[2]; x += b) {
+        for (let y = bbox[1] + b / 2; y < bbox[3]; y += b) {
+          if (!rings.some(part => pointInPolygon(x, y, part))) continue;
+          trong++;
+          if (trenDuongTho(x, y)) tren++;
+        }
+      }
+    }
+    if (trong && tren / trong >= tiLe) out.push({ ma: String(l.ma), rings });
+  }
+  return out;
 }
