@@ -35,9 +35,10 @@ export const BAN_KINH_CAY_IFC = 6; // m
 
 /**
  * Cây ước tính [{ x, y, … }] → bản đã lọc (cùng thứ tự, cùng đối tượng): bỏ cây cách một điểm của `cayIfc` ([[x, y]]) < `banKinh`
- * mét, hoặc nằm trong một đa giác của `vungCam` ([vành ngoài, lỗ…], mét cục bộ). Lưới đều cạnh banKinh: O(n + m).
+ * mét, hoặc nằm trong một đa giác của `vungCam` ([vành ngoài, lỗ…], mét cục bộ), hoặc cách mép vành ngoài của nó < `leCam` mét
+ * (chân nhà khảo sát + 1 m). Lưới đều cạnh banKinh: O(n + m).
  */
-export function locCayUocTinh(trees, { cayIfc = [], banKinh = BAN_KINH_CAY_IFC, vungCam = [] } = {}) {
+export function locCayUocTinh(trees, { cayIfc = [], banKinh = BAN_KINH_CAY_IFC, vungCam = [], leCam = 0 } = {}) {
   const R = banKinh, R2 = R * R;
   const luoi = new Map();
   const khoa = (i, j) => i * 1048576 + j;
@@ -59,8 +60,19 @@ export function locCayUocTinh(trees, { cayIfc = [], banKinh = BAN_KINH_CAY_IFC, 
   const cam = (vungCam ?? []).map(rings => {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const [x, y] of rings[0]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-    return { rings, x0, y0, x1, y1 };
+    return { rings, x0: x0 - leCam, y0: y0 - leCam, x1: x1 + leCam, y1: y1 + leCam };
   });
-  const trongCam = (x, y) => cam.some(c => x >= c.x0 && x <= c.x1 && y >= c.y0 && y <= c.y1 && pointInPolygon(x, y, c.rings));
+  const L2 = leCam * leCam;
+  const satMep = (x, y, ring) => {
+    for (let i = 0, n = ring.length; i < n; i++) {
+      const a = ring[i], b = ring[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
+      const t = l > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l)) : 0;
+      const ex = a[0] + t * dx - x, ey = a[1] + t * dy - y;
+      if (ex * ex + ey * ey < L2) return true;
+    }
+    return false;
+  };
+  const trongCam = (x, y) => cam.some(c => x >= c.x0 && x <= c.x1 && y >= c.y0 && y <= c.y1
+    && (pointInPolygon(x, y, c.rings) || (leCam > 0 && satMep(x, y, c.rings[0]))));
   return trees.filter(t => !(luoi.size && gan(t.x, t.y)) && !(cam.length && trongCam(t.x, t.y)));
 }

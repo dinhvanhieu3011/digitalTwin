@@ -723,7 +723,11 @@ test('cayUocTinh (mặc định): có cây IFC vẫn thêm cây ước tính (in
   assert.ok(nguon, 'có đơn vị cây ước tính');
   const us = nguon.units.filter(u => u.uoc);
   assert.equal(nguon.units.filter(u => !u.uoc).length, ifc.length, 'cây IFC giữ nguyên');
-  assert.ok(us.length >= cayGoc.length - 5, `${us.length} cây ước tính (bản không IFC, có lọc lô trống: ${cayGoc.length})`);
+  // mọi cây của bản không IFC (đã qua treeOk) cách mọi cây IFC ≥ 6 m đều có mặt
+  const co = new Set(us.map(u => u.x + ',' + u.y));
+  const canCo = cayGoc.filter(g => ifc.every(o => Math.hypot(g.x - o.vt[0], g.y - o.vt[1]) >= BAN_KINH_CAY_IFC));
+  assert.ok(canCo.length > 100);
+  for (const g of canCo) assert.ok(co.has(g.x + ',' + g.y), `cây (${g.x.toFixed(1)}, ${g.y.toFixed(1)}) của bản không IFC phải có`);
   for (const u of us) for (const o of ifc) assert.ok(Math.hypot(u.x - o.vt[0], u.y - o.vt[1]) >= BAN_KINH_CAY_IFC, 'xa cây IFC ≥ 6 m');
   // cây ước tính vẫn là InstancedMesh (lệnh vẽ phẳng)
   const parts = nguon.build([...us.slice(0, 50), ...nguon.units.filter(u => !u.uoc)]);
@@ -756,4 +760,24 @@ test('cayUocTinh với cayDenIfc rỗng (chưa cây IFC nào đã làm): vẫn c
   const us = r.sources['cay-den'].flatMap(s => s.units);
   assert.ok(us.filter(u => u.uoc).length > 50);
   assert.ok(!us.some(u => u.type === 'lamps'));
+});
+
+test('cayUocTinh (fix 1): cây ước tính không phải "street" phải qua treeOk như trước task 10; không cây nào trong chân nhà khảo sát + 1 m', async () => {
+  const canh = await canhPinXe();
+  const goc = engineSources(canh, { engineBuildings: false, cayDenIfc: [] });
+  const street = goc.sources['cay-den'].flatMap(s => s.units).filter(u => u.uoc && u.kieu === 'street');
+  assert.ok(street.length > 20, 'có cây vỉa hè ước tính');
+  // nhà khảo sát 14 × 14 m đặt đúng chỗ một cây vỉa hè
+  const t = street[Math.floor(street.length / 2)], { proj } = goc;
+  const vong = [[-7, -7], [7, -7], [7, 7], [-7, 7], [-7, -7]].map(([dx, dy]) => proj.toLL(t.x + dx, t.y + dy));
+  canh.khaoSat = [{ type: 'Feature', properties: { loai: 'kho', nhom: 'nha' }, geometry: { type: 'Polygon', coordinates: [vong] } }];
+  const r = engineSources(canh, { engineBuildings: false, cayDenIfc: [] });
+  const us = r.sources['cay-den'].flatMap(s => s.units).filter(u => u.uoc);
+  assert.ok(us.length > 20);
+  for (const u of us) {
+    assert.ok(typeof u.kieu === 'string', 'đơn vị mang loại cây của placeTrees');
+    if (u.kieu !== 'street') assert.ok(r.M.treeOk(u.x, u.y), `cây ${u.kieu} (${u.x.toFixed(1)}, ${u.y.toFixed(1)}) phải qua treeOk`);
+    const d = Math.hypot(Math.max(Math.abs(u.x - t.x) - 7, 0), Math.max(Math.abs(u.y - t.y) - 7, 0));
+    assert.ok(d >= 1 - 1e-6, `cây (${u.x.toFixed(1)}, ${u.y.toFixed(1)}) trong chân nhà khảo sát + 1 m (cách ${d.toFixed(2)} m)`);
+  }
 });

@@ -327,10 +327,12 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
     areaRing, osm: M.osm, buildings: M.buildings, seed: M.seed, treeDensity: 0.75,
     groundColor: M.groundColor, yardOk: M.yardOk, siteOk: M.siteOk, treeOk: null, solar: M.solar, parked: M.parked, extraLamps: M.edgeLamps,
   });
-  // treeOk (bỏ cây trong / sát lô trống) áp riêng ở đây — composeStatic chỉ lọc ở bước cuối nên kết quả như truyền vào; cây ước tính
-  // thêm lại cạnh cây IFC (task 10) dùng danh sách CHƯA lọc treeOk (cây dọc mọi đường quy hoạch, cả đường giáp lô trống)
+  // treeOk (bỏ cây trong / sát lô trống) áp riêng ở đây — composeStatic chỉ lọc ở bước cuối nên kết quả như truyền vào. Cây ước tính
+  // thêm lại cạnh cây IFC (task 10): cây vỉa hè ('street', placeTrees) dọc MỌI đường quy hoạch (cả đường giáp lô trống) không qua
+  // treeOk; mọi loại khác (park, wood, shore, osm, yard…) qua treeOk như trước task 10 — không phủ lô cây xanh / đất trống (ảnh có làng)
   const treesSite = st.trees;
   const trees = engineBuildings ? treesSite : treesSite.filter(t => M.treeOk(t.x, t.y));
+  const treesUoc = engineBuildings ? treesSite : treesSite.filter(t => t.kind === 'street' || M.treeOk(t.x, t.y));
   const inRing = ringAnchor(areaRing);
   const sources = { 'duong-nuoc': [], 'nha': [], 'cay-den': [], 'mat-phang': [], 'lo': [] };
   // cao độ mặt lô (đợt 1): caoDoLo = Map<mã lô, yCanh>; rỗng / không truyền → không nâng gì (byte như trước)
@@ -394,7 +396,9 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
     // trong lô có mô hình xưởng (mô hình tự có cây)
     if (cayUocTinh !== false) {
       const vungCam = (canh.lo || []).filter(l => M.skipLots.has(String(l.ma))).flatMap(l => lotToLocal(l, proj).rings);
-      const r = themCayUocTinh(cayDenIfc, treesSite.filter(t => inRing(t.x, t.y)), { vungCam, nangTai: nangMat });
+      // chân nhà khảo sát (nhà thật trên ảnh): bản dựng sản phẩm bỏ nhà khỏi composeStatic nên placeTrees không tránh được
+      const chanNha = M0.buildings.filter(b => b.source === 'survey').map(b => b.rings);
+      const r = themCayUocTinh(cayDenIfc, treesUoc.filter(t => inRing(t.x, t.y)), { vungCam, chanNha, nangTai: nangMat });
       sources['cay-den'].push(...r.sources);
       soCayUocTinh = r.soCay;
     } else sources['cay-den'].push(...cayDenIfc);

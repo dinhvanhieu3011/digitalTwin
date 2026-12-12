@@ -55,3 +55,11 @@ test('locCayUocTinh: 20.000 cây × 5.000 cây IFC chạy nhanh (lưới, không
   assert.ok(kq.length > 0 && kq.length < cay.length);
   for (const t of kq.slice(0, 300)) for (const [x, y] of ifc) assert.ok(Math.hypot(t.x - x, t.y - y) >= 6);
 });
+
+test('locCayUocTinh leCam: bỏ cả cây cách mép vùng cấm < leCam mét (chân nhà khảo sát + 1 m); ngoài lề giữ', () => {
+  const nha = [[0, 0], [10, 0], [10, 10], [0, 10]];
+  const cay = [{ x: 5, y: 5 }, { x: 10.6, y: 5 }, { x: 11.2, y: 5 }, { x: -0.5, y: -0.5 }, { x: -1, y: -1 }];
+  assert.deepEqual(locCayUocTinh(cay, { vungCam: [[nha]], leCam: 1 }), [cay[2], cay[4]]);
+  // không lề → như cũ
+  assert.deepEqual(locCayUocTinh(cay, { vungCam: [[nha]] }), [cay[1], cay[2], cay[3], cay[4]]);
+});

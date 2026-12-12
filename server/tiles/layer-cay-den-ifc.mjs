@@ -16,6 +16,9 @@ import { lampMaterial } from '../../src/scene/materials.js';
 import { hashSeed, rng } from '../../src/geo.js';
 import { locCayUocTinh } from './lam-dep.mjs';
 
+/** Lề quanh chân nhà khảo sát không đặt cây ước tính (m). */
+export const LE_CHAN_NHA = 1;
+
 /** Cao mặc định (m) khi kt[2] thiếu hoặc 0. */
 export const CAO_MAC_DINH = Object.freeze({ cay: 8, bui: 1.2, den: 12 });
 const BEN_COT = 0.28;     // nửa cạnh bệ cột: trục cột cách mép hộp bao 0,28 m (đo trên 09_ChieuSang.ifc)
@@ -152,19 +155,20 @@ function taoNguon(units, cay, mauDen, hinh) {
  * Cây ước tính của bộ dựng (placeTrees: dọc mọi đường quy hoạch, ven nước, mảng xanh, mép lô) → đơn vị cùng kiểu cây IFC (cùng ba
  * dáng tán + thân, cùng InstancedMesh của ô → lệnh vẽ không tăng), thêm vào nguồn IFC (task 10, quyết định của chủ dự án: thêm lại
  * cây ước tính trong lô và dọc mọi tuyến đường quy hoạch, kể cả chưa thi công). Bỏ cây cách cây / bụi IFC đang hiện < 6 m và cây
- * trong `vungCam` (lô đã có mô hình xưởng — mô hình có cây riêng). Đường, nước, chân nhà: placeTrees đã tránh.
+ * trong `vungCam` (lô đã có mô hình xưởng — mô hình có cây riêng) và cây cách chân nhà khảo sát (`chanNha`, [[vành]]) < LE_CHAN_NHA m
+ * (bản dựng sản phẩm không truyền nhà cho placeTrees). Đường, nước: placeTrees đã tránh. Đơn vị mang `kieu` = loại cây của placeTrees.
  * Dáng, hướng, cỡ, màu: theo băm toạ độ cây (ổn định, không phụ thuộc thứ tự); dáng như buildTrees (vỉa hè: tròn / hai tầng;
  * rừng: thêm tán cao thon). `nangTai(x, y)` (tuỳ chọn): cao độ mặt đất (m, lô được nâng). Đơn vị mang cờ `uoc: true`.
  * sources: kết quả cayDenIfcSources (null / [] / [nguồn]). → Source[] (một nguồn) và số cây ước tính đã thêm.
  */
-export function themCayUocTinh(sources, trees, { vungCam = [], nangTai = null } = {}) {
+export function themCayUocTinh(sources, trees, { vungCam = [], chanNha = [], nangTai = null } = {}) {
   let src = (sources ?? []).find(s => s.cay);
   if (!src) {
     const cay = mauCay();
     src = taoNguon([], cay, lampMaterial(), new Map());
   }
   const cayIfc = src.units.filter(u => u.loai === 'cay' || u.loai === 'bui').map(u => [u.x, u.y]);
-  const giu = locCayUocTinh(trees, { cayIfc, vungCam });
+  const giu = locCayUocTinh(locCayUocTinh(trees, { cayIfc, vungCam }), { vungCam: chanNha, leCam: LE_CHAN_NHA });
   const palette = PALETTE.trees;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
   const them = giu.map(t => {
@@ -176,7 +180,7 @@ export function themCayUocTinh(sources, trees, { vungCam = [], nangTai = null } 
     p.set(t.x, nangTai ? nangTai(t.x, t.y) : 0, -t.y);
     m.compose(p, q, s.set(sc * (0.9 + r() * 0.2), sc * (0.85 + r() * 0.35), sc * (0.9 + r() * 0.2)));
     c.set(palette[Math.floor(r() * palette.length)]).offsetHSL(0, 0, (Math.floor(r() * 3) - 1) * 0.03);
-    return { x: t.x, y: t.y, loai: 'cay', slot: 'tan' + dang, mat: m.toArray(), color: c.toArray(), uoc: true };
+    return { x: t.x, y: t.y, loai: 'cay', slot: 'tan' + dang, mat: m.toArray(), color: c.toArray(), uoc: true, kieu: t.kind };
   });
   const out = taoNguon([...src.units, ...them], src.cay, src.mauDen, src.hinh);
   return { sources: [out], soCay: them.length };
