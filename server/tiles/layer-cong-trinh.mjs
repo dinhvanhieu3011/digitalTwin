@@ -12,9 +12,9 @@
 // Tệp mẫu trên đĩa CHƯA nhân heSo; Asset.bbox ĐÃ nhân heSo (mét). Mỗi tệp mẫu chỉ đọc + phân tích một lần.
 import path from 'node:path';
 import * as THREE from 'three';
-import { Document, NodeIO, Logger, PropertyType, getBounds } from '@gltf-transform/core';
+import { Document, NodeIO, Logger, Primitive, PropertyType, getBounds } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshFeatures } from '@gltf-transform/extensions';
-import { copyToDocument, dedup, dequantize, meshopt } from '@gltf-transform/functions';
+import { convertPrimitiveToLines, convertPrimitiveToTriangles, copyToDocument, dedup, dequantize, meshopt } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
 import { placementToObject } from '../../src/saban/transform.js';
 import { groundOffset } from '../../src/saban/glb-util.js';
@@ -22,6 +22,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { loaiOf, validBbox } from '../../src/saban/placement-logic.js';
 import { writeLayer, encodeTile, LEAF_SIZE } from './layer-tiles.mjs';
 import { writeFeatureTable, MAX_LEAF_BYTES } from './gltf-out.mjs';
+import { phanLoaiNha } from '../../src/xem/nha.js';
 
 /** Tên vật liệu của hộp mức thô. */
 export const COARSE_MATERIAL = 'cong-trinh-tho';
@@ -303,8 +304,81 @@ function coarseBox(u, mat) {
 const COARSE_FEATURES = { name: FEATURE_NAME, ids: 'ctIndex', types: TYPES, rowsOf: o => o.userData.congTrinh ?? null, row: r => r };
 
 /**
- * GLB lá: mỗi mẫu chép một lần, mỗi chỗ đặt một bộ primitive (accessor dùng chung + _FEATURE_ID_0 riêng) dưới các node phẳng
- * mang ma trận đặt. Ảnh/vật liệu trùng giữa các mẫu gộp (dedup, giữ tên), nén meshopt như gltf-out ('high', vị trí 16 bit).
+ * Tên node/mesh của primitive gộp trong lá. Trang (src/xem/main.js laNha → phanLoaiNha của src/xem/nha.js) phân loại mesh theo tên
+ * vật liệu + tên mesh, xét các mesh cùng nút cha; mỗi primitive gộp là một node một mesh ngay dưới cảnh (GLTFLoader: một THREE.Mesh
+ * mang tên node, anh em là mọi primitive gộp khác của lá). Tiền tố `ct-` chặn việc lan "nhà" theo tên gốc giữa các anh em
+ * (phanLoaiNha); nhóm nhà mang từ `building` (laTenNha) nên là nhà kể cả khi vật liệu không có trong danh sách trắng; nhóm không phải
+ * nhà không mang từ cấu kiện nào và (do tách nhóm) không bao giờ có vật liệu nhà.
+ */
+export const TEN_GOP_NHA = 'ct-gop-building';
+export const TEN_GOP_KHAC = 'ct-gop-khac';
+
+/**
+ * Phân loại nhà của các primitive (có POSITION) của MỘT phần mẫu đúng như trang đã thấy ở bộ dựng trước khi gộp (mỗi chỗ đặt × mỗi
+ * phần một node tên mã chỗ đặt): mesh một primitive → GLTFLoader biến chính node thành Mesh mang tên node (= mã chỗ đặt, `ctTen`),
+ * nên chỉ vật liệu (và mã chỗ đặt) quyết định; mesh nhiều primitive → nhóm gồm các Mesh anh em tên `<tên mesh>_N` (tên mesh và tên
+ * gốc chung có tác dụng). → [boolean] theo thứ tự primitive.
+ */
+function nhaCuaPhan(tenMesh, vatLieu, ctTen) {
+  const S = THREE.PropertyBinding.sanitizeNodeName(tenMesh || 'mesh');
+  return vatLieu.length === 1
+    ? phanLoaiNha([{ ten: THREE.PropertyBinding.sanitizeNodeName(ctTen), vatLieu: vatLieu[0] }])
+    : phanLoaiNha(vatLieu.map((v, i) => ({ ten: `${S}_${i + 1}`, vatLieu: v })));
+}
+
+/** Khoá bộ thuộc tính đỉnh của primitive: tên:kiểu:kiểu thành phần[n] theo thứ tự tên (trừ _FEATURE_ID_0). */
+const attrKey = p => p.listSemantics().filter(s => s !== '_FEATURE_ID_0').sort()
+  .map(s => { const a = p.getAttribute(s); return `${s}:${a.getType()}:${a.getComponentType()}${a.getNormalized() ? 'n' : ''}`; }).join(',');
+
+/**
+ * Gộp nhóm `items` [{ prim, M (THREE.Matrix4 cảnh), k (số thứ tự chỗ đặt) }] (cùng vật liệu, chế độ vẽ, bộ thuộc tính) → MỘT primitive
+ * toạ độ cảnh: POSITION × M; NORMAL × ma trận pháp tuyến (nghịch đảo chuyển vị), chuẩn hoá; TANGENT xyz × M (chuẩn hoá), w đổi dấu khi
+ * det M < 0; thuộc tính khác chép nguyên. det < 0 (lật gương) → đảo thứ tự đỉnh tam giác. Chỉ số 32 bit khi > 65.535 đỉnh.
+ * `_FEATURE_ID_0` = k từng đỉnh (kiểu IdArray).
+ */
+function gopNhom(doc, buffer, { items, mode, material, sems }, IdArray) {
+  const count = p => p.getAttribute('POSITION').getCount();
+  const n = items.reduce((s, it) => s + count(it.prim), 0);
+  const m = items.reduce((s, it) => s + (it.prim.getIndices()?.getCount() ?? count(it.prim)), 0);
+  const idx = new (n > 65535 ? Uint32Array : Uint16Array)(m), fid = new IdArray(n);
+  const first = items[0].prim, out = new Map();
+  for (const s of sems) { const a = first.getAttribute(s); out.set(s, { a, arr: new (a.getArray().constructor)(n * a.getElementSize()) }); }
+  const nm = new THREE.Matrix3(), v = new THREE.Vector3(), e = [];
+  let v0 = 0, i0 = 0;
+  for (const { prim, M, k } of items) {
+    const c = count(prim), flip = M.determinant() < 0;
+    nm.getNormalMatrix(M);
+    for (const s of sems) {
+      const src = prim.getAttribute(s), { arr } = out.get(s), sz = src.getElementSize();
+      if (s === 'POSITION' || s === 'NORMAL' || s === 'TANGENT') {
+        for (let i = 0; i < c; i++) {
+          src.getElement(i, e);
+          v.set(e[0], e[1], e[2]);
+          if (s === 'POSITION') v.applyMatrix4(M); else if (s === 'NORMAL') v.applyMatrix3(nm).normalize(); else v.transformDirection(M);
+          const o = (v0 + i) * sz;
+          arr[o] = v.x; arr[o + 1] = v.y; arr[o + 2] = v.z;
+          if (sz === 4) arr[o + 3] = flip ? -e[3] : e[3];
+        }
+      } else arr.set(src.getArray().subarray(0, c * sz), v0 * sz);
+    }
+    fid.fill(k, v0, v0 + c);
+    const si = prim.getIndices(), ci = si ? si.getCount() : c;
+    for (let t = 0; t < ci; t++) idx[i0 + t] = v0 + (si ? si.getScalar(t) : t);
+    if (flip && mode === Primitive.Mode.TRIANGLES) for (let t = i0; t + 2 < i0 + ci; t += 3) { const x = idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = x; }
+    v0 += c; i0 += ci;
+  }
+  const p = doc.createPrimitive().setMode(mode).setMaterial(material)
+    .setIndices(doc.createAccessor().setType('SCALAR').setArray(idx).setBuffer(buffer))
+    .setAttribute('_FEATURE_ID_0', doc.createAccessor().setType('SCALAR').setArray(fid).setBuffer(buffer));
+  for (const [s, { a, arr }] of out) p.setAttribute(s, doc.createAccessor().setType(a.getType()).setArray(arr).setNormalized(a.getNormalized()).setBuffer(buffer));
+  return p;
+}
+
+/**
+ * GLB lá: mỗi mẫu chép một lần (hình, vật liệu, ảnh), ảnh/vật liệu trùng giữa các mẫu gộp (dedup, giữ tên); rồi mọi primitive của
+ * mọi chỗ đặt × phần CÙNG vật liệu, cùng phân loại nhà (nhaCuaPhan), cùng chế độ vẽ và bộ thuộc tính → MỘT primitive toạ độ cảnh
+ * (gopNhom; `_FEATURE_ID_0` theo đỉnh = số thứ tự chỗ đặt), mỗi primitive gộp một node + một mesh (TEN_GOP_NHA / TEN_GOP_KHAC) dưới
+ * cảnh, thứ tự nhóm = thứ tự gặp đầu tiên (chỗ đặt → phần → primitive). Nén meshopt như gltf-out ('high', vị trí 16 bit).
  * → { buf, bytes, bbox } (bbox hệ cảnh, đo trước lượng tử).
  */
 async function encodeLeaf(units) {
@@ -319,49 +393,57 @@ async function encodeLeaf(units) {
   const features = fx.createFeatures().addFeatureID(fx.createFeatureID().setFeatureCount(units.length).setAttribute(0).setPropertyTable(table));
   const IdArray = units.length <= 65535 ? Uint16Array : Float32Array;
   const copies = new Map(); // mẫu → Map<mesh nguồn, mesh mẫu trong lá>
-  units.forEach((u, k) => {
-    let tpl = copies.get(u.model);
-    if (!tpl) {
-      const src = u.model.doc;
-      for (const ext of src.getRoot().listExtensionsUsed()) {
-        if (SKIP_EXT.has(ext.extensionName)) continue;
-        const e = doc.createExtension(ext.constructor);
-        if (ext.isRequired()) e.setRequired(true);
-      }
-      const meshes = [...new Set(u.model.parts.map(p => p.mesh))];
-      const map = copyToDocument(doc, src, meshes);
-      tpl = new Map(meshes.map(m => [m, map.get(m)]));
-      copies.set(u.model, tpl);
+  for (const u of units) {
+    if (copies.has(u.model)) continue;
+    const src = u.model.doc;
+    for (const ext of src.getRoot().listExtensionsUsed()) {
+      if (SKIP_EXT.has(ext.extensionName)) continue;
+      const e = doc.createExtension(ext.constructor);
+      if (ext.isRequired()) e.setRequired(true);
     }
-    const P = placementMatrix(u.ct, u.proj, u.bbox, u.asset.heSo, u.nang);
-    const own = new Map(), ids = new Map();
-    for (const part of u.model.parts) {
-      let mesh = own.get(part.mesh);
-      if (!mesh) {
-        const t = tpl.get(part.mesh);
-        mesh = doc.createMesh(t.getName());
-        for (const p of t.listPrimitives()) {
-          const pos = p.getAttribute('POSITION');
-          if (!pos) continue;
-          const n = pos.getCount();
-          if (!ids.has(n)) ids.set(n, doc.createAccessor().setType('SCALAR').setArray(new IdArray(n).fill(k)).setBuffer(buffer));
-          mesh.addPrimitive(p.clone().setAttribute('_FEATURE_ID_0', ids.get(n)).setExtension('EXT_mesh_features', features));
-        }
-        own.set(part.mesh, mesh);
+    const meshes = [...new Set(u.model.parts.map(p => p.mesh))];
+    const map = copyToDocument(doc, src, meshes);
+    // dải / quạt → danh sách (gộp bằng nối chỉ số chỉ đúng với danh sách)
+    for (const m of meshes) {
+      for (const p of map.get(m).listPrimitives()) {
+        const mode = p.getMode();
+        if (mode === Primitive.Mode.TRIANGLE_STRIP || mode === Primitive.Mode.TRIANGLE_FAN) convertPrimitiveToTriangles(p);
+        else if (mode === Primitive.Mode.LINE_STRIP || mode === Primitive.Mode.LINE_LOOP) convertPrimitiveToLines(p);
       }
-      const m = new THREE.Matrix4().fromArray(part.matrix).premultiply(P);
-      scene.addChild(doc.createNode(String(u.ct.id)).setMesh(mesh).setMatrix(m.toArray()));
+    }
+    copies.set(u.model, new Map(meshes.map(m => [m, map.get(m)])));
+  }
+  await doc.transform(dedup({ propertyTypes: [PropertyType.TEXTURE, PropertyType.MATERIAL], keepUniqueNames: true }));
+  const groups = new Map(); // khoá → { items, mode, material, sems, nha }
+  const matId = new Map(root.listMaterials().map((x, i) => [x, i]));
+  units.forEach((u, k) => {
+    const tpl = copies.get(u.model);
+    const P = placementMatrix(u.ct, u.proj, u.bbox, u.asset.heSo, u.nang);
+    for (const part of u.model.parts) {
+      const t = tpl.get(part.mesh);
+      const prims = t.listPrimitives().filter(p => p.getAttribute('POSITION'));
+      const nha = nhaCuaPhan(t.getName(), prims.map(p => p.getMaterial()?.getName()), String(u.ct.id));
+      const M = new THREE.Matrix4().fromArray(part.matrix).premultiply(P);
+      prims.forEach((prim, i) => {
+        const material = prim.getMaterial(), key = `${matId.get(material) ?? -1}|${nha[i] ? 1 : 0}|${prim.getMode()}|${attrKey(prim)}`;
+        let g = groups.get(key);
+        if (!g) groups.set(key, g = { items: [], mode: prim.getMode(), material, sems: prim.listSemantics().filter(s => s !== '_FEATURE_ID_0').sort(), nha: nha[i] });
+        g.items.push({ prim, M, k });
+      });
     }
   });
-  // mesh mẫu chỉ là khuôn để clone
+  for (const g of groups.values()) {
+    const ten = g.nha ? TEN_GOP_NHA : TEN_GOP_KHAC;
+    const prim = gopNhom(doc, buffer, g, IdArray).setExtension('EXT_mesh_features', features);
+    scene.addChild(doc.createNode(ten).setMesh(doc.createMesh(ten).addPrimitive(prim)));
+  }
+  // mesh mẫu chỉ là khuôn để gộp
   for (const tpl of copies.values()) for (const t of tpl.values()) { t.listPrimitives().forEach(p => p.dispose()); t.dispose(); }
+  for (const a of root.listAccessors()) if (!a.listParents().some(x => x !== root)) a.dispose();
   for (const a of root.listAccessors()) a.setBuffer(buffer);
   for (const b of root.listBuffers()) if (b !== buffer) b.dispose();
   const bb = getBounds(scene);
-  await doc.transform(
-    dedup({ propertyTypes: [PropertyType.TEXTURE, PropertyType.MATERIAL], keepUniqueNames: true }),
-    meshopt({ encoder: MeshoptEncoder, level: 'high', quantizePosition: 16, quantizeColor: 16 }),
-  );
+  await doc.transform(meshopt({ encoder: MeshoptEncoder, level: 'high', quantizePosition: 16, quantizeColor: 16 }));
   const buf = Buffer.from(await (await getIO()).writeBinary(doc));
   return { buf, bytes: buf.length, bbox: { min: [...bb.min], max: [...bb.max] } };
 }

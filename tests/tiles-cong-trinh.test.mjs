@@ -18,6 +18,9 @@ import { placementToObject } from '../src/saban/transform.js';
 import { addBox, makeTiny, toGlb } from './helpers/make-glb.mjs';
 import { createStore } from '../server/store.mjs';
 import { makeEllipsoidProjection } from '../src/saban/proj.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder as MeshoptDecoder3 } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { phanLoaiNha } from '../src/xem/nha.js';
 
 const REAL = fileURLToPath(new URL('../data/du-an/songkhoai/', import.meta.url));
 const DATA = fileURLToPath(new URL('../data/', import.meta.url));
@@ -223,14 +226,12 @@ test('(e) cùng mẫu đặt nhiều lần → readModel gọi một lần mỗi
   assert.equal(leaf.rows.length, 22);
   assert.equal(leaf.doc.getRoot().listTextures().length, 1, 'một kết cấu dùng chung');
   assert.ok(leaf.buf.length < img.length + 200 * 1024, `lá ${leaf.buf.length} B ≈ một mẫu, không phải 20 bản`);
-  // 20 bản của mẫu big: mỗi bản một id đối tượng riêng, cùng accessor POSITION
+  // 20 bản của mẫu big: gộp thành MỘT primitive (cùng vật liệu), mỗi bản một id đối tượng riêng theo đỉnh
   const prims = primsOf(leaf.doc).filter(p => p.material === 'vo');
-  assert.equal(prims.length, 20);
-  assert.equal(new Set(prims.map(p => p.prim.getAttribute('POSITION'))).size, 1, 'POSITION dùng chung');
-  assert.deepEqual(prims.map(p => p.ids.length), Array(20).fill(1));
-  const ids = prims.map(p => p.ids[0]);
+  assert.equal(prims.length, 1);
+  const ids = prims[0].ids;
   assert.equal(new Set(ids).size, 20);
-  for (const p of prims) assert.ok(leaf.rows[p.ids[0]].ma_cho_dat.startsWith('ct-') && leaf.rows[p.ids[0]].ma_mo_hinh === 'mh-big');
+  for (const k of ids) assert.ok(leaf.rows[k].ma_cho_dat.startsWith('ct-') && leaf.rows[k].ma_mo_hinh === 'mh-big');
 });
 
 test('(f) lá: đỉnh mẫu sau đặt khớp T·R_y(−xoay)·S(tiLe)·T(0,groundOffset,0)·heSo (sai số = một bước lượng tử 16 bit)', async () => {
@@ -668,15 +669,16 @@ test('công trình trên lô có cao độ: luôn đặt ở z + yCanh (z là đ
     const out = {};
     for (const { t } of list) {
       if (!t.content || t.children) continue; // chỉ lá (bản đầy đủ)
-      const { doc } = await rowsOf(glbs.get(t.content.uri));
-      for (const p of primsOf(doc)) out[p.node.getName()] = Math.min(...p.verts.map(v => v.y));
+      const { doc, rows } = await rowsOf(glbs.get(t.content.uri));
+      for (const tg of trisOf(doc)) { const id = rows[tg.fid].ma_cho_dat; out[id] = Math.min(out[id] ?? Infinity, tg.a.y, tg.b.y, tg.c.y); }
     }
     return out;
   };
   const truoc = await dayCua(null), rong = await dayCua(new Map()), sau = await dayCua(new Map([['CN-01', 0.5], ['CN-02', 2.5]]));
   assert.deepEqual(Object.keys(truoc).sort(), ['ct-0', 'ct-2', 'ct-am', 'ct-h', 'ct-k', 'ct-n']);
   assert.deepEqual(rong, truoc, 'bảng rỗng: như không truyền');
-  const tol = 1e-3;
+  // sau gộp: một primitive toạ độ cảnh cho cả lá (x 10..270 m) → một bước lượng tử POSITION 16 bit = nửa cạnh 130 / 32767 ≈ 4 mm
+  const tol = 130 / 32767;
   near(truoc['ct-0'], 0, tol); near(truoc['ct-am'], -3.1, tol);
   near(sau['ct-0'], 0.5, tol, 'z = 0 trên lô yCanh 0,5');
   near(sau['ct-am'], -0.6, tol, 'z = −3,1 trên lô yCanh 2,5 → z + yCanh, không phải −3,1');
@@ -684,4 +686,273 @@ test('công trình trên lô có cao độ: luôn đặt ở z + yCanh (z là đ
   near(sau['ct-n'], 1.2, tol, 'không thuộc lô');
   near(sau['ct-2'], 2.5, tol, 'lô đầu không có trong bảng → dùng lô thứ hai');
   near(sau['ct-h'], 0.5, tol, 'cả hai lô có: dùng lô đầu');
+});
+
+// ---------------- gộp primitive cùng vật liệu trong lá (task 9) ----------------
+// Mẫu GLB cho test gộp: parts = [{ node, mesh, prims: [{ mat, size, at }], scale?, rotation?, translation? }]; mỗi prim là một hộp
+// 24 đỉnh có NORMAL hướng ra ngoài, tam giác ngược chiều kim đồng hồ nhìn từ ngoài (đúng quy ước glTF). Vật liệu theo tên, tạo một lần.
+const FACES = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]],
+  [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]]];
+function hopPrim(doc, buffer, size, at) {
+  const h = size.map(v => v / 2), c = at.map((v, k) => v + h[k]);
+  const P = [], N = [], I = [];
+  for (const [n, u, v] of FACES) {
+    const b = P.length / 3;
+    for (const [su, sv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      for (let k = 0; k < 3; k++) P.push(c[k] + n[k] * h[k] + su * u[k] * h[k] + sv * v[k] * h[k]);
+      N.push(...n);
+    }
+    I.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  }
+  return doc.createPrimitive()
+    .setAttribute('POSITION', doc.createAccessor().setType('VEC3').setArray(new Float32Array(P)).setBuffer(buffer))
+    .setAttribute('NORMAL', doc.createAccessor().setType('VEC3').setArray(new Float32Array(N)).setBuffer(buffer))
+    .setIndices(doc.createAccessor().setType('SCALAR').setArray(new Uint16Array(I)).setBuffer(buffer));
+}
+async function gopGlb(parts) {
+  const doc = new Document();
+  doc.setLogger(new Logger(Logger.Verbosity.SILENT));
+  const buffer = doc.createBuffer();
+  const scene = doc.createScene('s');
+  const mats = new Map();
+  const matOf = ten => {
+    if (!mats.has(ten)) mats.set(ten, doc.createMaterial(ten).setBaseColorFactor([0.2 + 0.1 * mats.size, 0.5, 0.3, 1]));
+    return mats.get(ten);
+  };
+  for (const p of parts) {
+    const mesh = doc.createMesh(p.mesh ?? p.node);
+    for (const q of p.prims) mesh.addPrimitive(hopPrim(doc, buffer, q.size, q.at).setMaterial(matOf(q.mat)));
+    const node = doc.createNode(p.node).setMesh(mesh);
+    if (p.translation) node.setTranslation(p.translation);
+    if (p.rotation) node.setRotation(p.rotation);
+    if (p.scale) node.setScale(p.scale);
+    scene.addChild(node);
+  }
+  return toGlb(doc);
+}
+const hopBbox = (min, max) => ({ x: max[0] - min[0], y: max[1] - min[1], z: max[2] - min[2], min, max });
+/** Lá (tile không con) của lớp → [{ uri, doc, rows, buf }]. */
+async function leavesOf(info) {
+  const { glbs, list } = await checkLayer(info);
+  const out = [];
+  for (const { t } of list) if (t.content && !t.children) out.push({ uri: t.content.uri, buf: glbs.get(t.content.uri), ...(await rowsOf(glbs.get(t.content.uri))) });
+  return out;
+}
+/** Tam giác (hệ cảnh) của mọi primitive: { a, b, c, n (NORMAL thô của đỉnh a), fid, material, prim, node }. */
+function trisOf(doc) {
+  const out = [];
+  for (const node of doc.getRoot().listNodes()) {
+    const mesh = node.getMesh();
+    if (!mesh) continue;
+    const m = new THREE.Matrix4().fromArray(node.getWorldMatrix());
+    for (const prim of mesh.listPrimitives()) {
+      const pos = prim.getAttribute('POSITION'), nor = prim.getAttribute('NORMAL'), fa = prim.getAttribute('_FEATURE_ID_0'), idx = prim.getIndices();
+      const vi = i => (idx ? idx.getScalar(i) : i), e = [];
+      const V = i => new THREE.Vector3().fromArray(pos.getElement(i, e)).applyMatrix4(m);
+      for (let t = 0, n = idx ? idx.getCount() : pos.getCount(); t < n; t += 3) {
+        const [i0, i1, i2] = [vi(t), vi(t + 1), vi(t + 2)];
+        out.push({ a: V(i0), b: V(i1), c: V(i2), n: nor ? new THREE.Vector3().fromArray(nor.getElement(i0, [])) : null, fid: fa?.getScalar(i0), material: prim.getMaterial()?.getName(), prim, node });
+      }
+    }
+  }
+  return out;
+}
+const normalOf = t => new THREE.Vector3().subVectors(t.b, t.a).cross(new THREE.Vector3().subVectors(t.c, t.a)).normalize();
+const areaOf = t => new THREE.Vector3().subVectors(t.b, t.a).cross(new THREE.Vector3().subVectors(t.c, t.a)).length() / 2;
+/** Như laNha của trang (src/xem/main.js): phanLoaiNha trên các mesh cùng nút cha → Map<mesh, boolean>. */
+function laNhaTrang(root) {
+  const out = new Map();
+  root.traverse(o => {
+    if (!o.isMesh || out.has(o)) return;
+    const ds = (o.parent?.children ?? [o]).filter(m => m.isMesh);
+    phanLoaiNha(ds.map(m => ({ ten: m.name, vatLieu: m.material?.name }))).forEach((v, k) => out.set(ds[k], v));
+  });
+  return out;
+}
+async function gltfScene(buf) {
+  const l = new GLTFLoader();
+  l.setMeshoptDecoder(MeshoptDecoder3);
+  return (await l.parseAsync(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '')).scene;
+}
+
+// mẫu 4 phần 2 vật liệu (một phần có 2 primitive), cạnh 40 m; 3 chỗ đặt khác xoay / tỉ lệ trong một lá
+const MAU4 = [
+  { node: 'Khoi_a', prims: [{ mat: 'son_do', size: [10, 6, 10], at: [0, 0, -10] }] },
+  { node: 'Khoi_b', prims: [{ mat: 'son_xanh', size: [8, 3, 8], at: [20, 0, -30] }, { mat: 'son_do', size: [4, 9, 4], at: [30, 0, -40] }], translation: [0, 0, 5] },
+  { node: 'Khoi_c', prims: [{ mat: 'son_xanh', size: [6, 2, 6], at: [-5, 0, -5] }], rotation: [0, Math.SQRT1_2, 0, Math.SQRT1_2] },
+];
+const MAU4_BBOX = hopBbox([-5, 0, -40], [34, 9, 5]);
+const CT3 = [ct('ct-g1', 'mh-g', 50, 50), ct('ct-g2', 'mh-g', 150, 60, { xoay: 90, tiLe: 1.5 }), ct('ct-g3', 'mh-g', 100, 200, { xoay: 200, z: 2 })];
+async function dungMau4(congTrinh = CT3) {
+  const buf = await gopGlb(MAU4);
+  const a = { id: 'mh-g', ten: 'Gộp', loai: 'cong-trinh', file: 'g.glb', bbox: MAU4_BBOX, heSo: 1 };
+  return buildCongTrinhLayer({ thuVien: [a], congTrinh }, { proj: P, readModel: reader({ 'g.glb': buf }).readModel, outDir: await tmpDir() });
+}
+/** Hộp bao hệ cảnh của mẫu MAU4 ở chỗ đặt c (đỉnh mẫu × ma trận nút × placementMatrix). */
+async function hopMongDoi(c) {
+  const doc = await (await io()).readBinary(new Uint8Array(await gopGlb(MAU4)));
+  const P0 = placementMatrix(c, P, MAU4_BBOX, 1);
+  const b = new THREE.Box3();
+  for (const node of doc.getRoot().listNodes()) {
+    const m = new THREE.Matrix4().fromArray(node.getWorldMatrix()).premultiply(P0);
+    for (const prim of node.getMesh().listPrimitives()) { const pos = prim.getAttribute('POSITION'); for (let i = 0; i < pos.getCount(); i++) b.expandByPoint(new THREE.Vector3().fromArray(pos.getElement(i, [])).applyMatrix4(m)); }
+  }
+  return b;
+}
+
+test('gộp: 3 chỗ đặt cùng mẫu 4 phần 2 vật liệu → lá có đúng 2 primitive (mỗi vật liệu một)', async () => {
+  const leaves = await leavesOf(await dungMau4());
+  assert.equal(leaves.length, 1, 'ba chỗ đặt trong một lá');
+  const prims = primsOf(leaves[0].doc);
+  assert.equal(prims.length, 2, `2 primitive, có ${prims.length}`);
+  assert.deepEqual(prims.map(p => p.material).sort(), ['son_do', 'son_xanh']);
+  for (const p of prims) assert.deepEqual([...p.ids].sort(), [0, 1, 2], `${p.material}: mang đỉnh của cả ba chỗ đặt`);
+});
+
+test('gộp: số tam giác không đổi; hộp bao từng chỗ đặt (lọc theo _FEATURE_ID_0) khớp vị trí đặt ± 0,02 m', async () => {
+  const [leaf] = await leavesOf(await dungMau4());
+  const tris = trisOf(leaf.doc);
+  assert.equal(tris.length, 4 * 12 * CT3.length, 'mẫu 4 hộp × 12 tam giác × 3 chỗ đặt');
+  for (const [k, c] of CT3.entries()) {
+    assert.equal(leaf.rows[k].ma_cho_dat, c.id);
+    const got = new THREE.Box3();
+    for (const t of tris) if (t.fid === k) [t.a, t.b, t.c].forEach(v => got.expandByPoint(v));
+    assert.equal(tris.filter(t => t.fid === k).length, 48, `${c.id}: 48 tam giác`);
+    const want = await hopMongDoi(c);
+    nearBox(got, want.min.toArray(), want.max.toArray(), 0.02, c.id);
+  }
+});
+
+test('gộp: _FEATURE_ID_0 dày 0..n−1, bảng thuộc tính giữ nguyên hàng và thứ tự', async () => {
+  const [leaf] = await leavesOf(await dungMau4());
+  assert.deepEqual(leaf.rows, CT3.map(c => ({ ma_cho_dat: c.id, ma_mo_hinh: 'mh-g', ten_mo_hinh: 'Gộp', loai: 'cong-trinh' })));
+  const prims = primsOf(leaf.doc);
+  assert.deepEqual([...new Set(prims.flatMap(p => p.ids))].sort(), [0, 1, 2]);
+  for (const p of prims) {
+    assert.equal(p.featureCount, 3, 'EXT_mesh_features: featureCount = số chỗ đặt');
+    const fid = p.prim.getExtension('EXT_mesh_features').listFeatureIDs()[0];
+    assert.equal(fid.getAttribute(), 0);
+    assert.ok(fid.getPropertyTable(), 'trỏ bảng thuộc tính');
+    // mỗi tam giác thuộc trọn một chỗ đặt (ba đỉnh cùng id)
+    const fa = p.prim.getAttribute('_FEATURE_ID_0'), idx = p.prim.getIndices();
+    for (let t = 0; t < idx.getCount(); t += 3) {
+      const f0 = fa.getScalar(idx.getScalar(t));
+      assert.ok(fa.getScalar(idx.getScalar(t + 1)) === f0 && fa.getScalar(idx.getScalar(t + 2)) === f0, 'tam giác không trộn chỗ đặt');
+    }
+  }
+});
+
+test('gộp: pháp tuyến sau xoay 90° chỉ đúng hướng (mặt trên vẫn +y, mặt hướng đông của mẫu xoay thành hướng bắc)', async () => {
+  // hộp dài 10 (Đông–Tây) × cao 4 × sâu 2; mặt Đông 4 × 2 = 8 m². xoay 270 (la bàn) = quay 90° ngược chiều kim đồng hồ:
+  // Đông → Bắc (cảnh −z), Bắc → Tây. tiLe 2: mặt Đông thành 8 × 2 × 2 = 32 m², mặt trên 10 × 2 × 4 = 80 m².
+  const buf = await gopGlb([{ node: 'Hop', prims: [{ mat: 'vo', size: [10, 4, 2], at: [0, 0, -2] }] }]);
+  const a = { id: 'mh-n', ten: 'N', loai: 'cong-trinh', file: 'n.glb', bbox: hopBbox([0, 0, -2], [10, 4, 0]), heSo: 1 };
+  const info = await buildCongTrinhLayer({ thuVien: [a], congTrinh: [ct('ct-n', 'mh-n', 20, 20, { xoay: 270, tiLe: 2 }), ct('ct-n2', 'mh-n', 60, 20)] }, { proj: P, readModel: reader({ 'n.glb': buf }).readModel, outDir: await tmpDir() });
+  const [leaf] = await leavesOf(info);
+  // đã nhân sẵn ma trận đặt: nút không còn quay (chỉ còn dời + tỉ lệ đều của lượng tử) → NORMAL trong tệp là hướng trong cảnh
+  for (const node of leaf.doc.getRoot().listNodes()) {
+    const m = node.getWorldMatrix();
+    for (const k of [1, 2, 4, 6, 8, 9]) near(m[k], 0, 1e-9, `${node.getName()}: không quay`);
+    assert.ok(m[0] > 0 && Math.abs(m[0] - m[5]) < 1e-9 && Math.abs(m[0] - m[10]) < 1e-9, 'tỉ lệ đều, dương');
+  }
+  const tris = trisOf(leaf.doc).filter(t => t.fid === 0);
+  assert.equal(tris.length, 12);
+  for (const t of tris) {
+    near(t.n.length(), 1, 0.02, 'NORMAL đã chuẩn hoá');
+    assert.ok(t.n.dot(normalOf(t)) > 0.99, `NORMAL ${t.n.toArray()} khớp chiều tam giác ${normalOf(t).toArray()}`);
+  }
+  const dt = dir => tris.filter(t => t.n.dot(new THREE.Vector3(...dir)) > 0.99).reduce((s, t) => s + areaOf(t), 0);
+  near(dt([0, 1, 0]), 80, 0.5, 'mặt trên +y');
+  near(dt([0, 0, -1]), 32, 0.5, 'mặt Đông của mẫu → hướng Bắc (cảnh −z)');
+  near(dt([-1, 0, 0]), 160, 0.5, 'mặt Bắc của mẫu (10 × 4 × tiLe²) → hướng Tây');
+});
+
+test('gộp: mẫu lật gương (tiLe âm một trục / ma trận det < 0) → tam giác vẫn quay mặt ra ngoài', async () => {
+  // nút mẫu có tỉ lệ (−1, 1, 1) → định thức ma trận đặt âm (tiLe < 0 bị placementMatrix đưa về 1 nên gương chỉ đến từ tệp mẫu)
+  const buf = await gopGlb([
+    { node: 'Guong', prims: [{ mat: 'vo', size: [6, 3, 4], at: [2, 0, -4] }], scale: [-1, 1, 1] },
+    { node: 'Thuong', prims: [{ mat: 'vo', size: [2, 2, 2], at: [10, 0, -2] }] },
+  ]);
+  const a = { id: 'mh-m', ten: 'M', loai: 'cong-trinh', file: 'm.glb', bbox: hopBbox([-8, 0, -4], [12, 3, 0]), heSo: 1 };
+  const info = await buildCongTrinhLayer({ thuVien: [a], congTrinh: [ct('ct-m', 'mh-m', 30, 30, { xoay: 30 })] }, { proj: P, readModel: reader({ 'm.glb': buf }).readModel, outDir: await tmpDir() });
+  const [leaf] = await leavesOf(info);
+  const prims = primsOf(leaf.doc);
+  assert.equal(prims.length, 1, 'hai phần cùng vật liệu → một primitive (cả phần gương)');
+  assert.ok(prims[0].node.getWorldMatrix()[0] > 0, 'nút không lật gương');
+  const tris = trisOf(leaf.doc);
+  assert.equal(tris.length, 24);
+  // tâm hai hộp (trong tệp, sau ma trận nút) → hệ cảnh; mỗi tam giác thuộc hộp có tâm gần hơn và phải quay ra xa tâm đó
+  const P0 = placementMatrix(ct('ct-m', 'mh-m', 30, 30, { xoay: 30 }), P, a.bbox, 1);
+  const tams = [[-5, 1.5, -2], [11, 1, -1]].map(v => new THREE.Vector3(...v).applyMatrix4(P0));
+  const tamTg = t => new THREE.Vector3().add(t.a).add(t.b).add(t.c).divideScalar(3);
+  const dem = [0, 0];
+  for (const t of tris) {
+    const g = tamTg(t).distanceTo(tams[0]) < tamTg(t).distanceTo(tams[1]) ? 0 : 1;
+    dem[g]++;
+    assert.ok(normalOf(t).dot(tamTg(t).sub(tams[g])) > 0, `hộp ${g}: tam giác quay mặt ra ngoài (thứ tự đỉnh)`);
+    assert.ok(t.n.dot(normalOf(t)) > 0.99, `hộp ${g}: NORMAL cùng chiều mặt`);
+  }
+  assert.deepEqual(dem, [12, 12]);
+});
+
+test('gộp: phần là nhà và phần không phải nhà cùng vật liệu KHÔNG gộp chung; tên giữ cho phanLoaiNha phân loại như trước', async () => {
+  // Phân loại trước gộp (đo trên bộ dựng cũ: mỗi chỗ đặt × mỗi phần một nút `ct-…`). GLTFLoader: mesh MỘT primitive thành chính nút
+  // (tên mesh bị tên nút `ct-…` thay) → chỉ còn vật liệu quyết định; mesh NHIỀU primitive → nhóm `ct-…` gồm các mesh anh em mang tên
+  // mesh + `_N` → tên mesh và tên gốc chung có tác dụng. Vậy: A (Building_main, 2 primitive) nhà theo tên; E (Building_x, 1 primitive
+  // concrete) KHÔNG phải nhà; B (pavement) không; C (shed: concrete + roof_red) nhà cả hai (tên gốc chung); D (roof_red) nhà.
+  const buf = await gopGlb([
+    { node: 'A', mesh: 'Building_main', prims: [{ mat: 'concrete', size: [10, 5, 10], at: [0, 0, -10] }, { mat: 'son_xam', size: [10, 1, 10], at: [0, 5, -10] }] },
+    { node: 'B', mesh: 'pavement', prims: [{ mat: 'concrete', size: [20, 1, 20], at: [20, 0, -20] }] },
+    { node: 'C', mesh: 'shed', prims: [{ mat: 'concrete', size: [4, 3, 4], at: [0, 0, -30] }, { mat: 'roof_red', size: [5, 1, 5], at: [0, 3, -30] }] },
+    { node: 'D', mesh: 'canopy_x', prims: [{ mat: 'roof_red', size: [3, 1, 3], at: [12, 4, -3] }] },
+    { node: 'E', mesh: 'Building_x', prims: [{ mat: 'concrete', size: [3, 3, 3], at: [30, 0, -3] }] },
+  ]);
+  const a = { id: 'mh-nha', ten: 'Nhà', loai: 'cong-trinh', file: 'nha.glb', bbox: hopBbox([0, 0, -30], [40, 6, 0]), heSo: 1 };
+  const info = await buildCongTrinhLayer({ thuVien: [a], congTrinh: [ct('ct-1', 'mh-nha', 30, 30), ct('ct-2', 'mh-nha', 100, 30, { xoay: 45 })] }, { proj: P, readModel: reader({ 'nha.glb': buf }).readModel, outDir: await tmpDir() });
+  const [leaf] = await leavesOf(info);
+  const prims = primsOf(leaf.doc);
+  assert.equal(prims.length, 4, 'concrete nhà (A, C), concrete không nhà (B, E), son_xam, roof_red');
+  assert.equal(prims.filter(p => p.material === 'concrete').length, 2, 'concrete tách nhà / không nhà');
+  // trang: GLTFLoader thật + phanLoaiNha trên mesh cùng cha (như laNha)
+  const scene = await gltfScene(leaf.buf);
+  const cls = laNhaTrang(scene);
+  let nha = 0, khac = 0;
+  for (const [m, v] of cls) { const n = (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; if (v) nha += n; else khac += n; }
+  // trước gộp, mỗi chỗ đặt: A 24 + C 24 + D 12 = 60 tam giác nhà; B 12 + E 12 = 24 không (bộ dựng cũ đo được 120 / 48)
+  assert.equal(nha, 2 * 60, 'tam giác là nhà như trước');
+  assert.equal(khac, 2 * 24, 'tam giác không phải nhà như trước');
+  for (const [m, v] of cls) if (!v) assert.equal(m.material.name, 'concrete');
+});
+
+test('gộp: trên 65.535 đỉnh dùng chỉ số 32 bit', async () => {
+  // mẫu 40.002 đỉnh riêng biệt (13.334 tam giác không chung đỉnh); hai chỗ đặt → 80.004 đỉnh trong một primitive
+  const doc = new Document();
+  doc.setLogger(new Logger(Logger.Verbosity.SILENT));
+  const buffer = doc.createBuffer();
+  const T = 13334, pos = new Float32Array(T * 9);
+  for (let t = 0; t < T; t++) {
+    const x = (t % 120) * 0.5, z = -Math.floor(t / 120) * 0.5;
+    pos.set([x, 0, z, x + 0.4, 0, z, x, 0.3 + (t % 7) * 0.01, z - 0.4], t * 9);
+  }
+  const prim = doc.createPrimitive().setAttribute('POSITION', doc.createAccessor().setType('VEC3').setArray(pos).setBuffer(buffer))
+    .setMaterial(doc.createMaterial('vo'));
+  doc.createScene('s').addChild(doc.createNode('Luoi').setMesh(doc.createMesh('luoi').addPrimitive(prim)));
+  const buf = await toGlb(doc);
+  const a = { id: 'mh-l', ten: 'L', loai: 'cong-trinh', file: 'l.glb', bbox: hopBbox([0, 0, -56], [60, 0.4, 0]), heSo: 1 };
+  const info = await buildCongTrinhLayer({ thuVien: [a], congTrinh: [ct('ct-l1', 'mh-l', 20, 20), ct('ct-l2', 'mh-l', 100, 20)] }, { proj: P, readModel: reader({ 'l.glb': buf }).readModel, outDir: await tmpDir() });
+  const [leaf] = await leavesOf(info);
+  const prims = primsOf(leaf.doc);
+  assert.equal(prims.length, 1);
+  const p = prims[0].prim;
+  assert.ok(p.getAttribute('POSITION').getCount() > 65535, `${p.getAttribute('POSITION').getCount()} đỉnh`);
+  assert.equal(p.getIndices().getComponentType(), 5125, 'UNSIGNED_INT');
+  assert.equal(p.getIndices().getCount(), 2 * T * 3);
+  assert.ok(p.getIndices().getArray().some(v => v > 65535), 'có chỉ số > 65.535');
+});
+
+test('gộp: cùng đầu vào → cùng byte ra', async () => {
+  const outs = [];
+  for (let k = 0; k < 2; k++) outs.push(await leavesOf(await dungMau4([...CT3, ct('ct-g4', 'mh-g', 80, 120, { xoay: 333, tiLe: 0.7 })])));
+  assert.equal(outs[0].length, outs[1].length);
+  outs[0].forEach((l, i) => { assert.equal(l.uri, outs[1][i].uri); assert.ok(l.buf.equals(outs[1][i].buf), l.uri); });
 });
