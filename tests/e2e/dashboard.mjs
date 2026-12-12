@@ -273,15 +273,24 @@ try {
     await doiChe('Ngầm', 'ngam');
     let co = await dangCo();
     check(MA_NGAM.every(m => co.includes(`ngam-${m}`)) && co.filter(l => l.startsWith('ngam-')).length === MA_NGAM.length && !co.some(l => l.startsWith('qh-')), `lopDangCo có ${MA_NGAM.length} lớp ngam-*, chưa có qh-*: ${co.join(', ')}`);
+    check(MA_NGAM.length === 7, `bản dựng có đủ 7 bộ môn (${MA_NGAM.length})`);
     const tkNgam = await thongKe();
-    console.log(`  · 3D: ${tk3d.calls} lệnh, ${tk3d.tri} tam giác → Ngầm: ${tkNgam.calls} lệnh, ${tkNgam.tri} tam giác`);
-    check(tkNgam.tri !== tk3d.tri, `số tam giác vẽ đổi so với 3D (${tk3d.tri} → ${tkNgam.tri})`);
-    const tamGiacNgam = await page.evaluate(() => { let n = 0; for (const [k, t] of Object.entries(window.xem.tiles)) if (/^(ngam|qh)-/.test(k)) t?.forEachLoadedModel(sc => { if (sc.parent) sc.traverse(o => { if (o.isMesh) n += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); }); }); return Math.round(n); });
-    check(tamGiacNgam > 100_000, `tam giác của các lớp ngầm đang hiện: ${tamGiacNgam}`);
+    // Không so số tam giác vẽ của khung với 3D: ở Ngầm nhà bị ẩn và bóng đổ tắt (bỏ cả lượt vẽ bản đồ bóng) nên số này GIẢM
+    // (1,73 → ~1,3 triệu), mà so được hay không phụ thuộc cả hai việc đó. Kiểm trực tiếp phần ngầm: mỗi lớp ngam-* có hình trong cảnh.
+    console.log(`  · 3D: ${tk3d.calls} lệnh, ${tk3d.tri} tam giác → Ngầm: ${tkNgam.calls} lệnh, ${tkNgam.tri} tam giác (khung, gồm bóng)`);
+    const tgLop = await page.evaluate(() => Object.fromEntries(Object.entries(window.xem.tiles).filter(([k]) => /^ngam-/.test(k)).map(([k, t]) => {
+      let n = 0; t.forEachLoadedModel(sc => { if (sc.parent) sc.traverse(o => { if (o.isMesh && o.visible) n += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); }); });
+      return [k, Math.round(n)];
+    })));
+    const tamGiacNgam = Object.values(tgLop).reduce((a, b) => a + b, 0);
+    check(Object.keys(tgLop).length === 7 && Object.values(tgLop).every(n => n > 1000) && tamGiacNgam > 100_000, `hình các lớp ngầm có trong cảnh: ${tamGiacNgam} tam giác, mỗi lớp > 1000 (${Object.entries(tgLop).map(([k, n]) => k.slice(5) + ' ' + n).join(', ')})`);
+    check(await page.evaluate(() => window.xem.stage.sun.castShadow === false), 'Ngầm: đổ bóng tắt (sun.castShadow === false)');
     const matNgam = await matDat();
     const sai = matNgam.filter(m => { const g = base3d.find(b => b.uuid === m.uuid); return g && Math.abs(m.opacity - g.opacity * 0.25) > 1e-6; });
     const soSoSanh = matNgam.filter(m => base3d.some(b => b.uuid === m.uuid)).length;
     check(soSoSanh > 3 && sai.length === 0, `vật liệu mặt đất opacity ×0,25 (${soSoSanh} vật liệu so sánh${sai.length ? '; sai: ' + sai.map(m => `${m.ten}=${m.opacity}`).join(',') : ''})`);
+    const anhNgam = matNgam.filter(m => m.anh);
+    check(anhNgam.length > 0 && anhNgam.every(m => m.blending === 5 /* THREE.CustomBlending */) && base3d.filter(m => m.anh).every(m => m.blending !== 5), `ảnh vệ tinh ở Ngầm: ${anhNgam.length} ô dùng CustomBlending (3D: blending ${base3d.find(m => m.anh).blending}) → bước khôi phục ở L không tầm thường`);
     const nhaNgam = await nhaMesh();
     check(nhaNgam.n > 0 && nhaNgam.hien === 0, `nhà ẩn (${nhaNgam.hien}/${nhaNgam.n} mesh còn hiện)`);
     await chieuCam(mx, my, mz, 140, 8); await settle(page, 6); await idle(page); await settle(page, 6); // nhìn từ trên xuống tuyến thử: ống chạy dọc đường
@@ -345,7 +354,7 @@ try {
     // "Một tuyến": s cuối ≤ 1,2 × nhịp hình chiếu của chính tuyến lên ab (tuyến lấy cả cạnh có trung điểm cách ab ≤ 15 m nên có thể thò ra
     // ngoài hai đầu ab; so với |ab| sẽ sai. Cạnh song song cộng dồn thì s cuối gấp nhiều lần nhịp hình chiếu → bắt được).
     const mangMc = locTheoQuyHoach(await graph(mc.boMon), (await tt()).qh);
-    const ab = [[aP[0], -aP[1]], [bP[0], -bP[1]]], tuyenMc = tuyenGan(mangMc, ab[0], ab[1]);
+    const ab = [[mc.a[0], -mc.a[1]], [mc.b[0], -mc.b[1]]], tuyenMc = tuyenGan(mangMc, ab[0], ab[1]);
     const nutMc = new Map(mangMc.nut.map(n => [n.id, n])), canhMc = new Map(mangMc.canh.map(c => [c.id, c]));
     const dAb = Math.hypot(ab[1][0] - ab[0][0], ab[1][1] - ab[0][1]), chieuAb = n => ((n.x - ab[0][0]) * (ab[1][0] - ab[0][0]) + (n.y - ab[0][1]) * (ab[1][1] - ab[0][1])) / dAb;
     const hc = tuyenMc.canh.flatMap(id => [canhMc.get(id).a, canhMc.get(id).b].map(i => chieuAb(nutMc.get(i)))), nhip = Math.max(...hc) - Math.min(...hc);
@@ -398,13 +407,21 @@ try {
     await page.waitForFunction(() => window.xem.cauNoi.get().phanHe === 'dat-dai', null, { timeout: 30_000 });
     await settle(page, 4);
     await doiChe('Mặt cắt', 'mat-cat');
+    check(await page.evaluate(() => window.xem.stage.sun.castShadow === true), 'Mặt cắt: đổ bóng bật (chỉ Ngầm tắt)');
+    // đặt hai điểm thật dọc cạnh cấp nước đã làm (như J) → có mặt phẳng cắt, rồi mới thu hẹp
+    await page.evaluate(([a, b]) => { window.xem.matCat.bam([a[0], a[1], 0.3]); window.xem.matCat.bam([b[0], b[1], 0.3]); }, [aP, bP]);
+    await cho(() => { const m = window.xem.cauNoi.get().matCat; return m && m.b && !m.dangTinh && (m.tracDoc || m.thongBao); }, null, 120_000);
+    check(await page.evaluate(() => window.xem.stage.renderer.clippingPlanes.length) === 1, 'L: trước khi thu hẹp, đã đặt 2 điểm → clippingPlanes.length === 1');
     await page.setViewportSize(NARROW);
     await page.waitForFunction(() => document.getElementById('hep').hidden === false, null, { timeout: 30_000 });
     await settle(page, 6);
-    check(await page.evaluate(() => window.xem.stage.renderer.clippingPlanes.length) === 0 && (await tt()).che === 'mat-cat', 'hẹp 1440 ở Mặt cắt: bỏ cắt, vẫn nhớ chế độ');
+    const hep = await page.evaluate(() => ({ cat: window.xem.stage.renderer.clippingPlanes.length, mc: window.xem.cauNoi.get().matCat, che: window.xem.cauNoi.get().cheDoNhin }));
+    check(hep.cat === 0 && hep.mc === null && hep.che === 'mat-cat', `hẹp 1440 ở Mặt cắt: bỏ cắt (${hep.cat}), matCat ${hep.mc}, vẫn nhớ chế độ ${hep.che}`);
     await page.setViewportSize(VIEW_NGAM);
     await page.waitForFunction(() => document.getElementById('hep').hidden === true && document.getElementById('dashboard').hidden === false, null, { timeout: 30_000 });
     await settle(page, 6); await idle(page);
+    const rong = await page.evaluate(() => ({ cat: window.xem.stage.renderer.clippingPlanes.length, mc: window.xem.cauNoi.get().matCat }));
+    check(rong.cat === 0 && rong.mc === null, `rộng lại: chưa đặt điểm mới thì vẫn không cắt (${rong.cat}), matCat ${rong.mc}`);
     await bamChu('button.db-nav__m', 'Tổng quan');
     await page.waitForFunction(() => window.xem.cauNoi.get().phanHe === 'tong-quan', null, { timeout: 30_000 });
     await doiChe('3D', '3d');
@@ -424,6 +441,7 @@ try {
     check(anhCuoi.length > 0 && anhCuoi.every(m => GIU.every(f => m[f] === anh0[f])), `ảnh vệ tinh (${anhCuoi.length} ô): blending ${anh0.blending} → ${anhCuoi[0]?.blending}, như ban đầu`);
     check(nhaCuoi.n > 0 && nhaCuoi.hien === nhaCuoi.n, `nhà hiện lại (${nhaCuoi.hien}/${nhaCuoi.n})`);
     const l = await page.evaluate(() => ({ cat: window.xem.stage.renderer.clippingPlanes.length, mc: window.xem.cauNoi.get().matCat, orto: !!window.xem.stage.camera.isOrthographicCamera, y: window.xem.stage.camera.position.y, che: window.xem.cauNoi.get().cheDoNhin, ph: window.xem.cauNoi.get().phanHe, co: window.xem.ngam.lopDangCo(), qh: window.xem.cauNoi.get().quyHoach }));
+    check(await page.evaluate(() => window.xem.stage.sun.castShadow === true), '3D cuối: đổ bóng bật lại');
     check(l.che === '3d' && l.cat === 0 && l.mc === null, `3D cuối: chế độ ${l.che}, clippingPlanes ${l.cat}, matCat ${l.mc}`);
     check(!l.co.some(x => /^ngam-/.test(x) || (/^qh-/.test(x) && !(l.qh && x === 'qh-thiet-bi'))), `lopDangCo không còn ngam-/qh-: [${l.co.join(', ')}]`);
     check(!l.orto && l.y > 0, `camera phối cảnh, độ cao ${l.y.toFixed(1)} m (ban đầu ${camY0.toFixed(1)})`);
