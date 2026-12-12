@@ -68,7 +68,8 @@ export function tuyChonTracDoc(tracDoc, mau, nhan) {
   const chung = { type: 'line', symbol: 'none', smooth: false };
   const duongDat = datDiem.length ? [{
     ...chung, name: 'Mặt đất', data: datDiem, z: 3, silent: true, lineStyle: { color: MAU_DAT, type: 'dashed', width: 1.2 }, itemStyle: { color: MAU_DAT },
-    markPoint: { silent: true, symbol: 'circle', symbolSize: 0, animation: false, data: [{ name: 'Mặt đất', coord: datDiem[0], label: { show: true, position: 'right', offset: [2, -9], formatter: '{b}', color: MAU_DAT, fontSize: 11 } }] },
+    // nhãn ở đầu cuối đường (endLabel của LineChart; markPoint cần thêm component không đăng ký trong Chart.jsx)
+    endLabel: { show: true, formatter: 'Mặt đất', color: MAU_DAT, fontSize: 11, offset: [-52, -10] },
   }] : [];
   return {
     animation: false,

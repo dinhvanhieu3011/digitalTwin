@@ -156,7 +156,7 @@ test('tuyChonTracDoc: điểm có zMat → mặt đất là đường gấp khú
   assert.equal(dat.type, 'line');
   assert.equal(dat.lineStyle.type, 'dashed');
   assert.deepEqual(dat.data, [[0, 0.5], [20, 1.2], [20, 1.2], [55.5, 4.6]]);
-  assert.equal(dat.markPoint.data[0].name, 'Mặt đất');
+  assert.ok(dat.endLabel.show && dat.endLabel.formatter === 'Mặt đất', 'nhãn "Mặt đất" ở đầu đường');
   assert.ok(o.yAxis.max > 4.6, `trục đứng chứa mặt đất cao nhất: ${o.yAxis.max}`);
   for (const s of o.series) for (const p of s.data) for (const v of p) assert.ok(Number.isFinite(v), String(v));
   assert.match(o.tooltip.formatter([{ dataIndex: 3 }]), /Mặt đất \+4,6/);
