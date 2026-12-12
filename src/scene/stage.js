@@ -48,6 +48,7 @@ export class Stage {
     this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight(0xffffff, 2.4);
     this.sun.castShadow = true;
+    this._bongBat = true; // false: tắt đổ bóng (chế độ Ngầm); setTime vẫn tự tắt ban đêm
     this.sun.shadow.mapSize.set(4096, 4096);
     this.sun.shadow.bias = -0.0003;
     this.sun.shadow.normalBias = 0.6;
@@ -109,7 +110,7 @@ export class Stage {
     this._datKhungBong();
     this.sun.intensity = this.nang.mat * ss(-0.02, 0.25, sinA) * (1 - cloud * 0.75);
     this.sun.color.setRGB(1, lerp(0.94, 0.62, low), lerp(0.84, 0.4, low)); // nắng ấm nhẹ (task 10)
-    this.sun.castShadow = this.sun.intensity > 0.05;
+    this.sun.castShadow = this.sun.intensity > 0.05 && this._bongBat;
     this.moon.intensity = 0.32 * night;
     this.hemi.intensity = lerp(this.nang.banCau, 0.3, night) * (1 - cloud * 0.15) * (1 + cloud * 0.8); // mây: bớt nắng, thêm sáng tán xạ
     this.hemi.color.setRGB(lerp(0.88, 0.26, night), lerp(0.91, 0.34, night), lerp(0.96, 0.78, night));
@@ -293,6 +294,11 @@ export class Stage {
     o.updateMatrixWorld();
   }
   /** Góc cực lớn nhất của camera (rad; 1,38 = mặc định, > π/2 = được xuống dưới mặt đất). Áp ngay: camera vượt giới hạn bị kéo về. */
+  /** Bật / tắt đổ bóng của mặt trời (chế độ Ngầm tắt). Chỉ đổi `sun.castShadow`: three bỏ qua cả lượt vẽ bản đồ bóng khi không có đèn nào đổ bóng; bản đồ bóng giữ nguyên nên bật lại không dựng lại. */
+  setBong(bat) {
+    this._bongBat = !!bat;
+    this.sun.castShadow = this._bongBat && this.sun.intensity > 0.05;
+  }
   setTiltLimit(rad) {
     if (!Number.isFinite(rad)) return;
     this._tilt = rad;
