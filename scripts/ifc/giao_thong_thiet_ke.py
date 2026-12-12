@@ -10,7 +10,6 @@ Thứ tự mảnh cố định: mọi 'duong' rồi 'he', trong mỗi loại the
 """
 import argparse
 import json
-import math
 import os
 import sys
 

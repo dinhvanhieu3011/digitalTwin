@@ -309,15 +309,6 @@ function loSource(lots, localLots, mauLoaiDat, inRing, caoDoLo = null) {
   };
 }
 
-/**
- * Gói canh → { M, st, areaRing, proj, network, sources: { <lop>: Source[] }, stats } — lớp không có đơn vị nào thì không có khoá.
- * Có `giaoThong` ({ fc, caoDoGoc }, spec 7.9): thay mesh 'Đường' bằng 'Đường thiết kế' (khoét hào + dải cỏ giữa), bỏ vỉa hè / dải bê tông
- * roadnet khỏi 'Mảng xanh'; thêm `duongTai` ((x, y) => trên mặt đường?; null khi không có), `thongKeGiaoThong` ({ manh, dienTich }) và
- * stats.khoetLoi. stats = { clipFailed, triFailed, droppedLots }: tổng số tam giác cắt hỏng / phần đa giác tam giác hoá hỏng (hình phẳng + lô)
- * / lô không có mặt nào — hình tương ứng bị bỏ khỏi tile; người gọi ghi lại (task 8: meta.json, nhật ký dựng).
- * Tham số như trang sa bàn (src/saban/scene.js construct): surveyed = canh.khaoSat, skipLots = lotsWithModels(canh),
- * density (mặc định 0.7), treeDensity 0.75, cây/đèn ngoài khu bỏ (siteOk).
- */
 /** (x, y) → true nếu nằm trong một vùng nước (không tính hồ bơi); bbox lọc trước, rồi pointInPolygon. waterAreas = [{ rings, pool? }]. */
 function taoTrongNuoc(waterAreas) {
   const v = [];
@@ -330,6 +321,15 @@ function taoTrongNuoc(waterAreas) {
   return (x, y) => v.some(a => x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1 && pointInPolygon(x, y, a.rings));
 }
 
+/**
+ * Gói canh → { M, st, areaRing, proj, network, sources: { <lop>: Source[] }, stats } — lớp không có đơn vị nào thì không có khoá.
+ * Có `giaoThong` ({ fc, caoDoGoc }, spec 7.9): thay mesh 'Đường' bằng 'Đường thiết kế' (khoét hào + dải cỏ giữa), bỏ vỉa hè / dải bê tông
+ * roadnet khỏi 'Mảng xanh'; thêm `duongTai` ((x, y) => trên mặt đường?; null khi không có), `thongKeGiaoThong` ({ manh, dienTich }) và
+ * stats.khoetLoi. stats = { clipFailed, triFailed, droppedLots }: tổng số tam giác cắt hỏng / phần đa giác tam giác hoá hỏng (hình phẳng + lô)
+ * / lô không có mặt nào — hình tương ứng bị bỏ khỏi tile; người gọi ghi lại (task 8: meta.json, nhật ký dựng).
+ * Tham số như trang sa bàn (src/saban/scene.js construct): surveyed = canh.khaoSat, skipLots = lotsWithModels(canh),
+ * density (mặc định 0.7), treeDensity 0.75, cây/đèn ngoài khu bỏ (siteOk).
+ */
 export function engineSources(canh, { density = 0.7, engineBuildings = true, giaoThong = null, cayDenIfc = null, caoDoLo = null, cayUocTinh = true } = {}) {
   const surveyed = canh.khaoSat?.length ? canh.khaoSat : null;
   const M0 = buildEngineModel(canh, { surveyed, skipLots: lotsWithModels(canh), density });

@@ -19,7 +19,7 @@ polygon-clipping (`safeOp` trong `src/saban/flat.js`), Playwright (e2e, chụp �
 - `E:/Work/tinymap` chỉ đọc. `data/` không vào git; chỉ thêm file / bản tile mới; dựng tile luôn kèm `--giu 30`; không xoá bản cũ.
 - Python chạy bằng `.venv-ifc/Scripts/python -I -X utf8 …` (Windows); test Python: `.venv-ifc/Scripts/python -m pytest scripts/ifc/tests -q`.
 - Test Node: `npm test` (hiện 645 qua, 1 bỏ qua; `tests/store.test.mjs` "thiếu du-an.json → CORRUPT" chập chờn sẵn — chạy lại thì qua).
-- Toạ độ cục bộ: x Đông, y Bắc (mét, `make_local` / `makeProjection`, R = 6378137). Cảnh: x = Đông, y = z − caoDoGoc (2.1), z cảnh = −Bắc.
+- Toạ độ cục bộ: x Đông, y Bắc (mét, `make_local` / `makeProjection`, R = 6378137; từ Task 3b: hệ ellipsoid WGS84 như `src/saban/proj.js`, `ifc_geo.xy_ll`). Cảnh: x = Đông, y = z − caoDoGoc (2.1), z cảnh = −Bắc.
 - Không vẽ đường / hè từ nguồn khác IFC khi có `giao-thong-thiet-ke.json` (spec 7.9 điểm 3). Không làm vạch kẻ, đèn tín hiệu mới, sửa nút giao.
 - Màu: mặt đường `#7d7f82`, hè `#cfccc4`. Bán kính bù cây ước tính quanh cây / bụi IFC: **25 m** (spec 7.9 điểm 8).
 - Tên vật liệu mesh mặt đường giữ `'duong-ht'` (khoá `src/xem/adopt.js` đang gắn vật liệu theo tên này — không đổi).

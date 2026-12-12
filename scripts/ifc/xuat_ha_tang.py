@@ -14,7 +14,6 @@ Mỗi nút đồ thị mạng có `zMat` (cao độ mặt đất thật tại n�
 import argparse
 import datetime
 import json
-import math
 import os
 import sys
 import time

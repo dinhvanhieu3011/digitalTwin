@@ -1,8 +1,8 @@
-// Vùng xe chạy của trang xem — thuần, không THREE, không DOM.
-// Trang sửa cho xe chạy trong areaRing (bao lồi ranh + lô, nới 80 m — engine-model.js). Bản công bố không có areaRing, nhưng mọi
+// Khung vùng cảnh của trang xem (areaRing) — thuần, không THREE, không DOM.
+// Trang sửa dùng areaRing (bao lồi ranh + lô, nới 80 m — engine-model.js) làm khung cảnh. Bản công bố không có areaRing, nhưng mọi
 // hình phẳng của lớp duong-nuoc đã bị CẮT theo areaRing lúc dựng (layer-sources.mjs), nên bao lồi các ô lá có nội dung của lớp đó,
 // cắt theo hộp `meta.vung` (= hộp bao areaRing, độ), chứa trọn areaRing và chỉ dư phần ô lá thò ra ngoài mép (đo trên Sông Khoai:
-// 38,0 km đường trong areaRing đều nằm trong vùng này, dư 2,3 km ở mép). Xe vẫn chỉ chạy trên đường đã có trong mang-duong.json.
+// 38,0 km đường trong areaRing đều nằm trong vùng này, dư 2,3 km ở mép). (Xe chạy và mang-duong.json đã bỏ; vùng này nay chỉ là khung cảnh.)
 import { makeEllipsoidProjection } from '../saban/proj.js';
 
 /** meta.vung { tay, nam, dong, bac } (độ) → [x0, y0, x1, y1] mét cục bộ quanh goc. */
@@ -57,7 +57,7 @@ function clipToBox(ring, [x0, y0, x1, y1]) {
   return out;
 }
 
-/** Vùng xe chạy (CCW, mét): bao lồi các ô có nội dung của `tileset` (duong-nuoc) ∩ hộp `bb`; thiếu ô → chính hộp `bb`. */
+/** Khung vùng cảnh (CCW, mét): bao lồi các ô có nội dung của `tileset` (duong-nuoc) ∩ hộp `bb`; thiếu ô → chính hộp `bb`. */
 export function areaRingOf(tileset, bb) {
   const rect = [[bb[0], bb[1]], [bb[2], bb[1]], [bb[2], bb[3]], [bb[0], bb[3]]];
   const pts = leafFootprints(tileset).flatMap(([a, b, c, d]) => [[a, b], [c, b], [c, d], [a, d]]);

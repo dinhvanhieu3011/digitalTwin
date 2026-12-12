@@ -1,6 +1,6 @@
 // Gắn lại hiệu ứng của trang sửa lên mesh tile (spec 5.6): theo TÊN vật liệu glTF (bộ dựng giữ tên của materials.js), thay vật liệu
 // PBR chuẩn bằng bản vá shader DÙNG CHUNG (một vật liệu mỗi tên cho mọi tile → không biên dịch lại chương trình mỗi tile):
-// cửa sổ nhà + đèn đêm (aInfo), vạch đường (aRoad), sóng nước (uTime), bóng đèn đêm (aLamp), xe. Thuần THREE, không DOM.
+// cửa sổ nhà + đèn đêm (aInfo), vạch đường (aRoad), sóng nước (uTime), bóng đèn đêm (aLamp), xe (không còn dùng). Thuần THREE, không DOM.
 //
 // GLTFLoader (three r186) đặt tên thuộc tính tùy biến glTF bằng chữ thường: `_AINFO` → `_ainfo`, `_AROAD` → `_aroad`; shader của
 // materials.js đọc `aInfo`/`aRoad` nên đổi tên ở đây. EXT_mesh_gpu_instancing: GLTFLoader chỉ biến `_COLOR_0` thành instanceColor,
@@ -11,7 +11,7 @@ import { U, buildingMaterial, roadMaterial, waterMaterial, flatMaterial, lampMat
 import { apTongMau } from '../scene/tong-mau.js';
 import { LOP_CAY } from '../scene/khong-khi.js';
 
-/** Tên vật liệu (bộ dựng tile) được thay bằng bản vá shader. */
+/** Tên vật liệu (bộ dựng tile) được thay bằng bản vá shader. 'xe' giữ lại cho tile cũ; trang xem không dùng từ khi bỏ xe chạy. */
 export const ADOPTED = Object.freeze(['nha', 'duong', 'cau', 'nuoc', 'mang-xanh', 'den', 'xe', 'duong-noi-bo', 'duong-ht', 'ngam', 'ngam-qh']);
 /** Mặt phẳng: nhận bóng, không đổ bóng (như composeStatic: đường, nước, nền, mảng xanh). */
 const FLAT = new Set(['duong', 'nuoc', 'mang-xanh', 'nen', 'lo', 'duong-noi-bo', 'duong-ht']);
@@ -35,7 +35,7 @@ export function makeMats() {
   const noiBo = new THREE.MeshStandardMaterial({ color: '#606264', roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   noiBo.name = 'duong-noi-bo';
   noiBo.userData.colorFromTile = true;
-  // lớp giao thông hiện trạng (server/tiles/layer-giao-thong.mjs): mặt phẳng màu đỉnh theo trạng thái, cùng polygonOffset như đường
+  // lớp giao thông hiện trạng (server/tiles/layer-giao-thong.mjs): mặt phẳng, cùng polygonOffset như đường; vật liệu đường không còn tô màu theo trạng thái
   const duongHt = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   duongHt.name = 'duong-ht';
   // hạ tầng (server/tiles/layer-ha-tang.mjs): màu đỉnh theo bộ môn, hai mặt như vật liệu bộ dựng. `ngam` (lớp ngam-*, thiet-bi) đục;

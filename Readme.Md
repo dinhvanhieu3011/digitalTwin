@@ -104,8 +104,8 @@ Bốn nút **2D | 3D | Ngầm | Mặt cắt** ở cuối phải thanh chỉ số
 - **Mạng ngầm:** mục "Mạng ngầm" trong bảng "Lớp hiển thị" (gập sẵn, bấm để mở). 7 công tắc theo bộ môn, màu: thoát nước mưa `#2BB3B1`,
   cấp nước `#3B82F6`, nước tái sử dụng `#8B5CF6`, thoát nước thải `#8B5E3C`, điện trung thế `#E5484D`, điện hạ thế & chiếu sáng `#F59E0B`,
   thông tin liên lạc `#F97316`. Bật một bộ môn không đổi chế độ nhìn.
-- **Quy hoạch:** công tắc "Hiện phần theo quy hoạch" thêm phần *đang làm* và *chưa làm* của mỗi mạng, vẽ mờ (lớp `qh-*`, chỉ tải khi bật).
-  Mặc định chỉ có phần *đã làm*. Trạng thái thi công của từng đối tượng suy theo mảnh đường gần nhất trong 30 m (xem Giới hạn).
+- **Quy hoạch:** công tắc "Hiện phần theo quy hoạch" thêm phần *đang làm* và *chưa làm* của mỗi mạng, vẽ mờ (lớp `qh-*`). **Mặc định bật ở mọi chế độ**
+  (ở 3D cũng tải `qh-thiet-bi`); tắt thì chỉ còn phần *đã làm*. Trạng thái thi công của từng đối tượng suy theo mảnh đường gần nhất trong 30 m (xem Giới hạn).
 - **Chọn đối tượng:** bấm vào ống, hố ga, van, tủ, trạm… (ở Ngầm hoặc Mặt cắt, hoặc thiết bị nổi ở mọi chế độ). Thẻ "Đối tượng hạ tầng" hiện
   bộ môn, đường kính (DN), vật liệu, cao độ đáy, chiều dài (đối tượng có trục), trạng thái, mã IFC. Mọi giá trị đọc từ IFC; không có thì ghi "—".
   Nút ✕ (hoặc phím Esc) bỏ chọn.
@@ -133,6 +133,7 @@ web không cần Python.
 
 Giao thông trong cảnh **theo thiết kế** (spec 7.9): mặt đường `#7d7f82` và hè `#cfccc4` lấy từ slab của `02_GiaoThong.ifc`; hào nước và dải cỏ giữa trục chính
 khoét khỏi mặt đường; cây, bụi, đèn IFC bỏ bản nằm trong nước (mọi loại) hoặc trên mặt đường (cây, bụi); cây ước tính chỉ bù trong bán kính 25 m quanh cây / bụi IFC.
+Cây ước tính giảm từ 2447 (v27) còn 44 (v28): cây, bụi IFC nay lấy mọi trạng thái; trong 3926 ứng viên có ~85 % rơi vào slab mặt đường IFC (phủ cả hành lang) nên bị bỏ theo spec 7.9 điểm 8; riêng quy tắc 25 m thì còn giữ ~504.
 Xe chạy không còn trong trang xem (đã bỏ, kèm `mang-duong.json`).
 
 Cờ của bộ dựng (`server/tiles/worker.mjs`):
@@ -140,7 +141,7 @@ Cờ của bộ dựng (`server/tiles/worker.mjs`):
 | Cờ | Ý nghĩa |
 |---|---|
 | `--du-an <mã>` | Dự án trong `data/du-an/` (bắt buộc) |
-| `--giu <n>` | Số bản tile giữ lại (mặc định 3; dữ liệu thật dùng `--giu 20`) |
+| `--giu <n>` | Số bản tile giữ lại (mặc định 3; dữ liệu thật dùng `--giu 30`) |
 | `--data <thư mục>` | Thư mục dữ liệu (mặc định `data`, hoặc `SABAN_DATA`) |
 | `--khong-xuong-mau` | Tắt 60 xưởng mẫu tự điền |
 | `--khong-cay-uoc-tinh` | Tắt cây ước tính dọc đường (chỉ còn cây IFC) |
@@ -155,6 +156,7 @@ ellipsoid WGS84 (`src/saban/proj.js`) — mọi đối tượng IFC (ống, cây
 `scripts/ifc/ifc_geo.py` dùng đúng ellipsoid như cảnh; ống, cây, đèn từ v28 nằm đúng chỗ. Các tệp `ifc/ha-tang/*.json`, `mang-*.json`, `cao-do-lo.json`,
 `giao-thong-thiet-ke.json` đã xuất lại (bản cũ giữ dạng `*.bak-2026-12-13`). **Hệ quả cho `hieu-chinh.json`:** độ dời cấp nước (−203 m Bắc) đo trong hệ cũ nên giờ
 còn lệch khoảng 1,1 m; đơn vị thiết kế xác nhận vị trí cấp nước thì đo / quyết định lại.
+**Lưu ý:** tâm ô trong `ifc/do-anh/o.json` và các vòng trong `sua.json` được đo tay trong hệ cầu cũ (lệch Bắc–Nam tới ~6 m); nếu chạy lại `giao_thong_hien_trang.py` thì phải đổi sang hệ mới trước.
 
 ## Hiệu năng
 

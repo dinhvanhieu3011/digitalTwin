@@ -1,4 +1,4 @@
-// Như fps3.mjs nhưng cho chế độ Ngầm: 3D → Ngầm 7 mạng → + Quy hoạch → tắt bóng (so sánh) → về 3D. Chạy từ gốc dự án: node scripts/do-hieu-nang/fps-ngam.mjs
+// Như fps3.mjs nhưng cho chế độ Ngầm: 3D → Ngầm + Quy hoạch (mặc định) → tắt Quy hoạch (Ngầm 7 mạng) → bật lại Quy hoạch → tắt bóng (so sánh) → về 3D. Chạy từ gốc dự án: node scripts/do-hieu-nang/fps-ngam.mjs
 import { chromium } from 'playwright';
 import { createServer } from '../../server/index.mjs';
 const s = createServer({ dataRoot: 'data', distRoot: 'dist', log: () => {} });

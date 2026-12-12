@@ -29,7 +29,7 @@ const exactPosition = o => EXACT_POSITION.has(o.name);
  * `cayDenIfc` (cayDenIfcSources): cây, bụi, đèn theo IFC thay cây và cột đèn ước tính. `caoDoLo` (Map<mã lô, yCanh>): nâng mặt lô,
  * mảng xanh / đường nội bộ trong lô, nhà trên lô; rỗng / không truyền → như trước. `cayUocTinh` (mặc định true, task 10): có cây IFC
  * vẫn thêm lại cây ước tính (không cột đèn) — số cây ở `soCayUocTinh`.
- * `network`: đồ thị đường cho xe chạy (composeStatic), JSON được. Cùng đầu vào → cùng tệp ra (engine có seed).
+ * `network`: đồ thị đường (composeStatic), JSON được; chỉ trả về cho kiểm thử / roadnet, không công bố (trang xem đã bỏ xe chạy). Cùng đầu vào → cùng tệp ra (engine có seed).
  */
 export async function buildEngineLayers(canh, { outDir, density, engineBuildings = false, giaoThong = null, cayDenIfc = null, caoDoLo = null, cayUocTinh = true } = {}) {
   if (!outDir) throw new TypeError('buildEngineLayers: thiếu outDir');

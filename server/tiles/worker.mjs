@@ -1,7 +1,7 @@
 // Điểm vào dựng tile (spec 5.4): CLI `node server/tiles/worker.mjs --du-an <id> [--data <dir>] [--giu <n>] [--khong-xuong-mau]
 // [--khong-cay-uoc-tinh] [--khong-bien-the-mai]` hoặc tiến trình con (fork). Cờ `--khong-*`: tắt phần làm đẹp của task 10 (tuyChonDung).
 // `--giu <n>`: số phiên bản giữ lại sau khi công bố (số nguyên ≥ 1, mặc định 3 của buildProject) — dựng tay trên dữ liệu thật dùng
-// `--giu 20` để không xoá bản cũ. Thư mục dữ liệu mặc định: SABAN_DATA (rỗng = không đặt) hoặc `data`. In một dòng tóm tắt ra stdout; nhật ký dựng ra stderr.
+// `--giu 30` để không xoá bản cũ. Thư mục dữ liệu mặc định: SABAN_DATA (rỗng = không đặt) hoặc `data`. In một dòng tóm tắt ra stdout; nhật ký dựng ra stderr.
 // Ghi data/tiles/<duAn>/trang-thai.json: { dangDung: true, batDau } khi bắt đầu, { dangDung: false, loi, rev, ketThuc } khi xong —
 // CHỈ khi lấy được khoá dựng (lần dựng đang giữ khoá sở hữu tệp này; không lấy được khoá → thoát 1, không đụng trang-thai.json).
 // `loi` trong trang-thai.json đã qua sanitizeLoi (danh mục /3d/ công khai nó: không lộ đường dẫn máy chủ, tối đa 300 ký tự); thông

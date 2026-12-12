@@ -1,6 +1,7 @@
 // Kiểm thử trình duyệt của trang Digital Twin trên dữ liệu THẬT data/tiles/songkhoai (chỉ đọc).
 // Ảnh vệ tinh thay bằng PNG giả (trừ tình huống D: chặn hẳn). Bấm bằng element.click() (page.click treo với SwiftShader).
 //   node tests/e2e/dashboard.mjs        → ảnh ra tests/out/dashboard-*.png
+// Quy hoạch mặc định BẬT: H kiểm Ngầm + Quy hoạch trước, rồi tắt Quy hoạch (I trở đi chạy với Quy hoạch tắt).
 // Thoát mã 1 nếu có pageerror, console.error ngoài dự kiến hoặc kiểm tra hỏng. Không có tile → in "Bỏ qua", thoát 0.
 import { chromium } from 'playwright';
 import fs from 'node:fs/promises';
@@ -268,7 +269,7 @@ try {
     check(nha3d.n > 0 && nha3d.hien === nha3d.n, `mốc 3D: ${nha3d.n} mesh nhà, đều hiện`);
     const camY0 = await page.evaluate(() => window.xem.stage.camera.position.y);
 
-    // ---------- H. Ngầm ----------
+    // ---------- H. Ngầm (Quy hoạch bật sẵn → sau đó tắt Quy hoạch) ----------
     console.log('== H. Ngầm ==');
     await doiChe('Ngầm', 'ngam');
     let co = await dangCo();
