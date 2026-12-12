@@ -119,7 +119,7 @@ export function adoptMesh(mesh, mats, { tongMau = false, soCay = null } = {}) {
 }
 
 /** Độ phản chiếu trời của mặt nước (envMapIntensity; môi trường cảnh chỉ 0,05 để bóng đổ thấy rõ — khong-khi.js NANG). */
-export const NUOC_PHAN_CHIEU = 0.6;
+export const NUOC_PHAN_CHIEU = 0.25; // 0,6 làm kênh bạc màu lam nhạt; 0,25: xanh lục–lam có ánh trời
 
 /**
  * Gắn môi trường cảnh (`scene.environment`) làm envMap riêng của mặt nước: three 0.186 chỉ dùng material.envMapIntensity khi

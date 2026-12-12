@@ -383,7 +383,7 @@ test('ganMoiTruong: nước dùng envMap riêng = môi trường cảnh (để e
   ganMoiTruong(mats, env);
   assert.equal(mats.nuoc.envMap, env);
   assert.equal(mats.nuoc.envMapIntensity, NUOC_PHAN_CHIEU);
-  assert.ok(NUOC_PHAN_CHIEU >= 0.3 && NUOC_PHAN_CHIEU <= 1);
+  assert.ok(NUOC_PHAN_CHIEU >= 0.15 && NUOC_PHAN_CHIEU <= 1 && NUOC_PHAN_CHIEU > 0.05, 'mạnh hơn môi trường cảnh 0,05');
   const v = mats.nuoc.version;
   ganMoiTruong(mats, env);
   assert.equal(mats.nuoc.version, v, 'cùng môi trường: không biên dịch lại');
