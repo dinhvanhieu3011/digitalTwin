@@ -39,7 +39,9 @@ const ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;      // = server/index.mjs ID_RE
 const DU_AN_MAC_DINH = 'songkhoai';
 const LOP_RE = /\/(duong-nuoc|nha|cay-den|cong-trinh|mat-phang|lo|ngam-[a-z-]+|qh-[a-z-]+|thiet-bi)\/tileset\.json$/;
 const EDGE_SODO = '#b4ae9f', HILITE = '#ff7a45';
-const CAO_DO_GOC = 2.1;  // = du-an.json ifc.caoDoGoc (meta.json không mang): y cảnh = z IFC − 2,1; dùng cho đường mặt đất của trắc dọc
+// cao độ IFC của mặt đất tile (y cảnh = z IFC − caoDoGoc) đọc từ meta.caoDoGoc; bản dựng cũ (≤ v26) không có trường đó → 2,1
+// (= du-an.json ifc.caoDoGoc của Sông Khoai). Dùng cho trắc dọc: mặt đất khi đồ thị không có zMat.
+const CAO_DO_GOC_CU = 2.1;
 const EDGE_Y = 0.07; // viền lô cao hơn mặt lô (0,15 m) → 0,22 m như trang sửa
 
 // Thiết lập bộ nạp (xem báo cáo task 11). errorTarget 24 px: lá chi tiết (cột đèn, nửa số cây, xe đỗ, chi tiết nhà; cha
@@ -679,7 +681,7 @@ async function load() {
     datNha(hien) { if (nhaTheoCheDo !== hien) { nhaTheoCheDo = hien; apDungLop(); } },
   });
   xem.ngam = ngam;
-  matCat = taoMatCat({ stage, cauNoi, layMang: ma => getJson(`${base}/mang/${encodeURIComponent(ma)}.json`), caoDoGoc: CAO_DO_GOC });
+  matCat = taoMatCat({ stage, cauNoi, layMang: ma => getJson(`${base}/mang/${encodeURIComponent(ma)}.json`), caoDoGoc: Number.isFinite(meta.caoDoGoc) ? meta.caoDoGoc : CAO_DO_GOC_CU });
   xem.matCat = matCat;
   if (meta.haTang && typeof meta.haTang === 'object') cauNoi.set({ haTang: meta.haTang });
   setNen(xem.nen === 'so-do' && !layerOk('mat-phang') ? 've-tinh' : xem.nen);

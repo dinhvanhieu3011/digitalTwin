@@ -348,6 +348,8 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
         geometricError: roots[lop].geometricError,
       }])),
       tatCa: inTatCa,
+      // cao độ IFC của mặt đất tile (y cảnh = z IFC − caoDoGoc): trang xem đổi cao độ thật ↔ cảnh (trắc dọc) mà không cần du-an.json
+      ...(Number.isFinite(canh.duAn?.ifc?.caoDoGoc) ? { caoDoGoc: canh.duAn.ifc.caoDoGoc } : {}),
       ...(haTang ? { haTang } : {}),
       ...(cdl ? { caoDoLo: { nguon: cdl.nguon ?? null, soLo: caoDoLo.size } } : {}),
       ...(cayDenIfc ? { cayDen: { nguon: 'ifc', ...demCayDenIfc(haTangDoc), uocTinh: soCayUocTinh } } : {}),

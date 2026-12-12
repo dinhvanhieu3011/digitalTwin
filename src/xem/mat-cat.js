@@ -94,8 +94,10 @@ export function tuyenGan(mang, a, b, { banKinh = 15 } = {}) {
  * Trắc dọc của `tuyen` (kết quả tuyenGan) trên `mang`: `{ diem, nut, matDat }`. Mỗi cạnh hai điểm `{ s, zDay, zDinh, dn }` (s = lý trình
  * m, cộng dồn `dai` từ 0; cạnh được đặt theo chiều ab nên lưu ngược a↔b vẫn cho s tăng); cao độ thật (m): trục = zA / zB, `zDay` = trục −
  * dn/2000, `zDinh` = trục + dn/2000 (dn null: trục ∓ 0,15 → cao 0,3 m). `nut` = nút thiết bị (không phải `noi` / `cuoi`) ở đầu cạnh trên
- * tuyến, mỗi nút một lần, theo lý trình. `matDat` = caoDoGoc (đường mặt đất cho bản vẽ). `huong` = `[a, b]` của đồ thị (tuỳ chọn): chiều
- * lý trình; thiếu thì lấy chiều từ trung điểm cạnh đầu tới trung điểm cạnh cuối (một cạnh: a → b).
+ * tuyến, mỗi nút một lần, theo lý trình. Mặt đất: mỗi điểm có thêm `zMat` = cao độ mặt đất thật của nút ở đầu cạnh đó (`zMat` của nút
+ * trong đồ thị; trong lòng cạnh coi như tuyến tính giữa hai đầu) khi nút có số; đồ thị cũ không có `zMat` → điểm không có trường này và
+ * bản vẽ dùng `matDat` = caoDoGoc (hằng số). `huong` = `[a, b]` của đồ thị (tuỳ chọn): chiều lý trình; thiếu thì lấy chiều từ trung
+ * điểm cạnh đầu tới trung điểm cạnh cuối (một cạnh: a → b).
  */
 export function tracDoc(mang, tuyen, caoDoGoc, huong = null) {
   const kq = { diem: [], nut: [], matDat: caoDoGoc };
@@ -124,7 +126,12 @@ export function tracDoc(mang, tuyen, caoDoGoc, huong = null) {
     const dn = huu(c.dn) && c.dn > 0 ? c.dn : null;
     const r = dn == null ? BAN_KINH_ONG_MAC_DINH : dn / 2000;
     const dai = huu(c.dai) && c.dai >= 0 ? c.dai : Math.hypot(q.x - p.x, q.y - p.y);
-    for (const [ss, z] of [[s, zDau], [s + dai, zCuoi]]) kq.diem.push({ s: ss, zDay: z - r, zDinh: z + r, dn });
+    for (const [ss, z, id] of [[s, zDau, dau], [s + dai, zCuoi, cuoi]]) {
+      const d = { s: ss, zDay: z - r, zDinh: z + r, dn };
+      const zMat = nut.get(id)?.zMat;
+      if (huu(zMat)) d.zMat = zMat;
+      kq.diem.push(d);
+    }
     themNut(dau, s);
     s += dai;
     themNut(cuoi, s);

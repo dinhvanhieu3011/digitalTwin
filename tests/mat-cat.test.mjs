@@ -419,3 +419,23 @@ test('locTheoQuyHoach: tắt → chỉ cạnh da-lam (trangThai null cũng bỏ)
   assert.equal(locTheoQuyHoach(g, false).nut, g.nut, 'nút dùng chung');
   assert.equal(locTheoQuyHoach(null, false), null);
 });
+
+test('tracDoc: nút có zMat → mỗi điểm có zMat của nút đầu / cuối cạnh theo chiều lý trình; matDat vẫn là caoDoGoc', () => {
+  const g = chuoi({ n: 3, dai: 20, y: 0, z: 1 });
+  [2.2, 2.6, 3.4, 4.0].forEach((z, i) => { g.nut[i].zMat = z; });
+  const c = g.canh[1];
+  [c.a, c.b] = [c.b, c.a]; [c.zA, c.zB] = [c.zB, c.zA]; // lưu ngược: zMat vẫn theo chiều ab
+  const r = tracDoc(g, tuyenGan(g, [0, 0], [60, 0]), 2.1);
+  assert.equal(r.matDat, 2.1);
+  assert.deepEqual(r.diem.map(d => d.zMat), [2.2, 2.6, 2.6, 3.4, 3.4, 4.0]);
+});
+
+test('tracDoc: đồ thị cũ không có zMat (hoặc một đầu thiếu) → điểm không có zMat, dùng matDat', () => {
+  const g = chuoi({ n: 2, dai: 20, y: 0 });
+  const r = tracDoc(g, tuyenGan(g, [0, 0], [40, 0]), 2.1);
+  assert.ok(r.diem.every(d => !('zMat' in d)), JSON.stringify(r.diem));
+  assert.equal(r.matDat, 2.1);
+  g.nut[0].zMat = 2.5; g.nut[1].zMat = 'x'; g.nut[2].zMat = 2.7;
+  const r2 = tracDoc(g, tuyenGan(g, [0, 0], [40, 0]), 2.1);
+  assert.deepEqual(r2.diem.map(d => d.zMat ?? null), [2.5, null, null, 2.7]);
+});

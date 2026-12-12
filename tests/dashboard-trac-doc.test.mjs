@@ -142,3 +142,31 @@ test('tuyChonTracDoc: điểm hỏng bị bỏ; không có điểm nào dùng đ
   assert.equal(tuyChonTracDoc({ diem: [], nut: [], matDat: 0 }, '#000', 'x'), null);
   assert.equal(tuyChonTracDoc(null, '#000', 'x'), null);
 });
+
+const TRAC_DAT = {
+  ...TRAC,
+  diem: TRAC.diem.map((d, i) => ({ ...d, zMat: [0.5, 1.2, 1.2, 4.6][i] })),
+};
+
+test('tuyChonTracDoc: điểm có zMat → mặt đất là đường gấp khúc nét đứt qua zMat (nhãn "Mặt đất"), không còn vạch ngang', () => {
+  const o = tuyChonTracDoc(TRAC_DAT, '#2BB3B1', 'Thoát nước mưa');
+  assert.equal(dsMark(o).filter(m => m.yAxis !== undefined).length, 0, 'không có vạch ngang matDat');
+  const dat = o.series.find(s => s.name === 'Mặt đất');
+  assert.ok(dat, 'có chuỗi Mặt đất');
+  assert.equal(dat.type, 'line');
+  assert.equal(dat.lineStyle.type, 'dashed');
+  assert.deepEqual(dat.data, [[0, 0.5], [20, 1.2], [20, 1.2], [55.5, 4.6]]);
+  assert.equal(dat.markPoint.data[0].name, 'Mặt đất');
+  assert.ok(o.yAxis.max > 4.6, `trục đứng chứa mặt đất cao nhất: ${o.yAxis.max}`);
+  for (const s of o.series) for (const p of s.data) for (const v of p) assert.ok(Number.isFinite(v), String(v));
+  assert.match(o.tooltip.formatter([{ dataIndex: 3 }]), /Mặt đất \+4,6/);
+});
+
+test('tuyChonTracDoc: chỉ một phần điểm có zMat → đường mặt đất bỏ qua điểm thiếu; không điểm nào có → vạch ngang matDat', () => {
+  const nua = { ...TRAC, diem: TRAC.diem.map((d, i) => (i < 2 ? { ...d, zMat: 0.4 } : d)) };
+  const o = tuyChonTracDoc(nua, '#000', 'x');
+  assert.deepEqual(o.series.find(s => s.name === 'Mặt đất').data, [[0, 0.4], [20, 0.4]]);
+  const cu = tuyChonTracDoc(TRAC, '#000', 'x');
+  assert.equal(cu.series.find(s => s.name === 'Mặt đất'), undefined);
+  assert.deepEqual(dsMark(cu).filter(m => m.yAxis !== undefined).map(m => m.yAxis), [0.3]);
+});

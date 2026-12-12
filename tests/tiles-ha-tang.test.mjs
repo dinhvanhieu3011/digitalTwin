@@ -382,3 +382,14 @@ test('worker tuyChonDung: --khong-xuong-mau, --khong-cay-uoc-tinh, --khong-bien-
   for (const bad of [['--du-an', 'mau', '--giu', '0'], ['--du-an', 'SAI!'], ['--du-an', 'mau', '--la']]) assert.ok(tuyChonDung(bad).loi, bad.join(' '));
   assert.match(tuyChonDung([]).loi, /--khong-xuong-mau/);
 });
+
+test('meta.caoDoGoc = du-an.json ifc.caoDoGoc (trang xem đọc cho trắc dọc); du-an.json không có ifc → không có trường', async () => {
+  const root = await project({ mang: {} });
+  const p = path.join(root, 'du-an', 'mau', 'du-an.json');
+  const r0 = await buildProject({ engineBuildings: true, dataRoot: root, duAn: 'mau', validate: ok });
+  assert.equal((await readJson(path.join(r0.dir, 'meta.json'))).caoDoGoc, undefined);
+  await fs.writeFile(p, JSON.stringify({ ...(await readJson(p)), ifc: { caoDoGoc: 2.35 } }));
+  const r = await buildProject({ engineBuildings: true, dataRoot: root, duAn: 'mau', validate: ok });
+  assert.equal(r.loi, undefined, r.loi);
+  assert.equal((await readJson(path.join(r.dir, 'meta.json'))).caoDoGoc, 2.35);
+});

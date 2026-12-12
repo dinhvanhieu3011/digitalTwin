@@ -41,26 +41,35 @@ export function tieuDeTracDoc(matCat) {
 const so2 = v => fmtSo(Math.round(v * 100) / 100, 2);
 const caoDo = v => `${v < 0 ? '−' : '+'}${so2(Math.abs(v))} m`;
 const buoc = 0.5, DEM_TOI_THIEU = 0.3;
+const MAU_DAT = '#7CC4A0';
 
 /**
  * Tuỳ chọn ECharts của trắc dọc: dải ống giữa `zDay` và `zDinh` (hai chuỗi đường xếp chồng, chuỗi trên tô màu `mau`), đường mặt đất
  * nét đứt, vạch đứng + nhãn ở mỗi nút thiết bị, chú giải khi rê chuột. `null` khi không có điểm nào dùng được.
+ * Mặt đất: điểm có `zMat` (cao độ mặt đất thật tại nút) → chuỗi đường gấp khúc nét đứt "Mặt đất" qua các điểm đó; không điểm nào có
+ * (đồ thị cũ) → vạch ngang tại `matDat`. Trục đứng luôn chứa mặt đất.
  */
 export function tuyChonTracDoc(tracDoc, mau, nhan) {
   const diem = (tracDoc?.diem ?? []).filter(diemDung);
   if (!diem.length) return null;
-  const matDat = huu(tracDoc.matDat) ? tracDoc.matDat : null;
+  const datDiem = diem.filter(d => huu(d.zMat)).map(d => [d.s, d.zMat]); // mặt đất theo nút
+  const matDat = !datDiem.length && huu(tracDoc.matDat) ? tracDoc.matDat : null; // đồ thị cũ: hằng số
+  const zDat = datDiem.length ? datDiem.map(p => p[1]) : matDat == null ? [] : [matDat];
   const nut = (tracDoc.nut ?? []).filter(n => n && huu(n.s));
   const sCuoi = Math.max(...diem.map(d => d.s));
-  const thapNhat = Math.min(...diem.map(d => d.zDay), ...(matDat == null ? [] : [matDat]));
-  const caoNhat = Math.max(...diem.map(d => d.zDinh), ...(matDat == null ? [] : [matDat]));
+  const thapNhat = Math.min(...diem.map(d => d.zDay), ...zDat);
+  const caoNhat = Math.max(...diem.map(d => d.zDinh), ...zDat);
   const dem = Math.max(DEM_TOI_THIEU, (caoNhat - thapNhat) * 0.1);
   const yMin = Math.floor((thapNhat - dem) / buoc) * buoc, yMax = Math.ceil((caoNhat + dem) / buoc) * buoc;
 
   const vach = nut.map(n => ({ xAxis: n.s, name: TEN_LOAI[n.loai] ?? n.loai ?? 'Thiết bị', lineStyle: { color: 'rgba(232,233,235,0.55)', type: 'solid', width: 1 }, label: { show: true, position: 'insideEndTop', formatter: '{b}', color: '#E8E9EB', fontSize: 11, backgroundColor: 'rgba(22,24,27,0.8)', padding: [2, 4], borderRadius: 3 } }));
-  const matDatVach = matDat == null ? [] : [{ yAxis: matDat, name: 'Mặt đất', lineStyle: { color: '#7CC4A0', type: 'dashed', width: 1.2 }, label: { show: true, position: 'insideStartTop', formatter: '{b}', color: '#7CC4A0', fontSize: 11 } }];
+  const matDatVach = matDat == null ? [] : [{ yAxis: matDat, name: 'Mặt đất', lineStyle: { color: MAU_DAT, type: 'dashed', width: 1.2 }, label: { show: true, position: 'insideStartTop', formatter: '{b}', color: MAU_DAT, fontSize: 11 } }];
 
   const chung = { type: 'line', symbol: 'none', smooth: false };
+  const duongDat = datDiem.length ? [{
+    ...chung, name: 'Mặt đất', data: datDiem, z: 3, silent: true, lineStyle: { color: MAU_DAT, type: 'dashed', width: 1.2 }, itemStyle: { color: MAU_DAT },
+    markPoint: { silent: true, symbol: 'circle', symbolSize: 0, animation: false, data: [{ name: 'Mặt đất', coord: datDiem[0], label: { show: true, position: 'right', offset: [2, -9], formatter: '{b}', color: MAU_DAT, fontSize: 11 } }] },
+  }] : [];
   return {
     animation: false,
     grid: { left: 64, right: 24, top: 16, bottom: 44 },
@@ -79,6 +88,7 @@ export function tuyChonTracDoc(tracDoc, mau, nhan) {
           `Lý trình ${so2(d.s)} m`,
           `Cao độ đáy ${caoDo(d.zDay)}`,
           `Cao độ đỉnh ${caoDo(d.zDinh)}`,
+          huu(d.zMat) ? `Mặt đất ${caoDo(d.zMat)}` : null,
           `DN ${huu(d.dn) && d.dn > 0 ? Math.round(d.dn) : '—'}`,
         ].filter(Boolean).join('<br/>');
       },
@@ -107,6 +117,7 @@ export function tuyChonTracDoc(tracDoc, mau, nhan) {
           return { type: 'polygon', shape: { points: diemVe }, style: { fill: mau, opacity: 0.55 }, silent: true };
         },
       },
+      ...duongDat,
     ],
   };
 }
