@@ -278,6 +278,32 @@ chốt; điểm 3 và 4 là đề xuất của người viết đi kèm câu h�
 4. **Đề xuất của người viết (chủ dự án chỉ chọn phong cách A; chưa xác nhận riêng điểm này): cây ước tính dọc mọi đường quy hoạch** (tắt bằng `--khong-cay-uoc-tinh`); cây trong lô chỉ ở lô có công trình. Thay quyết định
    cũ của đợt 1 "bỏ toàn bộ cây ước tính": cây IFC (đã làm / đang làm) vẫn là nguồn chính, cây ước tính chỉ bù dọc đường chưa có cây IFC.
 
+### 7.9. Giao thông theo thiết kế, dải giữa theo ảnh (chủ dự án duyệt 2026-12-12)
+
+Thay cho mọi chỗ khác trong tài liệu nếu mâu thuẫn (kể cả lớp "giao thông hiện trạng" đo trên ảnh của đợt 1).
+
+Chủ dự án chốt:
+
+1. **Bỏ hẳn xe chạy** khỏi cảnh, khỏi bảng lớp hiển thị và khỏi bản dựng tile (không còn `mang-duong.json`).
+2. **Mặt đường dựng đủ theo thiết kế, kể cả đoạn chưa xây:** nguồn là các slab mặt đường (`Duong`) và hè (`Hè`) của
+   `02_GiaoThong.ifc`, cao độ IFC. Lớp hiện trạng `ifc/giao-thong-hien-trang.json` không còn vẽ (vẫn dùng để gán trạng thái
+   hạ tầng ngầm).
+3. **Không vẽ đường từ nguồn khác IFC:** không đường làng, không OSM, không đoạn chỉ có trên ảnh. Đoạn tim quy hoạch nằm ngoài
+   mặt IFC (đều ở ngoài ranh khu) để trống.
+4. **Dải giữa trục chính theo ảnh vệ tinh:** giữ hào nước (`duAn.hienTrang.dai`, trừ `vungBoNuoc` và mặt ngã giao).
+
+Người viết đề xuất, chủ dự án duyệt ("ok"):
+
+5. Slab mặt đường IFC phủ kín cả hành lang (không có mép trong), nên khoét bỏ phần trùng hào nước và phần trùng dải phân cách cỏ
+   dựng từ mép đường quy hoạch (`nen.longDuong`).
+6. Cây, bụi, cột đèn IFC hiện ở **mọi** trạng thái (đã làm, đang làm, chưa làm), trừ: mọi đối tượng nằm trong mặt nước; cây và
+   bụi nằm trên mặt đường (sau khi khoét). Cây trên hè giữ.
+7. Chế độ Ngầm mặc định **bật** "Hiện phần theo quy hoạch" (vẫn tắt được).
+8. Cây ước tính dọc đường chỉ bù đoạn không có cây IFC: bỏ cây ước tính cách cây / bụi IFC < 25 m; cũng bỏ nếu nằm trong nước hoặc
+   trên mặt đường.
+
+Không làm trong đợt này: vạch kẻ đường, đèn tín hiệu, sửa hình nút giao.
+
 ## 8. Kiểm thử
 
 - Test đơn vị (Node, không cần trình duyệt) cho: hàm thuần của từng màn, script sinh số liệu (tính nhất quán ở 7.5), đồ thị
