@@ -326,7 +326,9 @@ Mỗi đợt kết thúc bằng một bản chạy được và trình cho chủ
 | 4 | Màn 03 Khách hàng, 08 Môi trường, 09 An ninh, 10 Giao thông, 11 Tài sản; hoàn thiện 01, 02 | Đủ 11 màn |
 | 5 | Kịch bản demo, mô phỏng "trực tiếp", hiệu năng, E2E đủ 11 màn, hướng dẫn chạy | Chạy trọn kịch bản demo không lỗi trên máy trình bày |
 
-Đợt 1 là đợt rủi ro nhất (chất lượng IFC chưa kiểm), nên làm ngay sau khung. **Đã xong** (tile v26, e2e H–N qua; số đo hiệu năng và giới hạn ở `Readme.Md`).
+Đợt 1 là đợt rủi ro nhất (chất lượng IFC chưa kiểm), nên làm ngay sau khung. **Đã xong** (tile v26, e2e H–N qua; từ đợt sửa giao thông dưới đây, bản hiện hành là v28; số đo hiệu năng và giới hạn ở `Readme.Md`).
+
+Đợt sửa giao thông theo thiết kế (mục 7.9) **đã xong 2026-12-13**: tile **v28**, mặt đường + hè theo `02_GiaoThong.ifc`, cây / bụi / đèn IFC bỏ trong nước và trên đường, bỏ xe chạy, sửa lệch toạ độ IFC 0,54 % (hệ cục bộ Python = hệ ellipsoid của cảnh); `scripts/do-giao-thong/kiem.mjs` đạt.
 
 ## 10. Ràng buộc
 
@@ -352,5 +354,3 @@ theo gió).
 - **Thông tin công khai mâu thuẫn** (công suất XLNT 12.000 / 16.000 / 24.000). Ghi nguồn; chủ dự án hoặc Amata chốt sau.
 - **Hai bản mã lõi** (tinymap và đây) sẽ lệch dần. Chấp nhận theo hướng A.
 - **Ảnh vệ tinh cần mạng** lúc demo.
-
-Đợt sửa giao thông theo thiết kế (mục 7.9) **đã xong 2026-12-13**: tile **v28**, mặt đường + hè theo `02_GiaoThong.ifc`, cây / bụi / đèn IFC bỏ trong nước và trên đường, bỏ xe chạy, sửa lệch toạ độ IFC 0,54 % (hệ cục bộ Python = hệ ellipsoid của cảnh); `scripts/do-giao-thong/kiem.mjs` đạt.
