@@ -13,6 +13,10 @@ import shapely
 LOAI_CANH = ('ong', 'ong-luon', 'cong')
 THIET_BI = ('van', 'ho-ga', 'cua-xa', 'tru-cuu-hoa', 'hop-tuoi', 'tram-bom', 'rmu', 'tba')
 DU_Z = 1.0  # m: khoảng nới thêm (ngoài bán kính ống) của khoảng cao độ khi xét đầu ống chạm thân ống khác
+BAN_KINH_THIET_BI_TOI_DA = 5.0  # m: trần bán kính nối thiết bị (cũng là ngưỡng ghép thiết bị vào đầu ống)
+# m: thiết bị có cạnh đáy (kt[0] hoặc kt[1]) lớn hơn số này không nối vào ống (nhà trạm bơm 100 × 54 m hút mọi ống trong ~58 m
+# vào một nút). Cùng ngưỡng với TRAM_BOM_LON ở server/tiles/layer-ha-tang.mjs (bộ dựng tile bỏ hình nhà trạm bơm lớn hơn số này).
+CANH_THIET_BI_TOI_DA = 20.0
 
 
 class _Nhom:
@@ -57,7 +61,8 @@ def tu_hinh_hoc(doi_tuong, ngo_ghep=1.0, ngo_thiet_bi=1.0, bo_mon=None):
 
     - Đầu của mỗi đoạn (cạnh hoặc chân co) nối với đoạn khác nếu cách ≤ `ngo_ghep` (2D, và cao độ trong khoảng của đoạn kia):
       gần một đầu thì ghép hai đầu; ngược lại (vào thân) thì chia đoạn kia tại hình chiếu (`tach`).
-    - Thiết bị nối với mọi đoạn đi qua trong bán kính `hypot(kt[0], kt[1]) / 2 + ngo_thiet_bi` (2D), tại điểm gần nhất.
+    - Thiết bị nối với mọi đoạn đi qua trong bán kính `min(hypot(kt[0], kt[1]) / 2 + ngo_thiet_bi, 5)` (2D), tại điểm gần nhất;
+      thiết bị có cạnh đáy > 20 m (nhà trạm bơm) không nối (vẫn là nút, bậc 0).
     - Chân co co lại thành một điểm; nút: vị trí = trung bình các điểm gộp; cạnh hai đầu cùng nút bị bỏ (`vong`)."""
     doan = [o for o in doi_tuong if o['loai'] in LOAI_CANH or (o['loai'] == 'co' and 'truc' in o)]
     tb = [o for o in doi_tuong if o['loai'] in THIET_BI and 'vt' in o]
@@ -104,15 +109,17 @@ def tu_hinh_hoc(doi_tuong, ngo_ghep=1.0, ngo_thiet_bi=1.0, bo_mon=None):
         hub.append(nhom.them())
         vi_tri.append(None)
     cham = [False] * len(tb)
-    if n and tb:
-        vt = np.array([o['vt'][:2] for o in tb], float)
-        ban = np.array([math.hypot(o['kt'][0], o['kt'][1]) / 2 + ngo_thiet_bi for o in tb], float)
+    noi_duoc = [i for i, o in enumerate(tb) if max(o['kt'][0], o['kt'][1]) <= CANH_THIET_BI_TOI_DA]
+    if n and noi_duoc:
+        vt = np.array([tb[i]['vt'][:2] for i in noi_duoc], float)
+        ban = np.array([min(math.hypot(tb[i]['kt'][0], tb[i]['kt'][1]) / 2 + ngo_thiet_bi, BAN_KINH_THIET_BI_TOI_DA)
+                        for i in noi_duoc], float)
         q, j = cay.query(shapely.points(vt), predicate='dwithin', distance=ban)
         if len(q):
             t, _, l2 = _chieu(vt[q], A[j, :2], B[j, :2])
             for qi, ji, ti, li in zip(q.tolist(), j.tolist(), t.tolist(), l2.tolist()):
-                cham[qi] = True
-                vao_doan(ji, ti, li, hub[qi], ban[qi], 0)
+                cham[noi_duoc[qi]] = True
+                vao_doan(ji, ti, li, hub[noi_duoc[qi]], ban[qi], 0)
 
     # --- chia đoạn tại các chỗ cắt (chỗ cắt cách nhau ≤ ngo_ghep dọc đoạn gộp làm một)
     manh = []  # (chỉ số đoạn, điểm thô a, điểm thô b, t0, t1)

@@ -185,3 +185,31 @@ def test_300_doan_ngau_nhien_duoi_5s():
     assert time.time() - t < 5
     assert g['canh'] and all(c['a'] != c['b'] for c in g['canh'])
     assert g['thanhPhan'] == mang.thanh_phan(g)
+
+def test_thiet_bi_rat_lon_khong_noi_va_khong_gop_ong():
+    # nhà trạm bơm 100 × 54 m (kt cạnh > 20 m): ba đầu ống quanh nó không bị hút vào một nút, nó là thiết bị rời
+    ds = [ong('a', (-30, 0, 1), (-10, 0, 1)), ong('b', (10, 0, 1), (30, 0, 1)), ong('c', (0, 12, 1), (0, 40, 1)),
+          thiet_bi('TB', 'tram-bom', (0, 0, 0), kt=(100.0, 54.0, 35.0))]
+    g = mang.tu_hinh_hoc(ds)
+    tb = nut_loai(g, 'tram-bom')
+    assert len(tb) == 1 and bac(g)[tb[0]['id']] == 0 and g['thietBiRoi'] == 1
+    assert len(g['canh']) == 3 and g['thanhPhan'] == 3 and g['tach'] == 0
+    assert len(nut_loai(g, 'cuoi')) == 6  # mỗi ống giữ hai đầu riêng
+
+def test_ban_kinh_noi_thiet_bi_toi_da_5m():
+    # cửa xả 18 × 5 m (cạnh < 20 m: vẫn nối) — bán kính theo đường chéo là 10,3 m nhưng chỉ nối trong 5 m
+    xa = [ong('o', (-30, 7, 1), (30, 7, 1)), thiet_bi('X', 'cua-xa', (0, 0, 0), kt=(18.0, 5.0, 3.0))]
+    g = mang.tu_hinh_hoc(xa)
+    assert bac(g)[nut_loai(g, 'cua-xa')[0]['id']] == 0 and g['thietBiRoi'] == 1
+    gan = [ong('o', (-30, 4.5, 1), (30, 4.5, 1)), thiet_bi('X', 'cua-xa', (0, 0, 0), kt=(18.0, 5.0, 3.0))]
+    g = mang.tu_hinh_hoc(gan)
+    assert bac(g)[nut_loai(g, 'cua-xa')[0]['id']] == 2 and g['thietBiRoi'] == 0
+    # đầu ống cách cửa xả 7 m (> 5 m) không bị ghép vào cửa xả
+    dau = [ong('o', (7, 0, 1), (40, 0, 1)), thiet_bi('X', 'cua-xa', (0, 0, 0), kt=(18.0, 5.0, 3.0))]
+    assert mang.tu_hinh_hoc(dau)['thietBiRoi'] == 1
+
+def test_thiet_bi_nho_canh_ong_van_noi():
+    ds = [ong('o', (0, 0, 1), (30, 0, 1)), thiet_bi('V', 'van', (15, 1.5, 1), kt=(1.5, 1.5, 1.0))]  # bán kính 1,06 + 1
+    g = mang.tu_hinh_hoc(ds)
+    v = nut_loai(g, 'van')[0]
+    assert bac(g)[v['id']] == 2 and g['thietBiRoi'] == 0 and len(g['canh']) == 2

@@ -17,7 +17,8 @@ export const LOAI_BO = new Set(['den', 'cay', 'bui']);
 export const DOAN_TOI_DA = 50;
 /** Bán kính tối thiểu (m): ống luồn 36 mm vẫn nhìn thấy được. */
 export const BAN_KINH_MIN = 0.03;
-/** Trạm bơm có cạnh ngang lớn hơn mức này là khối nhà trạm (≈ 100 × 54 × 35 m) — thuộc mô hình GLB của lô, không vẽ ở đây. */
+/** Trạm bơm có cạnh ngang lớn hơn mức này là khối nhà trạm (≈ 100 × 54 × 35 m) — thuộc mô hình GLB của lô, không vẽ ở đây.
+ *  Cùng ngưỡng CANH_THIET_BI_TOI_DA ở scripts/ifc/mang.py: thiết bị lớn hơn không nối vào đồ thị mạng. */
 export const TRAM_BOM_LON = 20;
 const CANH = 8;
 const TAM_GIAC_TRU = 4 * CANH; // 2 × CANH mặt bên + 2 × CANH tam giác nắp
