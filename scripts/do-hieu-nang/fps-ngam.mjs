@@ -21,19 +21,18 @@ const r = await page.evaluate(async () => {
   window.__x = setInterval(() => st.rotate(0.6), 16);
   // 3D mặc định, toàn cảnh
   out.ba_d = { ...dang(), ...(await fps()) };
-  // Ngầm, 7 lớp
+  // Ngầm: Quy hoạch mặc định BẬT (cauNoi.quyHoach = true) → Ngầm + Quy hoạch; rồi tắt Quy hoạch → Ngầm 7 lớp
   bam('Ngầm'); await cho(1500); await rong(); await cho(2500);
-  out.ngam = { lop: x.ngam.lopDangCo().length, ...dang(), ...(await fps()) };
-  // Ngầm + Quy hoạch
-  document.querySelector('.db-ln__gap')?.getAttribute('aria-expanded') !== 'true' && document.querySelector('.db-ln__gap')?.click(); await cho(300);
-  document.querySelector('button[aria-label="Bật/tắt Hiện phần theo quy hoạch"]').click(); await cho(1500); await rong(); await cho(2500);
-  out.ngamQh = { lop: x.ngam.lopDangCo().length, ...dang(), ...(await fps()) };
+  out.ngamQh = { lop: x.ngam.lopDangCo().length, qh: x.cauNoi.get().quyHoach, ...dang(), ...(await fps()) };
+  x.cauNoi.set({ quyHoach: false }); await cho(1500); await rong(); await cho(2500);
+  out.ngam = { lop: x.ngam.lopDangCo().length, qh: x.cauNoi.get().quyHoach, ...dang(), ...(await fps()) };
+  x.cauNoi.set({ quyHoach: true }); await cho(1500); await rong(); await cho(2500);
   // Ngầm tự tắt bóng đổ (cauHinhCanh.bong = false); bật lại tạm thời để biết bóng tốn bao nhiêu
   out.ngamQh_bongTat = x.stage.sun.castShadow === false;
   st.setBong(true); await cho(1000); out.ngamQhCoBong = { ...dang(), ...(await fps()) };
   st.setBong(false);
   // Mặt cắt cũng ở 7 lớp + qh cho tham khảo bị bỏ: về 3D
-  document.querySelector('button[aria-label="Bật/tắt Hiện phần theo quy hoạch"]').click(); bam('3D'); await cho(2000); await rong(); await cho(2000);
+  bam('3D'); await cho(2000); await rong(); await cho(2000);
   out.ba_d_sau = { ...dang(), ...(await fps()) };
   clearInterval(window.__x);
   return out;

@@ -1,4 +1,4 @@
-// Đo fps / lệnh vẽ / tam giác trên GPU thật (Chromium có cửa sổ, 2520×1080, camera xoay). Chạy từ gốc dự án: node scripts/do-hieu-nang/fps3.mjs (3D: mặc định / tắt bóng / tắt nhà). Cần dist/ và data/ có sẵn.
+// Đo fps / lệnh vẽ / tam giác trên GPU thật (Chromium có cửa sổ, 2520×1080, camera xoay). Chạy từ gốc dự án: node scripts/do-hieu-nang/fps3.mjs (3D: mặc định (có Quy hoạch) / tắt Quy hoạch / tắt bóng / tắt nhà). Cần dist/ và data/ có sẵn.
 import { chromium } from 'playwright';
 import { createServer } from '../../server/index.mjs';
 const s = createServer({ dataRoot: 'data', distRoot: 'dist', log: () => {} });
@@ -27,7 +27,12 @@ const r = await page.evaluate(async () => {
   const fps = async () => { const ts = []; let last = performance.now(); const t0 = last; await new Promise(res => { const f = () => { const n = performance.now(); ts.push(n - last); last = n; n - t0 < 3000 ? requestAnimationFrame(f) : res(); }; requestAnimationFrame(f); }); ts.shift(); return +(1000 / (ts.reduce((a, b) => a + b, 0) / ts.length)).toFixed(1); };
   const out = { calls: rd.info.render.calls, tri: rd.info.render.triangles };
   window.__x = setInterval(() => st.rotate(0.6), 16);
-  out.fps_macDinh = await fps();
+  out.fps_macDinh = await fps();   // Quy hoạch mặc định BẬT (qh-thiet-bi cũng tải ở 3D)
+  const cho = ms => new Promise(q => setTimeout(q, ms));
+  const rong = async () => { for (let i = 0; i < 600; i++) { if (Object.values(x.tiles).every(t => !t || (t.loadProgress >= 1 && t.stats.downloading + t.stats.parsing + t.stats.queued === 0))) return; await cho(500); } };
+  x.cauNoi.set({ quyHoach: false }); await cho(1500); await rong(); await cho(1500);
+  out.fps_tatQuyHoach = await fps(); out.calls_tatQuyHoach = rd.info.render.calls;
+  x.cauNoi.set({ quyHoach: true }); await cho(1500); await rong(); await cho(1500);
   rd.shadowMap.enabled = false; st.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); });
   await new Promise(q => setTimeout(q, 800)); out.fps_tatBong = await fps(); out.calls_tatBong = rd.info.render.calls;
   rd.shadowMap.enabled = true; st.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); });

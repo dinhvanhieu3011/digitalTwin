@@ -65,7 +65,7 @@ Các nhóm này bấm nút thật trên giao diện. Chạy bằng bộ dựng h
 | `server/index.mjs` | Máy chủ tĩnh chỉ đọc: `dist/`, `/3d/<dự án>/…` (tile theo `hien-hanh.json`), `/mo-hinh/…` |
 | `src/xem/main.js` | Điểm vào của trang: cảnh 3D, nạp tile, chọn lô, cầu nối sang dashboard |
 | `src/xem/dashboard/` | Dashboard React: `logic.js` (danh sách phân hệ), `man/` (mỗi phân hệ một màn), `components/`, `du-lieu/` (JSON minh hoạ) |
-| `src/scene/`, `src/saban/` | Ánh sáng, vật liệu, xe chạy, ảnh vệ tinh, phép chiếu |
+| `src/scene/`, `src/saban/` | Ánh sáng, vật liệu, ảnh vệ tinh, phép chiếu |
 | `server/tiles/` | Bộ dựng 3D Tiles từ `data/du-an/` (xem "Dựng lại tile" bên dưới) |
 | `scripts/ifc/` | Chuyển IFC sang dữ liệu trung gian (Python, chạy tay ở máy dev) |
 | `sample_html/` | Bộ mẫu 11 màn dùng làm chuẩn bố cục |
@@ -123,8 +123,17 @@ web không cần Python.
 1. Môi trường (một lần): xem "Môi trường Python cho IFC" ở trên (`python -m venv .venv-ifc`, `pip install -r scripts/ifc/requirements.txt`).
 2. Xuất file trung gian (≈ 2 phút): `.venv-ifc/Scripts/python scripts/ifc/xuat_ha_tang.py --du-an songkhoai`. Ghi `ifc/ha-tang/<bộ môn>.json`,
    `ifc/ha-tang/mang-<bộ môn>.json` (đồ thị 5 mạng) và `ifc/cao-do-lo.json`.
-3. Dựng tile (≈ 14 giây trên dữ liệu thật, thêm kiểm bằng `3d-tiles-validator`): `npm run tiles:build -- --du-an songkhoai --giu 20`. Ra `data/tiles/songkhoai/v<n>/`;
-   `hien-hanh.json` trỏ sang bản mới, máy chủ lấy bản đó ngay. Bản hiện hành: **v26**. Không có `ifc/ha-tang/` thì bộ dựng chạy như v18, không lỗi.
+3. Xuất mặt đường + hè theo thiết kế (≈ 1 phút): `.venv-ifc/Scripts/python -I -X utf8 scripts/ifc/giao_thong_thiet_ke.py --du-an songkhoai`. Đọc
+   `ifc/goc/02_GiaoThong.ifc`, ghi `ifc/giao-thong-thiet-ke.json` (mảnh mặt đường và hè cắt lưới ≤ 20 m, đỉnh có cao độ IFC). Không có tệp này thì bộ dựng
+   tile tự sinh đường như v18.
+4. Dựng tile (≈ 17 giây trên dữ liệu thật, thêm kiểm bằng `3d-tiles-validator`): `npm run tiles:build -- --du-an songkhoai --giu 30`. Ra `data/tiles/songkhoai/v<n>/`;
+   `hien-hanh.json` trỏ sang bản mới, máy chủ lấy bản đó ngay. Bản hiện hành: **v28**. Không có `ifc/ha-tang/` thì bộ dựng chạy như v18, không lỗi.
+5. Kiểm số liệu giao thông (≈ 20 giây): `node scripts/do-giao-thong/kiem.mjs` — không đơn vị cây / bụi / đèn nào trong nước, không tam giác mặt đường
+   nào có trọng tâm trong hào nước, `meta.giaoThong.khoetLoi = 0`; sai thì thoát mã 1. Chụp 8 ảnh kiểm: `node scripts/do-giao-thong/chup.mjs` (ra `tests/out/gt-*.png`).
+
+Giao thông trong cảnh **theo thiết kế** (spec 7.9): mặt đường `#7d7f82` và hè `#cfccc4` lấy từ slab của `02_GiaoThong.ifc`; hào nước và dải cỏ giữa trục chính
+khoét khỏi mặt đường; cây, bụi, đèn IFC bỏ bản nằm trong nước (mọi loại) hoặc trên mặt đường (cây, bụi); cây ước tính chỉ bù trong bán kính 25 m quanh cây / bụi IFC.
+Xe chạy không còn trong trang xem (đã bỏ, kèm `mang-duong.json`).
 
 Cờ của bộ dựng (`server/tiles/worker.mjs`):
 
@@ -139,7 +148,13 @@ Cờ của bộ dựng (`server/tiles/worker.mjs`):
 
 **Hiệu chỉnh toạ độ** `scripts/ifc/hieu-chinh.json`: cộng vào toạ độ cục bộ khi xuất, theo từng file. Hiện chỉ `04_CapNuoc.ifc` bị dời
 **+15,5 m về Đông, −203,0 m về Bắc** (đo bằng khớp ống với các mạng khác). **Con số này chờ đơn vị thiết kế xác nhận**: nếu họ nói file gốc đúng
-vị trí thì xoá mục `cap-nuoc` và chạy lại bước 2–3.
+vị trí thì xoá mục `cap-nuoc` và chạy lại bước 2–4.
+
+**Sửa hệ toạ độ cục bộ của IFC (2026-12-13):** từ đợt 1 đến v27, bộ xuất Python đổi toạ độ IFC sang mét cục bộ bằng phép chiếu cầu (R = 6378137), còn cảnh dùng
+ellipsoid WGS84 (`src/saban/proj.js`) — mọi đối tượng IFC (ống, cây, đèn, cao độ lô) lệch Bắc–Nam khoảng 0,54 % so với cảnh, tới 6,4 m ở rìa khu. Nay
+`scripts/ifc/ifc_geo.py` dùng đúng ellipsoid như cảnh; ống, cây, đèn từ v28 nằm đúng chỗ. Các tệp `ifc/ha-tang/*.json`, `mang-*.json`, `cao-do-lo.json`,
+`giao-thong-thiet-ke.json` đã xuất lại (bản cũ giữ dạng `*.bak-2026-12-13`). **Hệ quả cho `hieu-chinh.json`:** độ dời cấp nước (−203 m Bắc) đo trong hệ cũ nên giờ
+còn lệch khoảng 1,1 m; đơn vị thiết kế xác nhận vị trí cấp nước thì đo / quyết định lại.
 
 ## Hiệu năng
 
@@ -147,26 +162,30 @@ vị trí thì xoá mục `cap-nuoc` và chạy lại bước 2–3.
 2520×1080, camera xoay liên tục. (Các bản thử khung ảnh khác nằm ở `.superpowers/`, thư mục này **không vào git**.)
 Máy dev **không có card rời** (Intel UHD 630 tích hợp); máy demo là MacBook M1 Pro nên đây chỉ là cận dưới.
 
-Máy đo: **Intel(R) UHD Graphics 630**, **2520×1080**, `deviceScaleFactor` 1, mỗi mốc 4 giây, tile v26, ngày 2026-12-12. "Lệnh vẽ" và "tam giác" là `renderer.info.render`
+Máy đo: **Intel(R) UHD Graphics 630**, **2520×1080**, `deviceScaleFactor` 1, mỗi mốc 4 giây, tile **v28**, ngày 2026-12-13. "Lệnh vẽ" và "tam giác" là `renderer.info.render`
 của một khung hình, **gồm cả lượt vẽ bóng**. Chế độ Ngầm **tắt đổ bóng** (mặt đất mờ 25 %, nhà ẩn nên bóng không mang thông tin; `cauHinhCanh(...).bong`) và bật lại khi rời Ngầm.
+Từ v28 công tắc **Quy hoạch mặc định bật** (ở 3D cũng tải lớp `qh-thiet-bi`); số "trước" là v26–v27 (Quy hoạch mặc định tắt) đo 2026-12-12.
 
-| Cảnh | Lệnh vẽ | Tam giác | Khung hình/giây | Tệ nhất |
+| Cảnh | Lệnh vẽ | Tam giác | Khung hình/giây (trước) | Tệ nhất |
 |---|---:|---:|---:|---:|
-| 3D toàn cảnh, mặc định | 2.176 | 1,73 triệu | 25,5–26,7 | 18–19 |
-| 3D, tắt bóng đổ | 1.214 | — | 38,9 | — |
-| 3D, tắt lớp Nhà xưởng | 1.295 | — | 29,5 | — |
-| **Ngầm**, 7 mạng đã làm (bóng tắt) | 1.008 | 1,27 triệu | **34,7** (trước khi tắt bóng: 24,0) | 18 |
-| **Ngầm + Quy hoạch**, 15 lớp (bóng tắt) | 1.822 | 1,98 triệu | **27,6** (trước: 15,2) | 20 |
-| Ngầm + Quy hoạch, ép bật bóng (so sánh) | 2.441 | 2,66 triệu | 21,3 | 10,7 |
-| Về 3D sau khi rời Ngầm (bóng bật lại) | 2.178 | 1,73 triệu | 26,6 | 19,8 |
+| 3D toàn cảnh, mặc định (Quy hoạch bật) | 2.370 | 1,54 triệu | 26,1 (25,5–26,7) | 17,5 |
+| 3D, tắt Quy hoạch | 2.230 | — | 28,6 | — |
+| 3D, tắt bóng đổ | 1.385–1.468 | — | 37,6–39,1 (38,9) | — |
+| 3D, tắt lớp Nhà xưởng | 1.475–1.489 | — | 28,8–30,6 (29,5) | — |
+| **Ngầm**, 7 mạng đã làm, tắt Quy hoạch (bóng tắt) | 1.102 | 1,10 triệu | **34,3** (34,7) | 26,2 |
+| **Ngầm + Quy hoạch** (mặc định), 15 lớp (bóng tắt) | 1.576 | 1,47 triệu | **26,7** (27,6) | 20,9 |
+| Ngầm + Quy hoạch, ép bật bóng (so sánh) | 2.627 | 2,48 triệu | 18,1 (21,3) | 14,6 |
+| Về 3D sau khi rời Ngầm (bóng bật lại) | 2.221 | 1,46 triệu | 27,1 (26,6) | 17,4 |
 
-Đọc số: GPU tích hợp ở 2520×1080 chưa đạt 30 khung/giây ở 3D mặc định (bóng đổ chiếm gần 1/3 thời gian khung hình); Ngầm 7 mạng đạt 34,7, Ngầm + Quy hoạch 27,6. Tổng tam giác
-riêng của các lớp ngầm (đã làm + quy hoạch) là 561.992 (`meta.json` → `haTang.stats`), dưới trần 600.000. Số trên **không** thay cho số đo ở máy demo (MacBook M1 Pro, xem dưới).
+Đọc số: GPU tích hợp ở 2520×1080 chưa đạt 30 khung/giây ở 3D mặc định (bóng đổ chiếm gần 1/3 thời gian khung hình); Ngầm 7 mạng 34,3, Ngầm + Quy hoạch (nay là mặc định) 26,7.
+Đợt sửa giao thông gần như không đổi hiệu năng: số tam giác giảm (bỏ vỉa hè tự sinh và gần 4.200 cây, bụi, đèn trong nước / trên đường; mặt đường IFC thêm 14.448 tam giác),
+số lệnh vẽ ở 3D tăng nhẹ vì Quy hoạch mặc định bật (thêm `qh-thiet-bi`). Tổng tam giác
+riêng của các lớp ngầm (đã làm + quy hoạch) là 561.928 (`meta.json` → `haTang.stats`), dưới trần 600.000. Số trên **không** thay cho số đo ở máy demo (MacBook M1 Pro, xem dưới).
 
 ### Đo trên MacBook M1 Pro
 
 Mở trang ở Chrome toàn màn hình (`npm start`, vào `http://127.0.0.1:8080/`), chờ tile nạp xong (thanh trạng thái biến mất), rồi dán vào console
-(F12; Chrome có thể đòi gõ `allow pasting` trước khi cho dán). Để đo Ngầm: bấm **Ngầm**, mở "Mạng ngầm", bật "Hiện phần theo quy hoạch", chờ ~10 giây rồi dán lại.
+(F12; Chrome có thể đòi gõ `allow pasting` trước khi cho dán). Để đo Ngầm: bấm **Ngầm** (Quy hoạch đã bật sẵn), chờ ~10 giây rồi dán lại; muốn đo Ngầm 7 mạng thì tắt "Hiện phần theo quy hoạch" trước.
 
 ```js
 (async () => { const x = window.xem, id = setInterval(() => x.stage.rotate(0.6), 16), ts = []; let t0 = performance.now(), last = t0;
@@ -183,6 +202,7 @@ Mở trang ở Chrome toàn màn hình (`npm start`, vào `http://127.0.0.1:8080
 |---|---|---|
 | 0 | Khung dự án, hai màn Tổng quan và Đất đai trên tile v18 | Xong |
 | 1 | IFC → 7 mạng ngầm, cao độ mặt đất, cây và đèn theo IFC, bốn chế độ nhìn 2D / 3D / Ngầm / Mặt cắt | **Xong** (tile v26, e2e A–N) |
+| 1b | Giao thông theo IFC thiết kế (mặt đường, hè; hào + dải cỏ giữa khoét), cây / bụi / đèn bỏ trong nước và trên đường, bỏ xe chạy, sửa lệch toạ độ IFC 0,54 % | **Xong** (tile v28) |
 | 2 | Nhà xưởng và công trình đặc biệt khoanh lại theo ảnh vệ tinh | Chưa làm |
 | 3 | Cấp điện, Cấp nước, Thoát nước, Xử lý nước thải | Chưa làm |
 | 4 | Khách hàng, Môi trường, An ninh, Giao thông, Tài sản | Chưa làm |
@@ -212,3 +232,7 @@ Mở trang ở Chrome toàn màn hình (`npm start`, vào `http://127.0.0.1:8080
 - **Trắc dọc chỉ vẽ một tuyến:** mạng có tuyến dài nhất dọc mặt cắt.
 - **Nền Sơ đồ ngoài ranh khu còn trống** (sương mờ dần), chưa có nền ngoài ranh.
 - **Vị trí mạng cấp nước chờ xác nhận** của đơn vị thiết kế (dời `hieu-chinh.json`, ở trên).
+- **Giao thông theo thiết kế (tile v28):** mặt đường lấy nguyên từ slab `02_GiaoThong.ifc`, không có vạch kẻ, đèn tín hiệu mới hay chỉnh nút giao; đường nhánh "chưa làm"
+  vẫn vẽ như đã làm (IFC không phân biệt). Hào nước và dải cỏ giữa vẫn theo roadnet / ảnh (spec 7.9), không theo IFC.
+- **Xe chạy đã bỏ** khỏi trang xem (đợt sửa giao thông); mạng đường cho xe không còn trong tile.
+- **Lệch toạ độ cấp nước còn lại ~1,1 m** do `hieu-chinh.json` đo trong hệ toạ độ cũ (xem "Sửa hệ toạ độ cục bộ"); chờ đơn vị thiết kế xác nhận.

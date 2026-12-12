@@ -352,3 +352,5 @@ theo gió).
 - **Thông tin công khai mâu thuẫn** (công suất XLNT 12.000 / 16.000 / 24.000). Ghi nguồn; chủ dự án hoặc Amata chốt sau.
 - **Hai bản mã lõi** (tinymap và đây) sẽ lệch dần. Chấp nhận theo hướng A.
 - **Ảnh vệ tinh cần mạng** lúc demo.
+
+Đợt sửa giao thông theo thiết kế (mục 7.9) **đã xong 2026-12-13**: tile **v28**, mặt đường + hè theo `02_GiaoThong.ifc`, cây / bụi / đèn IFC bỏ trong nước và trên đường, bỏ xe chạy, sửa lệch toạ độ IFC 0,54 % (hệ cục bộ Python = hệ ellipsoid của cảnh); `scripts/do-giao-thong/kiem.mjs` đạt.

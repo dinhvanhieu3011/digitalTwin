@@ -1,0 +1,39 @@
+// Chụp 8 ảnh kiểm giao thông theo IFC thiết kế (spec 7.9) trên bản tile hiện hành, GPU thật, chỉ đọc. Chạy từ gốc dự án:
+// node scripts/do-giao-thong/chup.mjs → tests/out/gt-<n>-<ten>.png (2520×1080, ẩn dashboard). Máy chủ tạm cổng 0; cần dist/ và data/.
+// Toạ độ flyTo của stage: x Đông, y Bắc (mét cục bộ), dist = khoảng cách camera, pitch = độ nghiêng (0 = thẳng xuống).
+import fs from 'node:fs';
+import { chromium } from 'playwright';
+import { createServer } from '../../server/index.mjs';
+
+const CANH = [
+  ['1-toan-canh', null],                                                // xem.home()
+  ['2-truc-dong', { x: 900, y: -560, dist: 420, pitch: 58 }],
+  ['3-nut-giua', { x: -600, y: -60, dist: 380, pitch: 50 }],
+  ['4-dau-tay-xuong', { x: -2380, y: 330, dist: 500, pitch: 3 }],
+  ['5-doan-xa', { x: 1700, y: -700, dist: 300, pitch: 62 }],
+  // ngã giao cắt trục chính: nút roadnet (x -1325, y -137, bán kính 61,5 m) cách mép hào 9 m — nút gần hào nhất trong M.osm.junctions
+  ['6-nga-giao-truc', { x: -1325, y: -137, dist: 260, pitch: 55 }],
+  // đường nhánh đoạn "chưa làm": cụm cây xanh trangThai 'chua-lam' (79 cây / bán kính 60 m) cạnh mặt đường, quanh (-2562, 585)
+  ['7-nhanh-chua-lam', { x: -2562, y: 585, dist: 220, pitch: 55 }],
+  // góc thấp nhìn dọc hào: tim hào ở x = −300 là y ≈ −566 (hào y −594…−539), camera gần ngang
+  ['8-goc-thap-dao-hao', { x: -300, y: -566, dist: 160, pitch: 74 }],
+];
+
+fs.mkdirSync('tests/out', { recursive: true });
+const s = createServer({ dataRoot: 'data', distRoot: 'dist', log: () => {} });
+await new Promise(r => s.listen(0, '127.0.0.1', r));
+const b = await chromium.launch({ headless: false, args: ['--ignore-gpu-blocklist', '--window-size=2560,1200'] });
+const page = await b.newPage({ viewport: { width: 2520, height: 1080 }, deviceScaleFactor: 1 });
+page.setDefaultTimeout(240000);
+await page.goto(`http://127.0.0.1:${s.address().port}/`);
+await page.waitForFunction(() => window.xem?.ready === true || window.xem?.error);
+const idle = () => page.waitForFunction(() => { const x = window.xem; for (const t of Object.values(x.tiles)) if (t && (t.loadProgress < 1 || t.stats.downloading + t.stats.parsing + t.stats.queued > 0 || !t.root)) return false; return !!x.tiles.lo; }, null, { timeout: 300000, polling: 500 });
+await idle();
+await page.evaluate(() => { document.getElementById('dashboard').style.visibility = 'hidden'; });
+for (const [ten, v] of CANH) {
+  await page.evaluate(v => (v ? window.xem.stage.flyTo({ ...v, ms: 10 }) : window.xem.home()), v);
+  await page.waitForTimeout(1500); await idle(); await page.waitForTimeout(4000);
+  await page.screenshot({ path: `tests/out/gt-${ten}.png` });
+  console.log('chụp', ten);
+}
+await b.close(); s.close();

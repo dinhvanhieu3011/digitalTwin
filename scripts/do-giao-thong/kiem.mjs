@@ -1,0 +1,72 @@
+// Kiểm số liệu giao thông thiết kế (spec 7.9), độc lập với logic lọc của bộ dựng: dùng thẳng đa giác nước / hào / cỏ giữa của
+// buildEngineModel. Chạy từ gốc dự án: node scripts/do-giao-thong/kiem.mjs [duAn] [thư mục dữ liệu]. Thoát mã 1 nếu sai.
+//  (a) số đơn vị nguồn lớp cay-den có (x, y) trong M.osm.waterAreas (trừ hồ bơi) = 0;
+//  (b) tổng diện tích tam giác mesh 'Đường thiết kế' có trọng tâm trong M.daiGiua.nuoc < 1 m²;
+//  (c) meta.giaoThong.khoetLoi === 0 trong meta.json của bản tile hiện hành.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { createStore } from '../../server/store.mjs';
+import { engineSources } from '../../server/tiles/layer-sources.mjs';
+import { docGiaoThong } from '../../server/tiles/layer-giao-thong.mjs';
+import { docHaTang } from '../../server/tiles/ha-tang-doc.mjs';
+import { cayDenIfcSources } from '../../server/tiles/layer-cay-den-ifc.mjs';
+import { docCaoDoLo, bangCaoDoLo } from '../../server/tiles/publish.mjs';
+import { pointInPolygon } from '../../src/geo.js';
+
+const duAn = process.argv[2] ?? 'songkhoai';
+const dataRoot = process.argv[3] ?? 'data';
+const store = createStore(dataRoot);
+const canh = await store.readCanh(duAn);
+const fc = await docGiaoThong(dataRoot, duAn);
+if (!fc) { console.error('thiếu ifc/giao-thong-thiet-ke.json'); process.exit(1); }
+const caoDoGoc = canh.duAn?.ifc?.caoDoGoc ?? 0;
+const haTang = await docHaTang(dataRoot, duAn);
+const cdl = await docCaoDoLo(dataRoot, duAn);
+// đúng tuỳ chọn của publish.mjs → buildEngineLayers (engineBuildings false, cayUocTinh true)
+const r = engineSources(canh, {
+  engineBuildings: false, giaoThong: { fc, caoDoGoc }, cayDenIfc: cayDenIfcSources(haTang, { caoDoGoc }),
+  caoDoLo: bangCaoDoLo(cdl, canh.lo, caoDoGoc), cayUocTinh: true,
+});
+const { M } = r;
+
+const vung = (rings) => {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of rings[0]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return { rings, x0, y0, x1, y1 };
+};
+const trong = (list, x, y) => list.some(a => x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1 && pointInPolygon(x, y, a.rings));
+
+// (a)
+const nuoc = M.osm.waterAreas.filter(w => !w.pool && w.rings?.[0]?.length).map(w => vung(w.rings));
+let tongCayDen = 0, trongNuoc = 0;
+for (const s of r.sources['cay-den'] ?? []) for (const u of s.units) { tongCayDen++; if (trong(nuoc, u.x, u.y)) trongNuoc++; }
+
+// (b)
+const hao = M.daiGiua.nuoc.filter(rings => rings?.[0]?.length).map(vung);
+const duong = (r.sources['duong-nuoc'] ?? []).find(s => s.name === 'Đường thiết kế');
+let dtTrongHao = 0, soTamGiac = 0;
+if (duong) {
+  const pos = duong.build(duong.units)[0].geometry.getAttribute('position');
+  for (let i = 0; i + 2 < pos.count; i += 3) {
+    soTamGiac++;
+    const ax = pos.getX(i), ay = -pos.getZ(i), bx = pos.getX(i + 1), by = -pos.getZ(i + 1), cx = pos.getX(i + 2), cy = -pos.getZ(i + 2);
+    if (trong(hao, (ax + bx + cx) / 3, (ay + by + cy) / 3)) dtTrongHao += Math.abs((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)) / 2;
+  }
+}
+
+// (c)
+const tilesDir = path.join(dataRoot, 'tiles', duAn);
+const { rev } = JSON.parse(await fs.readFile(path.join(tilesDir, 'hien-hanh.json'), 'utf8'));
+const meta = JSON.parse(await fs.readFile(path.join(tilesDir, `v${rev}`, 'meta.json'), 'utf8'));
+const khoetLoi = meta.giaoThong?.khoetLoi;
+
+console.log(`bản tile hiện hành: v${rev}`);
+console.log(`(a) đơn vị cay-den trong nước: ${trongNuoc} / ${tongCayDen} (${nuoc.length} vùng nước)`);
+console.log(`(b) diện tích tam giác 'Đường thiết kế' trọng tâm trong hào: ${dtTrongHao.toFixed(3)} m² / ${soTamGiac} tam giác (${hao.length} hào)`);
+console.log(`(c) meta.giaoThong.khoetLoi: ${khoetLoi}`);
+const sai = [];
+if (trongNuoc !== 0) sai.push('(a)');
+if (!duong || !(dtTrongHao < 1)) sai.push('(b)');
+if (khoetLoi !== 0) sai.push('(c)');
+if (sai.length) { console.error(`SAI: ${sai.join(' ')}`); process.exit(1); }
+console.log('ĐẠT');
