@@ -77,10 +77,8 @@ def main(argv=None):
     rd = lambda *p: json.load(open(os.path.join(base, *p), encoding='utf-8'))
     du_an, nen = rd('du-an.json'), rd('nen.json')
     g = du_an['goc']
-    kx = math.cos(math.radians(g['lat'])) * math.pi / 180 * 6378137
-    ky = math.pi / 180 * 6378137
-    to_xy = lambda c: ((c[0] - g['lon']) * kx, (c[1] - g['lat']) * ky)
-    to_ll = lambda x, y: (g['lon'] + x / kx, g['lat'] + y / ky)
+    xy, to_ll = ifc_geo.xy_ll(g)
+    to_xy = lambda c: xy(c[0], c[1])
 
     local = ifc_geo.make_local(g)
     slabs, zs = ifc_geo.load(os.path.join(base, 'ifc', 'goc', a.ifc), local)

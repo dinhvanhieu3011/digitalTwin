@@ -52,10 +52,8 @@ def doc_json(duong_dan):
 
 
 def to_xy_goc(goc):
-    """Công thức equirectangular của `ifc_geo.make_local` (lon, lat → mét cục bộ); nhận cả mảng numpy."""
-    kx = math.cos(goc['lat'] * math.pi / 180) * math.pi / 180 * 6378137
-    ky = math.pi / 180 * 6378137
-    return lambda lon, lat: ((lon - goc['lon']) * kx, (lat - goc['lat']) * ky)
+    """lon, lat → mét cục bộ của cảnh (`ifc_geo.xy_ll`); nhận cả mảng numpy."""
+    return ifc_geo.xy_ll(goc)[0]
 
 
 def doc_manh(fc, to_xy):

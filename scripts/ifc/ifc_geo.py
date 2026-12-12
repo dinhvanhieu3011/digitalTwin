@@ -1,6 +1,7 @@
 """Đọc IFC giao thông (Revit, VN-2000 TM3 107°45', mm) → hình học mét cục bộ của dự án (x Đông, y Bắc).
 
-Công thức cục bộ ĐÚNG như src/geo.js makeProjection (equirectangular, R = 6378137) để trùng khít các lớp tile hiện có.
+Công thức cục bộ ĐÚNG như src/saban/proj.js makeEllipsoidProjection (bán kính cục bộ ellipsoid WGS84), hệ của cảnh:
+mọi toạ độ x, y ghi ra từ IFC trùng khít các lớp tile / lô / đường của cảnh.
 """
 import math
 import numpy as np
@@ -13,19 +14,36 @@ from shapely.ops import unary_union
 VN2000 = ('+proj=tmerc +lat_0=0 +lon_0=107.75 +k=0.9999 +x_0=500000 +y_0=0 +ellps=WGS84 '
           '+towgs84=-191.90441429,-39.30318279,-111.45032835,-0.00928836,0.01975479,-0.00427372,0.252906278 '
           '+units=m +no_defs')
-_R = 6378137.0
+_A = 6378137.0
+_F = 1 / 298.257223563
+_E2 = _F * (2 - _F)
 _D2R = math.pi / 180
+
+
+def _he_so(goc):
+    """(kx, ky) mét / độ kinh, mét / độ vĩ tại goc — như localRadii + makeEllipsoidProjection của src/saban/proj.js."""
+    phi = goc['lat'] * _D2R
+    w = 1 - _E2 * math.sin(phi) ** 2
+    m = _A * (1 - _E2) / (w * math.sqrt(w))
+    n = _A / math.sqrt(w)
+    return _D2R * n * math.cos(phi), _D2R * m
+
+
+def xy_ll(goc):
+    """goc = {'lon','lat'} → (to_xy, to_ll): to_xy(lon, lat) → (x Đông, y Bắc) mét; to_ll(x, y) → (lon, lat). Nhận cả mảng numpy."""
+    kx, ky = _he_so(goc)
+    return (lambda lon, lat: ((lon - goc['lon']) * kx, (lat - goc['lat']) * ky),
+            lambda x, y: (goc['lon'] + x / kx, goc['lat'] + y / ky))
 
 
 def make_local(goc):
     """goc = {'lon','lat'} → hàm (E, N mét VN-2000) → (x, y) mét cục bộ. Nhận cả mảng numpy."""
     tr = Transformer.from_crs(VN2000, 'EPSG:4326', always_xy=True)
-    kx = math.cos(goc['lat'] * _D2R) * _D2R * _R
-    ky = _D2R * _R
+    to_xy = xy_ll(goc)[0]
 
     def local(e, n):
         lon, lat = tr.transform(e, n)
-        return (np.asarray(lon) - goc['lon']) * kx, (np.asarray(lat) - goc['lat']) * ky
+        return to_xy(np.asarray(lon), np.asarray(lat))
     return local
 
 

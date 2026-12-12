@@ -50,7 +50,7 @@ function chuanKhoet(poly) {
 }
 
 /**
- * fc: GeoJSON mảnh (lon/lat[/z], properties.loai 'duong' | 'he'); proj: makeProjection (toXY); caoDoGoc: m (không phải số → 0).
+ * fc: GeoJSON mảnh (lon/lat[/z], properties.loai 'duong' | 'he'); proj: M.proj của buildEngineModel = makeEllipsoidProjection (toXY); caoDoGoc: m (không phải số → 0).
  * khoet: danh sách đa giác [vành ngoài, lỗ…] mét cục bộ (hào nước, dải cỏ giữa) — trừ khỏi từng mảnh (chỉ đa giác có bbox giao bbox mảnh).
  * op (kiểm thử): thay safeOp.
  * → { manh: [{ loai, polys (MultiPolygon mét cục bộ, vành đóng), y }], stats: { khoetLoi, dienTichKhoet } }
