@@ -51,8 +51,11 @@ npx playwright install chromium  # một lần
 npm run test:e2e                 # mở trang thật trên dữ liệu thật, ảnh chụp ra tests/out/
 ```
 
-`npm run test:e2e` kiểm hai màn hiện có và các tình huống dễ gặp lúc demo: mất mạng, thiếu bản tile, tham số địa chỉ lạ, đổi
-cỡ cửa sổ qua ngưỡng 1600 px. Chạy bằng bộ dựng hình phần mềm nên chậm hơn máy thật nhiều lần.
+`npm run test:e2e` có hai nhóm. A–G (đợt 0): hai màn hiện có và các tình huống dễ gặp lúc demo (mất mạng, thiếu bản tile, tham số địa chỉ
+lạ, đổi cỡ cửa sổ qua ngưỡng 1600 px). H–N (đợt 1, chỉ chạy khi `meta.json` có `haTang`, không thì in "Bỏ qua H–N"): Ngầm và Quy hoạch,
+bấm chọn ống, Mặt cắt + trắc dọc, 2D, khôi phục vật liệu / camera sau khi đổi chế độ, cây và đèn, giờ mặc định và tỉ lệ điểm ảnh.
+Các nhóm này bấm nút thật trên giao diện. Chạy bằng bộ dựng hình phần mềm (SwiftShader) nên chậm hơn máy thật nhiều lần: H–N dùng cửa sổ
+1680×860 (vẫn ≥ 1600 px) và cả lượt chạy A–N mất khoảng 17 phút (`E2E_CHI_HN=1` bỏ A–F để lặp nhanh khi sửa H–N). Ảnh: `tests/out/dashboard-ngam.png`, `-ngam-quy-hoach`, `-mat-cat`, `-2d`.
 
 ## Cấu trúc
 
@@ -63,7 +66,7 @@ cỡ cửa sổ qua ngưỡng 1600 px. Chạy bằng bộ dựng hình phần m�
 | `src/xem/main.js` | Điểm vào của trang: cảnh 3D, nạp tile, chọn lô, cầu nối sang dashboard |
 | `src/xem/dashboard/` | Dashboard React: `logic.js` (danh sách phân hệ), `man/` (mỗi phân hệ một màn), `components/`, `du-lieu/` (JSON minh hoạ) |
 | `src/scene/`, `src/saban/` | Ánh sáng, vật liệu, xe chạy, ảnh vệ tinh, phép chiếu |
-| `server/tiles/` | Bộ dựng 3D Tiles từ `data/du-an/` (`npm run tiles:build -- --du-an <id> [--giu <n>]`; `--giu` = số bản giữ lại, mặc định 3, dựng trên dữ liệu thật nên dùng `--giu 20`) |
+| `server/tiles/` | Bộ dựng 3D Tiles từ `data/du-an/` (xem "Dựng lại tile" bên dưới) |
 | `scripts/ifc/` | Chuyển IFC sang dữ liệu trung gian (Python, chạy tay ở máy dev) |
 | `sample_html/` | Bộ mẫu 11 màn dùng làm chuẩn bố cục |
 | `models/` | Mô hình GLB gốc |
@@ -87,12 +90,99 @@ Xuất file trung gian hạ tầng (ghi `data/du-an/<id>/ifc/ha-tang/*.json` và
 .venv-ifc/Scripts/python scripts/ifc/xuat_ha_tang.py --du-an songkhoai [--bo-mon cap-nuoc thoat-mua] [--ngo-ghep 0.5]
 ```
 
+## Chế độ nhìn và hạ tầng ngầm
+
+Bốn nút **2D | 3D | Ngầm | Mặt cắt** ở cuối phải thanh chỉ số (mờ nếu bản dựng không có hạ tầng ngầm).
+
+| Chế độ | Làm gì |
+|---|---|
+| 3D | Như đợt 0. Camera phối cảnh, không xuống dưới mặt đất |
+| 2D | Camera trực giao nhìn thẳng xuống (bản đồ phẳng) |
+| Ngầm | Mặt đất mờ còn 25 %, nhà ẩn, hiện các mạng ngầm đang bật; camera được chui xuống dưới mặt đất |
+| Mặt cắt | Mặt phẳng cắt đứng qua hai điểm bấm trên mặt đất; hiện bảng **Trắc dọc** thay bảng dưới của màn |
+
+- **Mạng ngầm:** mục "Mạng ngầm" trong bảng "Lớp hiển thị" (gập sẵn, bấm để mở). 7 công tắc theo bộ môn, màu: thoát nước mưa `#2BB3B1`,
+  cấp nước `#3B82F6`, nước tái sử dụng `#8B5CF6`, thoát nước thải `#8B5E3C`, điện trung thế `#E5484D`, điện hạ thế & chiếu sáng `#F59E0B`,
+  thông tin liên lạc `#F97316`. Bật một bộ môn không đổi chế độ nhìn.
+- **Quy hoạch:** công tắc "Hiện phần theo quy hoạch" thêm phần *đang làm* và *chưa làm* của mỗi mạng, vẽ mờ (lớp `qh-*`, chỉ tải khi bật).
+  Mặc định chỉ có phần *đã làm*. Trạng thái thi công của từng đối tượng suy theo mảnh đường gần nhất trong 30 m (xem Giới hạn).
+- **Chọn đối tượng:** bấm vào ống, hố ga, van, tủ, trạm… (ở Ngầm hoặc Mặt cắt, hoặc thiết bị nổi ở mọi chế độ). Thẻ "Đối tượng hạ tầng" hiện
+  bộ môn, đường kính (DN), vật liệu, cao độ đáy, chiều dài (đối tượng có trục), trạng thái, mã IFC. Mọi giá trị đọc từ IFC; không có thì ghi "—".
+  Nút ✕ (hoặc phím Esc) bỏ chọn.
+- **Mặt cắt + trắc dọc:** bấm hai điểm trên mặt đất (lần ba bắt đầu lại). Phía gần camera bị cắt bỏ. Bảng Trắc dọc vẽ **một tuyến**: trong các bộ môn
+  đang bật, chọn mạng có tuyến ống đi liền dọc mặt cắt dài nhất (cách mặt cắt ≤ 15 m, lệch hướng ≤ 30°); trục ngang là lý trình, trục dọc là cao độ,
+  dải ống giữa đáy và đỉnh, đường mặt đất nét đứt, vạch đứng tại hố ga / van. Tắt bớt mạng ở "Lớp hiển thị" để xem tuyến khác. Không có ống gần:
+  "Không có tuyến ống gần mặt cắt".
+- Cửa sổ hẹp hơn 1600 px (Dashboard ẩn, không còn nút) áp như 3D nhưng vẫn nhớ chế độ đã chọn; rộng lại thì áp lại.
+
+## Dựng lại dữ liệu hạ tầng từ IFC
+
+Chỉ cần khi có IFC mới hoặc đổi quy tắc. IFC gốc nằm ở `data/du-an/songkhoai/ifc/` (không vào git). Python chỉ chạy tay ở máy dev; máy chủ và build
+web không cần Python.
+
+1. Môi trường (một lần): xem "Môi trường Python cho IFC" ở trên (`python -m venv .venv-ifc`, `pip install -r scripts/ifc/requirements.txt`).
+2. Xuất file trung gian (≈ 2 phút): `.venv-ifc/Scripts/python scripts/ifc/xuat_ha_tang.py --du-an songkhoai`. Ghi `ifc/ha-tang/<bộ môn>.json`,
+   `ifc/ha-tang/mang-<bộ môn>.json` (đồ thị 5 mạng) và `ifc/cao-do-lo.json`.
+3. Dựng tile (≈ 14 giây trên dữ liệu thật, thêm kiểm bằng `3d-tiles-validator`): `npm run tiles:build -- --du-an songkhoai --giu 20`. Ra `data/tiles/songkhoai/v<n>/`;
+   `hien-hanh.json` trỏ sang bản mới, máy chủ lấy bản đó ngay. Bản hiện hành: **v26**. Không có `ifc/ha-tang/` thì bộ dựng chạy như v18, không lỗi.
+
+Cờ của bộ dựng (`server/tiles/worker.mjs`):
+
+| Cờ | Ý nghĩa |
+|---|---|
+| `--du-an <mã>` | Dự án trong `data/du-an/` (bắt buộc) |
+| `--giu <n>` | Số bản tile giữ lại (mặc định 3; dữ liệu thật dùng `--giu 20`) |
+| `--data <thư mục>` | Thư mục dữ liệu (mặc định `data`, hoặc `SABAN_DATA`) |
+| `--khong-xuong-mau` | Tắt 60 xưởng mẫu tự điền |
+| `--khong-cay-uoc-tinh` | Tắt cây ước tính dọc đường (chỉ còn cây IFC) |
+| `--khong-bien-the-mai` | Tắt biến thể màu mái |
+
+**Hiệu chỉnh toạ độ** `scripts/ifc/hieu-chinh.json`: cộng vào toạ độ cục bộ khi xuất, theo từng file. Hiện chỉ `04_CapNuoc.ifc` bị dời
+**+15,5 m về Đông, −203,0 m về Bắc** (đo bằng khớp ống với các mạng khác). **Con số này chờ đơn vị thiết kế xác nhận**: nếu họ nói file gốc đúng
+vị trí thì xoá mục `cap-nuoc` và chạy lại bước 2–3.
+
+## Hiệu năng
+
+Đo bằng `.superpowers/khao-sat/fps3.mjs` và `fps-ngam.mjs` (Chromium có cửa sổ, GPU thật, 2520×1080, bản tile v26, camera xoay liên tục).
+Máy dev **không có card rời** (Intel UHD 630 tích hợp); máy demo là MacBook M1 Pro nên đây chỉ là cận dưới.
+
+Máy đo: **Intel(R) UHD Graphics 630** (tích hợp, không phải card rời), Chromium có cửa sổ, **2520×1080**, `deviceScaleFactor` 1, camera xoay liên tục 4 giây mỗi mốc,
+ngày 2026-12-12. "Lệnh vẽ" và "tam giác" là `renderer.info.render` của một khung hình, **gồm cả lượt vẽ bóng** (nên lớn hơn số tam giác hiển thị). "Tệ nhất" = 1000 / khung dài nhất.
+
+| Cảnh | Lệnh vẽ | Tam giác | Khung hình/giây | Tệ nhất |
+|---|---:|---:|---:|---:|
+| 3D toàn cảnh, mặc định | 2.176 | 1,73 triệu | 25,5–26,1 | 18 |
+| 3D, tắt bóng đổ | 1.214 | — | 38,9 | — |
+| 3D, tắt lớp Nhà xưởng | 1.295 | — | 29,5 | — |
+| Ngầm, 7 mạng đã làm | 1.698 | 2,02 triệu | 24,0 | 5 |
+| Ngầm, 7 mạng + Quy hoạch (15 lớp) | 2.610 | 2,68 triệu | 15,2 | 8,8 |
+| Ngầm + Quy hoạch, tắt bóng đổ | 1.962 | 1,98 triệu | 24,1 | 14,3 |
+| Về 3D sau khi rời Ngầm | 1.697 | 1,29 triệu | 27,1 | 18 |
+
+Đọc số: GPU tích hợp ở 2520×1080 chưa đạt 30 khung/giây ngay cả ở 3D mặc định; bóng đổ chiếm gần 1/3 thời gian khung hình, Quy hoạch thêm 8 lớp
+nên chậm nhất. Tổng tam giác riêng của các lớp ngầm (đã làm + quy hoạch) là 561.992 (meta.json `haTang.stats`), dưới trần 600.000. Số trên **không** thay cho số đo
+ở máy demo (MacBook M1 Pro, xem dưới).
+
+### Đo trên MacBook M1 Pro
+
+Mở trang ở Chrome toàn màn hình (`npm start`, vào `http://127.0.0.1:8080/`), chờ tile nạp xong (thanh trạng thái biến mất), rồi dán vào console
+(F12). Để đo Ngầm: bấm **Ngầm**, mở "Mạng ngầm", bật "Hiện phần theo quy hoạch", chờ ~10 giây rồi dán lại.
+
+```js
+(async () => { const x = window.xem, id = setInterval(() => x.stage.rotate(0.6), 16), ts = []; let t0 = performance.now(), last = t0;
+  await new Promise(r => { const f = n => { ts.push(n - last); last = n; n - t0 < 5000 ? requestAnimationFrame(f) : r(); }; requestAnimationFrame(f); });
+  clearInterval(id); ts.shift(); const s = [...ts].sort((a, b) => a - b), i = x.stage.renderer.info.render;
+  console.log(`fps TB ${(1000 / (ts.reduce((a, b) => a + b) / ts.length)).toFixed(1)} · tệ nhất 1% ${(1000 / s[Math.floor(s.length * 0.99)]).toFixed(1)} · ${i.calls} lệnh vẽ · ${i.triangles} tam giác`); })();
+```
+
+Đọc con số "fps TB": **≥ 50 khung hình/giây là mượt**; 30–50 chấp nhận được; dưới 30 báo lại kèm dòng in ra.
+
 ## Tiến độ
 
 | Đợt | Nội dung | Trạng thái |
 |---|---|---|
 | 0 | Khung dự án, hai màn Tổng quan và Đất đai trên tile v18 | Xong |
-| 1 | IFC → 7 mạng ngầm, cao độ mặt đất, cây và đèn theo IFC, bốn chế độ nhìn 2D / 3D / Ngầm / Mặt cắt | Chưa làm |
+| 1 | IFC → 7 mạng ngầm, cao độ mặt đất, cây và đèn theo IFC, bốn chế độ nhìn 2D / 3D / Ngầm / Mặt cắt | **Xong** (tile v26, e2e A–N) |
 | 2 | Nhà xưởng và công trình đặc biệt khoanh lại theo ảnh vệ tinh | Chưa làm |
 | 3 | Cấp điện, Cấp nước, Thoát nước, Xử lý nước thải | Chưa làm |
 | 4 | Khách hàng, Môi trường, An ninh, Giao thông, Tài sản | Chưa làm |
@@ -105,3 +195,20 @@ Xuất file trung gian hạ tầng (ghi `data/du-an/<id>/ifc/ha-tang/*.json` và
 - Số liệu trên hai màn là minh hoạ; số lô "đã cho thuê" đang tính cả các xưởng tự điền nên cao hơn thực tế.
 - Một test của bộ dựng tile (`tiles-cong-trinh`, "dữ liệu thật Sông Khoai") hỏng sẵn ở nguồn và đang bị bỏ qua; xem
   [MANG-SANG.md](MANG-SANG.md).
+
+## Giới hạn đã biết của đợt 1
+
+- **Hình ngầm là hình dựng lại, không phải lưới IFC:** ống và co là trụ 8 cạnh theo trục và bán kính; hố ga, van, tủ, TBA, RMU, trụ cứu hoả là
+  khối hộp / trụ đúng hộp bao. Lý do: dung lượng và tốc độ (lưới gốc ≈ 30 triệu tam giác).
+- **Trạng thái thi công suy ra, không có trong IFC:** lấy mảnh đường gần nhất trong `giao-thong-hien-trang.json` trong bán kính 30 m (đo từ trung
+  điểm ống / tâm thiết bị): `da-lam` / `hien-huu` → đã làm, `dang-lam` → đang làm, không có mảnh → chưa làm. Ống chạy dưới hè và dải cây nên
+  quy tắc này gần đúng. Xem bằng công tắc Quy hoạch; chủ dự án duyệt.
+- **Cao độ mặt lô là nội suy:** mỗi lô một cao độ phẳng = trung vị cao độ mặt đường IFC trên ranh lô cách đường ≤ 40 m, cộng 0,15 m; lô không gần
+  đường IFC giữ cao độ cũ. Nguồn ghi "nội suy".
+- **Kênh và hồ điều hoà chưa theo IFC** (để đợt 2, cùng lúc rà mặt nước theo ảnh); vẫn như v18.
+- **Mạng thoát nước mưa nhiều lưu vực rời nhau** (không có quan hệ cổng nối trong file; đồ thị dựng từ hình học nên chia thành nhiều thành phần).
+- **32/51 tủ RMU và trạm TBA chưa nối vào đồ thị điện trung thế** (không chạm ống nào trong ngưỡng ghép); vẫn hiện và chọn được.
+- **Thiết bị dạng điểm** (van, hố ga, tủ…) hiện "Cao độ đáy —" khi IFC không cho cao độ đáy; chỉ đối tượng có trục luôn có cao độ đáy.
+- **Trắc dọc chỉ vẽ một tuyến:** mạng có tuyến dài nhất dọc mặt cắt.
+- **Nền Sơ đồ ngoài ranh khu còn trống** (sương mờ dần), chưa có nền ngoài ranh.
+- **Vị trí mạng cấp nước chờ xác nhận** của đơn vị thiết kế (dời `hieu-chinh.json`, ở trên).
