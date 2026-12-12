@@ -26,6 +26,9 @@ import { phanLoaiNha } from '../../src/xem/nha.js';
 import { MAI_GOC, MAU_MAI, NHAM_MAI, bienTheMai as chonMai, tenMaiBienThe } from './lam-dep.mjs';
 import { nenLuoiChung } from './luong-tu-chung.mjs';
 
+/** thuocTinh.nguon của chỗ đặt xưởng mẫu tự điền (tắt bằng xuongMau: false). */
+export const NGUON_XUONG_MAU = 'demo-tu-dong';
+
 /** Tên vật liệu của hộp mức thô. */
 export const COARSE_MATERIAL = 'cong-trinh-tho';
 const Z_LIMIT = 10000; // m: chặn z vô lý, như placement.js
@@ -477,8 +480,9 @@ async function encodeLeaf(units, { bienThe = true } = {}) {
  * → LayerInfo { dir, bytes, files, box, tiles } | null (không chỗ đặt hợp lệ; không tạo thư mục).
  * Một lá vượt MAX_LEAF_BYTES → ném lỗi nêu mã chỗ đặt (lá chỉ một chỗ: chính mẫu đó quá lớn).
  * `bienTheMai` (mặc định true): mái `roof_white` nhận một trong MAU_MAI.length màu theo băm mã chỗ đặt (task 10); false → như cũ.
+ * `xuongMau` (mặc định true): false → bỏ chỗ đặt `thuocTinh.nguon === 'demo-tu-dong'` (60 xưởng mẫu tự điền).
  */
-export async function buildCongTrinhLayer(canh, { proj, readModel, outDir, log = () => {}, caoDoLo = null, bienTheMai = true } = {}) {
+export async function buildCongTrinhLayer(canh, { proj, readModel, outDir, log = () => {}, caoDoLo = null, bienTheMai = true, xuongMau = true } = {}) {
   if (!outDir) throw new TypeError('buildCongTrinhLayer: thiếu outDir');
   if (!proj || typeof readModel !== 'function') throw new TypeError('buildCongTrinhLayer: thiếu proj / readModel');
   const assets = new Map((canh?.thuVien ?? []).map(a => [a.id, a]));
@@ -490,7 +494,8 @@ export async function buildCongTrinhLayer(canh, { proj, readModel, outDir, log =
     for (const id of ct.lo ?? []) { const y = caoDoLo.get(maLo.get(id)); if (y !== undefined) return y; }
     return 0;
   };
-  const placed = (canh?.congTrinh ?? []).filter(ct => ct && ct.trangThai !== 'cho-dat');
+  // xuongMau: false → bỏ xưởng mẫu tự điền (thuocTinh.nguon 'demo-tu-dong', task 10 — quyết định chủ dự án: tắt được)
+  const placed = (canh?.congTrinh ?? []).filter(ct => ct && ct.trangThai !== 'cho-dat' && (xuongMau !== false || ct.thuocTinh?.nguon !== NGUON_XUONG_MAU));
   if (!placed.length) return null;
 
   const models = new Map(); // tệp → Promise<{ model } | { loi }>

@@ -370,3 +370,15 @@ test('worker --giu: giữ n bản; giá trị không hợp lệ → in cách dù
   assert.equal(r5.status + r6.status, 0);
   assert.deepEqual(await vs(), ['v4', 'v5', 'v6']);
 }, { timeout: 180000 });
+
+// ---- worker: cờ tắt phần làm đẹp (task 10) ----
+import { tuyChonDung } from '../server/tiles/worker.mjs';
+test('worker tuyChonDung: --khong-xuong-mau, --khong-cay-uoc-tinh, --khong-bien-the-mai → tuỳ chọn bộ dựng; mặc định bật hết; --giu như cũ', () => {
+  assert.deepEqual(tuyChonDung(['--du-an', 'mau']), { duAn: 'mau', data: undefined, keep: undefined, xuongMau: true, cayUocTinh: true, bienTheMai: true });
+  assert.deepEqual(tuyChonDung(['--du-an', 'mau', '--giu', '30', '--khong-xuong-mau', '--khong-cay-uoc-tinh', '--khong-bien-the-mai']),
+    { duAn: 'mau', data: undefined, keep: 30, xuongMau: false, cayUocTinh: false, bienTheMai: false });
+  assert.equal(tuyChonDung(['--du-an', 'mau', '--khong-cay-uoc-tinh']).cayUocTinh, false);
+  assert.equal(tuyChonDung(['--du-an', 'mau', '--khong-cay-uoc-tinh']).xuongMau, true);
+  for (const bad of [['--du-an', 'mau', '--giu', '0'], ['--du-an', 'SAI!'], ['--du-an', 'mau', '--la']]) assert.ok(tuyChonDung(bad).loi, bad.join(' '));
+  assert.match(tuyChonDung([]).loi, /--khong-xuong-mau/);
+});

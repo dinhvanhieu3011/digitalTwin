@@ -1022,3 +1022,25 @@ test('biến thể mái tắt được (bienTheMai: false) → như cũ, một v
   const [leaf] = await leavesOf(info);
   assert.deepEqual(primsOf(leaf.doc).map(p => p.material), ['roof_white']);
 });
+
+test('xuongMau: false → bỏ chỗ đặt thuocTinh.nguon "demo-tu-dong" (xưởng mẫu tự điền); mặc định giữ; chỗ đặt khác giữ', async () => {
+  const buf = await gopGlb([{ node: 'Hop', prims: [{ mat: 'vo', size: [10, 5, 10], at: [0, 0, -10] }] }]);
+  const a = { id: 'mh-x', ten: 'X', loai: 'cong-trinh', file: 'x.glb', bbox: hopBbox([0, 0, -10], [10, 5, 0]), heSo: 1 };
+  const cts = [
+    ct('ct-demo1', 'mh-x', 10, 10, { thuocTinh: { nguon: 'demo-tu-dong' } }),
+    ct('ct-demo2', 'mh-x', 60, 10, { thuocTinh: { nguon: 'demo-tu-dong' } }),
+    ct('ct-that', 'mh-x', 110, 10, { thuocTinh: { nguon: 'khoanh-tu-anh' } }),
+    ct('ct-tay', 'mh-x', 160, 10),
+  ];
+  const dung = async opts => {
+    const info = await buildCongTrinhLayer({ thuVien: [a], congTrinh: cts }, { proj: P, readModel: reader({ 'x.glb': buf }).readModel, outDir: await tmpDir(), ...opts });
+    const ids = new Set();
+    for (const leaf of await leavesOf(info)) for (const r of (await rowsOf(leaf.buf)).rows) ids.add(r.ma_cho_dat);
+    return [...ids].sort();
+  };
+  assert.deepEqual(await dung({}), ['ct-demo1', 'ct-demo2', 'ct-tay', 'ct-that']);
+  assert.deepEqual(await dung({ xuongMau: false }), ['ct-tay', 'ct-that']);
+  // chỉ còn xưởng mẫu mà tắt → không lớp
+  const info = await buildCongTrinhLayer({ thuVien: [a], congTrinh: cts.slice(0, 2) }, { proj: P, readModel: reader({ 'x.glb': buf }).readModel, outDir: await tmpDir(), xuongMau: false });
+  assert.equal(info, null);
+});

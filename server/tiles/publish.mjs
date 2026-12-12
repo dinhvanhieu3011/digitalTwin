@@ -213,20 +213,20 @@ async function listRevs(tilesDir) {
  * (acquireLock, chỉ cho test).
  * → { rev, dir } | { loi }. Không ném lỗi (trừ khi chính việc ghi nhật ký / tạo khoá hỏng).
  */
-export async function buildProject({ dataRoot, duAn, log = () => {}, keep = 3, validate, validateTimeoutMs = VALIDATE_TIMEOUT_MS, lockMaxAgeMs = LOCK_MAX_AGE_MS, hooks = {}, engineBuildings = false, cayUocTinh = true, bienTheMai = true } = {}) {
+export async function buildProject({ dataRoot, duAn, log = () => {}, keep = 3, validate, validateTimeoutMs = VALIDATE_TIMEOUT_MS, lockMaxAgeMs = LOCK_MAX_AGE_MS, hooks = {}, engineBuildings = false, cayUocTinh = true, bienTheMai = true, xuongMau = true } = {}) {
   if (typeof duAn !== 'string' || !ID_RE.test(duAn)) return { loi: `id dự án không hợp lệ: ${duAn}` };
   const tilesDir = path.join(dataRoot, 'tiles', duAn);
   const lock = await acquireLock(tilesDir, { maxAgeMs: lockMaxAgeMs });
   if (!lock) return { loi: DANG_DUNG };
   try {
     await hooks.onLocked?.();
-    return await buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate: validate ?? (dir => defaultValidate(dir, { timeoutMs: validateTimeoutMs })), hooks, engineBuildings, cayUocTinh, bienTheMai });
+    return await buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate: validate ?? (dir => defaultValidate(dir, { timeoutMs: validateTimeoutMs })), hooks, engineBuildings, cayUocTinh, bienTheMai, xuongMau });
   } finally {
     await lock.release();
   }
 }
 
-async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hooks, engineBuildings, cayUocTinh, bienTheMai }) {
+async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hooks, engineBuildings, cayUocTinh, bienTheMai, xuongMau }) {
   const t0 = Date.now();
   const logFile = path.join(tilesDir, 'nhat-ky-dung.jsonl');
   const appendLog = async entry => {
@@ -265,7 +265,7 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
       try { return await store.readBytes(`mo-hinh/${file}`); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
     };
     const ct = await buildCongTrinhLayer(canh, {
-      proj, readModel, outDir: tmp, caoDoLo, bienTheMai,
+      proj, readModel, outDir: tmp, caoDoLo, bienTheMai, xuongMau,
       log: m => { if (String(m).startsWith(SKIP_PREFIX)) boQua++; log(m); },
     });
     if (ct) layers['cong-trinh'] = ct;
