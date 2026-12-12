@@ -106,6 +106,8 @@ try {
   for (const c of CAM) check(!chuB.includes(c), `Đất đai: không chứa "${c}"`);
   check(/Đã cho thuê/.test(chuB) && /\d+,\d+\s*ha/.test(chuB), 'bảng Quỹ đất có số');
   const ma = await page.evaluate(() => document.querySelector('.db-lt').dataset.ma);
+  // lô của thẻ đã nạp (SwiftShader: lớp `lo` nạp chậm sau khi idle; bấm sớm thì đúng thiết kế là toast "chưa nạp xong", không bay)
+  await page.waitForFunction(m => !!window.xem.lo3d.tamLo(m), ma, { timeout: 240_000 });
   const t0 = await camTarget(page);
   await page.evaluate(() => document.querySelector('.db-lt').click());
   await page.waitForFunction(m => window.xem.cauNoi.get().loChon?.ma === m, ma, { timeout: 30_000 });

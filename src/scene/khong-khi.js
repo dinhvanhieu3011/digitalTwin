@@ -17,11 +17,13 @@ export const BONG_MEM = 3;
 
 /**
  * Sương xa (THREE.Fog tuyến tính) theo bán kính khu R (m) và độ mây `cloud` (0–0,75): bắt đầu ngoài khu, chân trời hoà vào trời.
- * soDo: nền Sơ đồ (không ảnh vệ tinh) — sương gần hơn để mép khu không lơ lửng trên mặt trống. → { near, far } (m).
+ * soDo: nền Sơ đồ (không ảnh vệ tinh) — sương theo khoảng cách camera `dist`, gần hơn: mép khu không lơ lửng trên mặt trống, đất
+ * xa nhạt vào trời. → { near, far } (m).
  */
-export function khoangSuong(R, cloud = 0, { soDo = false } = {}) {
+export function khoangSuong(R, cloud = 0, { soDo = false, dist = 0 } = {}) {
   const c = Math.max(0, Math.min(1, cloud || 0));
-  if (soDo) return { near: R * (1.25 - c * 0.2), far: R * (3.6 - c * 1.2) };
+  // Sơ đồ: theo khoảng cách camera `dist` (m) — không có ảnh vệ tinh làm chân trời, mặt đất ngoài khu phải nhạt dần vào trời
+  if (soDo) return { near: dist + R * (0.5 - c * 0.1), far: dist + R * (2.6 - c * 0.9) };
   return { near: R * (1.8 - c * 0.6), far: R * (6.5 - c * 3) };
 }
 
@@ -52,3 +54,12 @@ export function khungBong({ dist, R, mapSize = 4096, tam = [0, 0] }) {
  * (exposure.js) nên độ sáng chung giữ nguyên.
  */
 export const NANG = Object.freeze({ mat: 3.0, banCau: 0.3, moiTruong: 0.05 });
+
+/**
+ * Bóng cây theo tầm nhìn (hiệu năng): ~20.000 cây × 2–3 mesh instancing nhân đôi lệnh vẽ và tam giác của lượt vẽ bóng. Mesh cây
+ * (vật liệu cay) mang thêm lớp LOP_CAY; stage.js chỉ để chúng đổ bóng khi khung bóng hẹp (nhìn gần) — xa thì một bóng cây
+ * nhỏ hơn một điểm ảnh bóng, bỏ đi không ai thấy.
+ */
+export const LOP_CAY = 1;
+export const NUA_KHUNG_BONG_CAY = 2000; // m
+export const bongCay = half => half <= NUA_KHUNG_BONG_CAY;

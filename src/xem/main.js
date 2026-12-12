@@ -183,7 +183,7 @@ function makeTiles(lop, { metadata = true } = {}) {
   placeGroup(t.group, groupMatrix);
   t.group.name = `_3dtiles-${lop}`;
   t.addEventListener('load-model', ({ scene }) => {
-    adoptScene(scene, mats, { tongMau: true }); // tông màu giống ảnh thật (tong-mau.js), trước khi ngam.js nhớ giá trị gốc
+    adoptScene(scene, mats, { tongMau: true, bongCay: stage.bongCay }); // tông màu giống ảnh thật (tong-mau.js), trước khi ngam.js nhớ giá trị gốc; bóng cây theo tầm nhìn
     ngam?.nhanTile(scene); // mặt đất nạp khi đang ở chế độ Ngầm: nhận độ mờ hiện hành
     if (lop === 'tat-ca' && !lopHieuLuc().nha) apDungNha(scene, false); // tile nạp sau khi đã tắt Nhà xưởng (hoặc đang ở Ngầm)
     if (lop === 'lo') { adoptLots(scene); lo3d?.themTile(scene); }

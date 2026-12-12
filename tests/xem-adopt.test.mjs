@@ -345,3 +345,25 @@ test('tongMau: adoptScene(…, { tongMau: true }) chỉnh màu vật liệu GLB 
   adoptScene(g3, makeMats());
   assert.equal(m3.color.getHex(), 0xffffff);
 });
+
+import { LOP_CAY } from '../src/scene/khong-khi.js';
+test('cây (vật liệu `cay`, InstancedMesh): thêm lớp LOP_CAY; bongCay: false → không đổ bóng (nạp khi đang nhìn xa); mesh khác không đổi', () => {
+  const mats = makeMats();
+  const mk = () => {
+    const g = new THREE.Group();
+    const mc = new THREE.MeshStandardMaterial(); mc.name = 'cay';
+    const cay = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mc, 3); g.add(cay);
+    const mn = new THREE.MeshStandardMaterial(); mn.name = 'roof_white';
+    const nha = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mn); g.add(nha);
+    return { g, cay, nha };
+  };
+  const a = mk();
+  adoptScene(a.g, mats);
+  assert.ok(a.cay.layers.isEnabled(0) && a.cay.layers.isEnabled(LOP_CAY), 'cây: lớp 0 + LOP_CAY');
+  assert.ok(!a.nha.layers.isEnabled(LOP_CAY));
+  assert.equal(a.cay.castShadow, true);
+  const b = mk();
+  adoptScene(b.g, mats, { bongCay: false });
+  assert.equal(b.cay.castShadow, false);
+  assert.equal(b.nha.castShadow, true);
+});

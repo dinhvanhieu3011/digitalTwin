@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { U, buildingMaterial, roadMaterial, waterMaterial, flatMaterial, lampMaterial, vehicleMaterial } from '../scene/materials.js';
 import { apTongMau } from '../scene/tong-mau.js';
+import { LOP_CAY } from '../scene/khong-khi.js';
 
 /** Tên vật liệu (bộ dựng tile) được thay bằng bản vá shader. */
 export const ADOPTED = Object.freeze(['nha', 'duong', 'cau', 'nuoc', 'mang-xanh', 'den', 'xe', 'duong-noi-bo', 'duong-ht', 'ngam', 'ngam-qh']);
@@ -76,7 +77,7 @@ function lampAttribute(geometry) {
  * `tongMau: true` (trang xem): cuối cùng chỉnh tông màu theo tên vật liệu (tong-mau.js, một lần mỗi vật liệu) — TRƯỚC khi ngam.js
  * nhớ giá trị gốc (main.js gọi adoptScene trước ngam.nhanTile), nên khôi phục khi rời Ngầm trả về đúng màu đã chỉnh.
  */
-export function adoptMesh(mesh, mats, { tongMau = false } = {}) {
+export function adoptMesh(mesh, mats, { tongMau = false, bongCay = true } = {}) {
   const g = mesh.geometry;
   for (const [from, to] of Object.entries(RENAME)) {
     const a = g.getAttribute(from);
@@ -112,6 +113,8 @@ export function adoptMesh(mesh, mats, { tongMau = false } = {}) {
   if (tongMau) for (const m of [].concat(mesh.material ?? [])) apTongMau(m);
   mesh.castShadow = !KHONG_BONG.has(name);
   mesh.receiveShadow = true;
+  // cây: đánh dấu lớp LOP_CAY (giữ lớp 0); đổ bóng theo tầm nhìn (`bongCay`: stage.bongCay — stage.js bật / tắt khi khung bóng đổi)
+  if (name === 'cay') { mesh.layers.enable(LOP_CAY); if (bongCay === false) mesh.castShadow = false; }
 }
 
 /** adoptMesh cho mọi mesh dưới `root` (opts như adoptMesh). → số mesh đã đổi sang vật liệu dùng chung. */

@@ -6,7 +6,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { U } from './materials.js';
 import { sunPosition } from './sun.js';
 import { Basemap } from './basemap.js';
-import { tiLeDiemAnh, BONG_MEM, khoangSuong, khungBong, MAU_NEN_NGOAI_SO_DO, NANG } from './khong-khi.js';
+import { tiLeDiemAnh, BONG_MEM, khoangSuong, khungBong, MAU_NEN_NGOAI_SO_DO, NANG, LOP_CAY, bongCay } from './khong-khi.js';
 const lerp = (a, b, t) => a + (b - a) * t;
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -62,6 +62,7 @@ export class Stage {
     this.basemap = new Basemap(this.scene);
     this.radius = 400;
     this.nang = { ...NANG }; // cường độ đèn ban ngày (khong-khi.js)
+    this.bongCay = true; // cây đang đổ bóng (khung bóng hẹp) — mesh cây mới nạp nhận theo giá trị này (adopt.js)
     this.soDo = false;
     this.style = 'default';
     this.weather = { kind: 'clear', cloud: 0 };
@@ -126,9 +127,8 @@ export class Stage {
     this.host.style.background = `linear-gradient(180deg, #${top.getHexString()} 0%, #${bot.getHexString()} 100%)`;
     // sương: màu chân trời, bắt đầu ngoài khu, dày hơn khi mây/mưa
     this.scene.fog.color.copy(bot);
-    const sg = khoangSuong(R, cloud, { soDo: this.soDo });
-    this.scene.fog.near = sg.near;
-    this.scene.fog.far = sg.far;
+    this._cloud = cloud;
+    this._datSuong();
     if (this._nenNgoai) this._nenNgoai.material.color.set(MAU_NEN_NGOAI_SO_DO).multiplyScalar(lerp(1, 0.18, night));
     this.scene.environmentIntensity = lerp(this.nang.moiTruong, 0.08, night);
     return { altitudeDeg: altitude * 180 / Math.PI, bearing, night };
@@ -152,6 +152,10 @@ export class Stage {
     this._khungBong = key;
     const tam = t.clone().addScaledVector(x, k.tam[0] - u).addScaledVector(y, k.tam[1] - v);
     const sc = this.sun.shadow.camera;
+    // cây (lớp LOP_CAY, adopt.js) đổ bóng khi khung bóng hẹp; xa: bóng cây nhỏ hơn điểm ảnh bóng, bỏ khỏi lượt vẽ bóng. three lọc
+    // lượt bóng theo lớp của camera VẼ (không phải camera bóng) nên bật / tắt castShadow từng mesh cây — chỉ khi ngưỡng đổi
+    const bc = bongCay(k.half);
+    if (bc !== this.bongCay) { this.bongCay = bc; this.scene.traverse(o => { if (o.isMesh && o.layers.isEnabled(LOP_CAY)) o.castShadow = bc; }); }
     if (sc.right !== k.half || sc.far !== k.far) {
       sc.left = -k.half; sc.right = k.half; sc.top = k.half; sc.bottom = -k.half;
       sc.near = k.near; sc.far = k.far;
@@ -162,6 +166,14 @@ export class Stage {
     this.sun.target.position.copy(tam);
     this.sun.position.copy(tam).addScaledVector(z, k.dSun);
     this.sun.target.updateMatrixWorld();
+  }
+
+  /** Sương (khong-khi.js khoangSuong): nền Sơ đồ theo khoảng cách camera — gọi mỗi khung hình khi ở Sơ đồ. */
+  _datSuong() {
+    const dist = this._topDown ? this._khoangCachTuongDuong() : this.camera.position.distanceTo(this.controls.target);
+    const sg = khoangSuong(this.radius, this._cloud ?? 0, { soDo: this.soDo, dist });
+    this.scene.fog.near = sg.near;
+    this.scene.fog.far = sg.far;
   }
 
   setWeather(w) {
@@ -448,6 +460,7 @@ export class Stage {
     this.controls.update();
     if (this._topDown) this._datTopDown();
     if (this.sun.castShadow) this._datKhungBong();
+    if (this.soDo) this._datSuong();
     if (this.rain.visible) this._stepRain(dt);
     this.tick(dt);
     this.renderer.render(this.scene, this.camera);

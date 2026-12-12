@@ -26,8 +26,12 @@ test('khoangSuong: trời trong, khu R → bắt đầu ngoài khu (≥ 1,5 R, k
   assert.ok(a.near >= 1.5 * R && a.near < a.far && a.far <= 7 * R, JSON.stringify(a));
   const b = khoangSuong(R, 0.75);
   assert.ok(b.near < a.near && b.far < a.far, 'mây → sương dày hơn');
-  const s = khoangSuong(R, 0, { soDo: true });
-  assert.ok(s.near < a.near && s.far < a.far && s.near >= R, 'Sơ đồ: mép khu hoà vào chân trời');
+  // Sơ đồ: sương theo khoảng cách camera — khu (trong ~R quanh điểm nhìn) rõ, đất ngoài khu nhạt dần vào chân trời
+  for (const dist of [400, 2000, 7200]) {
+    const s = khoangSuong(R, 0, { soDo: true, dist });
+    assert.ok(s.near >= dist + 0.4 * R && s.far <= dist + 3 * R && s.far > s.near, `Sơ đồ tầm ${dist}: ${JSON.stringify(s)}`);
+  }
+  assert.ok(khoangSuong(R, 0.75, { soDo: true, dist: 2000 }).far < khoangSuong(R, 0, { soDo: true, dist: 2000 }).far);
   // tỉ lệ theo R
   const c = khoangSuong(2 * R, 0);
   assert.ok(Math.abs(c.near - 2 * a.near) < 1e-9 && Math.abs(c.far - 2 * a.far) < 1e-9);
@@ -58,4 +62,13 @@ test('khungBong: khung bóng theo tầm nhìn — gần thì hẹp (mịn), xa t
     assert.ok(k.bias < 0 && Math.abs(k.bias) * (k.far - k.near) <= 0.5, `bias ${k.bias * (k.far - k.near)} m`);
     assert.ok(k.normalBias > 0 && k.normalBias <= 2 * k.texel + 1e-9);
   }
+});
+
+import { LOP_CAY, NUA_KHUNG_BONG_CAY, bongCay } from '../src/scene/khong-khi.js';
+test('bóng cây theo tầm nhìn: khung bóng hẹp (gần, ≤ góc 4 của anh.mjs) → cây đổ bóng; khung phủ cả khu (toàn cảnh) → không (stage bật / tắt castShadow mesh lớp LOP_CAY)', () => {
+  assert.equal(LOP_CAY, 1);
+  const R = 3440;
+  for (const dist of [380, 900, 1100]) assert.equal(bongCay(khungBong({ dist, R }).half), true, `tầm ${dist} m`);
+  for (const dist of [3000, 7000]) assert.equal(bongCay(khungBong({ dist, R }).half), false, `tầm ${dist} m`);
+  assert.ok(NUA_KHUNG_BONG_CAY >= 1500 && NUA_KHUNG_BONG_CAY <= 2500);
 });

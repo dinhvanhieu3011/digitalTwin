@@ -37,7 +37,7 @@ export const BANG_MAU = Object.freeze({
   'duong-ht': { baoHoa: 0.8, nhan: '#b0b0b0', nham: 0.95 },
   duong: { baoHoa: 0.8, nhan: '#bdbdbd' },
   cay: { baoHoa: 0.55, nhan: '#b9c4aa', nham: 0.95 },
-  nen: { baoHoa: 0.6, nhan: '#a0a890', nham: 1, loang: { chuKy: 160, bienDo: 0.12 } }, // nền Sơ đồ: lục xám trầm như đồng ruộng
+  nen: { baoHoa: 0.6, nhan: '#a0a890', nham: 1, loang: { chuKy: 240, bienDo: 0.2 } }, // nền Sơ đồ: lục xám trầm như đồng ruộng
   rao: { mau: '#a49c8c' },
 });
 
