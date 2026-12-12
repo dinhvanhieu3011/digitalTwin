@@ -99,6 +99,20 @@ test('buildEngineModel: dải hiện trạng nước → thêm mặt nước', a
   canh.duAn.hienTrang = { dai: [{ tim: 0, loai: 'nuoc', lech: [-3, 3] }] };
   const b = buildEngineModel(canh);
   assert.ok(b.osm.waterAreas.length >= a.osm.waterAreas.length + 1, `${b.osm.waterAreas.length} vs ${a.osm.waterAreas.length}`);
+  // dải giữa cho bộ dựng tile (khoét khỏi mặt đường IFC): hào = net.waters, cỏ = net.greens; hè roadnet gắn nguon
+  assert.ok(b.daiGiua.nuoc.length >= 1);
+  for (const rings of [...b.daiGiua.nuoc, ...b.daiGiua.co]) assert.ok(Array.isArray(rings) && rings[0].length >= 3);
+  assert.ok(a.daiGiua.nuoc.length < b.daiGiua.nuoc.length || a.daiGiua.nuoc.length === 0);
+});
+
+test('buildEngineModel: vỉa hè / dải bê tông của roadnet trong osm.greens mang nguon "roadnet"', async () => {
+  const canh = await canhMau();
+  canh.nen.duong.features.push({ type: 'Feature', properties: { logioi: 20 }, geometry: { type: 'LineString', coordinates: [[106.8105, 20.973], [106.8105, 20.977]] } });
+  const a = buildEngineModel(canh);
+  const paved = a.osm.greens.filter(g => g.kind === 'paved' && (g.color === '#cfccc4' || g.color === '#b9b6ae'));
+  assert.ok(paved.length >= 1, 'có vỉa hè roadnet');
+  for (const g of paved) assert.equal(g.nguon, 'roadnet');
+  assert.ok(a.osm.greens.some(g => g.nguon !== 'roadnet'), 'mảng xanh nguồn khác không bị gắn nhãn');
 });
 
 test('keepOsmRoad: đường quốc lộ/tỉnh lộ giữ; đường làng ngoài ranh bỏ; trong ranh giữ — theo CHIỀU DÀI, lỗ tính là ngoài', () => {

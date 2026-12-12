@@ -260,7 +260,7 @@ export function buildEngineModel(canh, opts = {}) {
     ...osm0,
     greens: osm0.greens.concat(
       plan.paved.map(p => ({ kind: 'paved', color: p.color, rings: p.rings })), plan.greens,
-      net.paved.map(p => ({ kind: 'paved', color: p.color, rings: p.rings })), // vỉa hè, dải phân cách bê tông
+      net.paved.map(p => ({ kind: 'paved', color: p.color, rings: p.rings, nguon: 'roadnet' })), // vỉa hè, dải phân cách bê tông (bản dựng tile bỏ khi có IFC thiết kế)
       net.greens.map(g => ({ kind: 'lawn', rings: g.rings })),                // dải phân cách cỏ, dải hiện trạng 'co'
     ),
     waterAreas: osm0.waterAreas.concat(plan.waters.map(w => ({ rings: w.rings })), waterExtra, net.waters.map(w => ({ rings: w.rings }))),
@@ -279,6 +279,8 @@ export function buildEngineModel(canh, opts = {}) {
   return {
     proj, areaRing, osm, buildings: plan.buildings, solar: plan.solar, parked: plan.parked, edgeLamps: plan.edgeLamps,
     yardOk: plan.yardOk, siteOk, treeOk: (x, y) => siteOk(x, y) && keepTree(x, y), groundColor: GROUND, plan, seed, surveyedUsed, skipLots: skip, roadnet: net.stats,
+    // dải giữa trục chính theo roadnet (mét cục bộ, [ngoài, lỗ…]): hào nước (sau vungBoNuoc) và dải cỏ — bản dựng tile khoét khỏi mặt đường IFC
+    daiGiua: { nuoc: net.waters.map(w => w.rings), co: net.greens.map(g => g.rings) },
   };
 }
 

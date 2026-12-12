@@ -14,7 +14,7 @@ import { engineSources, STATIC_LAYER, CHUNK_LAYER, FLAT, MISSING, LO_GREY, LO_FE
 import { planLayer, writeLayer, LEAF_SIZE } from '../server/tiles/layer-tiles.mjs';
 import { MAX_LEAF_BYTES, writeGlb } from '../server/tiles/gltf-out.mjs';
 import { composeChunk, chunkify, makeChunkMaterials } from '../src/scene/compose.js';
-import { pointInRing } from '../src/geo.js';
+import { pointInRing, pointInPolygon } from '../src/geo.js';
 import { createStore } from '../server/store.mjs';
 import * as THREE from 'three';
 
@@ -534,34 +534,91 @@ test('dữ liệu thật Sông Khoai (bỏ qua nếu không có data/du-an/songk
   }
 });
 
-// ---- lớp giao thông hiện trạng (đợt 1 spec IFC): mesh 'Đường' tự sinh ← 'Đường hiện trạng' khi có mảnh
+// ---- lớp giao thông thiết kế (spec 7.9): mesh 'Đường' tự sinh ← 'Đường thiết kế' (mặt đường + hè IFC) khi có mảnh
 async function gtMau(canh) {
   const { proj } = engineSources(canh);
   const ll = (x, y) => proj.toLL(x, y);
   const sq = (x, y, s) => [[x, y], [x + s, y], [x + s, y + s], [x, y + s], [x, y]].map(([a, b]) => [...ll(a, b), 2.1]);
-  return { caoDoGoc: 2.1, fc: { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { trang_thai: 'da-lam', nguon: 'ifc+anh', o: 1, cao_do: 2.1 }, geometry: { type: 'Polygon', coordinates: [sq(0, 0, 8)] } }] } };
+  const f = (loai, x) => ({ type: 'Feature', properties: { loai, cao_do: 2.1, dien_tich_m2: 64 }, geometry: { type: 'Polygon', coordinates: [sq(x, 0, 8)] } });
+  return { caoDoGoc: 2.1, fc: { type: 'FeatureCollection', features: [f('duong', 0), f('he', 10)] } };
 }
 const nameUnits = r => Object.fromEntries((r.sources['duong-nuoc'] || []).map(s => [s.name, s.units.length]));
+/** canh mẫu + hai tim cắt nhau → roadnet có vỉa hè (net.paved) trong osm.greens. */
+async function canhVeHe() {
+  const canh = await canhMau();
+  canh.nen.duong.features.push({ type: 'Feature', properties: { logioi: 20 }, geometry: { type: 'LineString', coordinates: [[106.8105, 20.973], [106.8105, 20.977]] } });
+  return canh;
+}
 
-test('giaoThong: không truyền → nguồn duong-nuoc y như cũ; truyền → thay "Đường" bằng "Đường hiện trạng", phần khác giữ', async () => {
+test('giaoThong: không truyền → nguồn duong-nuoc y như cũ, duongTai null; truyền → thay "Đường" bằng "Đường thiết kế", phần khác giữ', async () => {
   const canh = await canhMau();
   const base = engineSources(canh);
   const sub = engineSources(canh, { giaoThong: await gtMau(canh) });
   const a = nameUnits(base), b = nameUnits(sub);
   assert.ok('Đường' in a);
   assert.ok(!('Đường' in b));
-  assert.ok(b['Đường hiện trạng'] > 0);
+  assert.ok(b['Đường thiết kế'] > 0);
+  assert.ok(!('Đường hiện trạng' in b));
   for (const k of Object.keys(a)) if (k !== 'Đường') assert.equal(b[k], a[k], `nguồn "${k}" phải giữ nguyên`);
   assert.deepEqual(Object.keys(sub.sources).sort(), Object.keys(base.sources).sort());
   assert.deepEqual(JSON.stringify(sub.network), JSON.stringify(base.network));   // mạng xe không đổi
+  assert.equal(base.duongTai, null);
+  assert.equal(typeof sub.duongTai, 'function');
+  assert.equal(sub.duongTai(4, 4), true);     // trong mảnh đường 0–8
+  assert.equal(sub.duongTai(14, 4), false);   // mảnh hè
+  assert.equal(sub.duongTai(500, 500), false);
+  assert.equal(sub.stats.khoetLoi, 0);
+  assert.ok(!('khoetLoi' in base.stats));
 });
 
-test('giaoThong: lớp duong-nuoc dựng được, các lớp khác giống từng byte lần dựng không có giaoThong', async () => {
+test('giaoThong: vỉa hè / dải bê tông của roadnet (osm.greens nguon "roadnet") không vào "Mảng xanh" khi có IFC', async () => {
+  const canh = await canhVeHe();
+  const base = engineSources(canh);
+  const roadnet = base.M.osm.greens.filter(g => g.nguon === 'roadnet');
+  assert.ok(roadnet.length > 0, 'fixture phải có vỉa hè roadnet');
+  const sub = engineSources(canh, { giaoThong: await gtMau(canh) });
+  const xanh = r => r.sources['mat-phang'].filter(s => s.name === 'Mảng xanh').reduce((n, s) => n + s.units.length, 0);
+  assert.ok(xanh(sub) < xanh(base), `Mảng xanh còn ${xanh(sub)} đơn vị, trước ${xanh(base)}`);
+  // osm của bộ dựng giữ nguyên (chỉ composeStatic nhận bản lọc)
+  assert.equal(sub.M.osm.greens.filter(g => g.nguon === 'roadnet').length, roadnet.length);
+  // mọi đơn vị còn lại không mang màu vỉa hè roadnet
+  for (const s of sub.sources['mat-phang'].filter(s => s.name === 'Mảng xanh')) {
+    const m = s.build(s.units)[0];
+    const c = m.geometry.getAttribute('color');
+    for (const hex of ['#cfccc4', '#b9b6ae']) {
+      const t = new THREE.Color(hex);
+      for (let i = 0; i < c.count; i++) assert.ok(Math.abs(c.getX(i) - t.r) + Math.abs(c.getY(i) - t.g) + Math.abs(c.getZ(i) - t.b) > 1e-3, `đỉnh ${i} màu ${hex}`);
+    }
+  }
+});
+
+test('giaoThong: khoét hào nước / dải cỏ giữa của roadnet khỏi mặt đường (duongTai false trong hào)', async () => {
+  const canh = await canhMau();
+  canh.duAn.hienTrang = { dai: [{ tim: 0, loai: 'nuoc', lech: [-3, 3] }] };
+  const base = engineSources(canh);
+  assert.ok(base.M.daiGiua.nuoc.length >= 1);
+  const w = base.M.daiGiua.nuoc[0][0];
+  const [cx, cy] = [w.reduce((s, p) => s + p[0], 0) / w.length, w.reduce((s, p) => s + p[1], 0) / w.length];
+  const { proj } = base;
+  // mảnh đường phủ kín quanh một điểm trong hào
+  const r = 30;
+  const ring = [[cx - r, cy - r], [cx + r, cy - r], [cx + r, cy + r], [cx - r, cy + r], [cx - r, cy - r]].map(([a, b]) => [...proj.toLL(a, b), 2.1]);
+  const gt = { caoDoGoc: 2.1, fc: { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { loai: 'duong' }, geometry: { type: 'Polygon', coordinates: [ring] } }] } };
+  const sub = engineSources(canh, { giaoThong: gt });
+  assert.ok(base.M.daiGiua.nuoc.some(rs => pointInPolygon(cx, cy, rs)), 'tâm vành đầu nằm trong hào');
+  assert.equal(sub.duongTai(cx, cy), false, 'tâm hào không còn mặt đường');
+  assert.equal(sub.duongTai(cx + r - 0.5, cy + r - 0.5), true, 'góc mảnh xa hào còn mặt đường');
+});
+
+test('giaoThong: lớp duong-nuoc dựng được, các lớp khác giống từng byte lần dựng không có giaoThong; kết quả có duongTai', async () => {
   const canh = await canhMau();
   const o1 = await tmpDir(), o2 = await tmpDir();
   const r1 = await buildEngineLayers(canh, { outDir: o1 });
   const r2 = await buildEngineLayers(canh, { outDir: o2, giaoThong: await gtMau(canh) });
   await checkLayer(r2.layers['duong-nuoc']);
+  assert.equal(r1.duongTai, null);
+  assert.equal(typeof r2.duongTai, 'function');
+  assert.equal(r2.thongKeGiaoThong.manh, 2);
   const hash = async d => {
     const { createHash } = await import('node:crypto');
     const out = {};
@@ -572,7 +629,7 @@ test('giaoThong: lớp duong-nuoc dựng được, các lớp khác giống từ
     return out;
   };
   for (const lop of Object.keys(r1.layers)) {
-    if (lop === 'duong-nuoc') continue;
+    if (lop === 'duong-nuoc' || lop === 'mat-phang') continue;   // mat-phang: vỉa hè roadnet bỏ khi có IFC (ca riêng ở trên)
     assert.deepEqual(await hash(path.join(o2, lop)), await hash(path.join(o1, lop)), `lớp ${lop} phải giống từng byte`);
   }
   assert.notDeepEqual(await hash(path.join(o2, 'duong-nuoc')), await hash(path.join(o1, 'duong-nuoc')));

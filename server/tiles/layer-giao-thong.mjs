@@ -1,17 +1,22 @@
-// Lớp giao thông HIỆN TRẠNG (đợt 1 spec 2026-12-09-nguon-ifc-quy-hoach): các mảnh lòng đường đã trải mặt (đo trên ảnh Apple, mép ngoài
-// theo IFC, cao độ IFC) từ data/du-an/<id>/ifc/giao-thong-hien-trang.json (scripts/ifc/giao_thong_hien_trang.py) → MỘT mesh phẳng
-// 'Đường hiện trạng' thay mesh 'Đường' tự sinh của composeStatic. Thuần THREE + I/O đọc tệp; không có tệp → null (dựng như cũ).
+// Lớp giao thông THEO THIẾT KẾ (spec 7.9, đợt sửa giao thông 2026-12-12): các mảnh mặt đường ('duong') và hè ('he') cắt lưới ≤ 20 m từ
+// 02_GiaoThong.ifc (cao độ IFC), file data/du-an/<id>/ifc/giao-thong-thiet-ke.json (scripts/ifc/giao_thong_thiet_ke.py) → MỘT mesh phẳng
+// 'Đường thiết kế' thay mesh 'Đường' tự sinh của composeStatic. Slab IFC phủ kín hành lang nên phần trùng hào nước và dải phân cách cỏ
+// của roadnet (engine-model daiGiua) được KHOÉT khỏi từng mảnh. `duongTai` cho biết điểm có nằm trên mặt đường (sau khoét) không — dùng
+// bỏ cây trên đường. Thuần THREE + I/O đọc tệp; không có tệp → null (người gọi dựng như cũ).
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import * as THREE from 'three';
 import { clipToRing } from './clip.mjs';
 import { triangulateMp } from '../../src/saban/duong-noi-bo-mesh.js';
+import { safeOp } from '../../src/saban/flat.js';
+import { pointInPolygon } from '../../src/geo.js';
 
 /** Mặt đường cao hơn mặt đất (y 0) và mảng xanh (≤ 0,024), thấp hơn đường nội bộ khảo sát không liên quan (0,03 ở lô) — vật liệu có polygonOffset. */
 export const LO_Y_ROAD = 0.05;
-const COLOR = { 'da-lam': '#7d7f82', 'dang-lam': '#8d8a82', 'hien-huu': '#6e7073' };
-const RANK = { 'dang-lam': 0, 'hien-huu': 1, 'da-lam': 2 };   // mảnh ưu tiên cao vẽ sau, nâng thêm 2 mm mỗi bậc
-const FILE = 'ifc/giao-thong-hien-trang.json';
+const COLOR = { duong: '#7d7f82', he: '#cfccc4' };
+const NANG_HE = 0.002;   // hè cao hơn mặt đường 2 mm (chồng nhau ở mép → không z-fighting)
+const FILE = 'ifc/giao-thong-thiet-ke.json';
+const CELL = 20;         // ô chỉ mục duongTai (m); mảnh ≤ 20 m nên mỗi mảnh chiếm ≤ 4 ô
 
 /** Đọc tệp mảnh; không có → null; hỏng → lỗi tiếng Việt nêu tên tệp. */
 export async function docGiaoThong(dataRoot, duAn) {
@@ -25,41 +30,81 @@ export async function docGiaoThong(dataRoot, duAn) {
 }
 
 const closed = r => { const a = r[0], b = r[r.length - 1]; return a[0] === b[0] && a[1] === b[1] ? r : [...r, a]; };
+const okPt = p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+const ringArea = r => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1]; return Math.abs(a) / 2; };
+const polyArea = p => p.reduce((s, r, i) => s + (i ? -1 : 1) * ringArea(r), 0);
+const mpArea = mp => mp.reduce((s, p) => s + polyArea(p), 0);
+const bboxOf = ring => {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of ring) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return [x0, y0, x1, y1];
+};
+const giao = (a, b) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
+
+/** Đa giác khoét [ngoài, lỗ…] → { rings (đóng), bbox } hoặc null khi hỏng / không có diện tích. */
+function chuanKhoet(poly) {
+  if (!Array.isArray(poly)) return null;
+  const rings = poly.map(r => (Array.isArray(r) ? r : []).filter(okPt)).filter(r => r.length >= 3).map(closed);
+  if (!rings.length || !(ringArea(rings[0]) > 0)) return null;
+  return { rings, bbox: bboxOf(rings[0]) };
+}
 
 /**
- * fc: GeoJSON mảnh (lon/lat[/z]); proj: makeProjection (toXY); caoDoGoc: m (không phải số → 0); ring: areaRing (mét cục bộ).
- * → THREE.Mesh 'Đường hiện trạng' (không index; y = z − caoDoGoc + LO_Y_ROAD, thiếu z → mặt đất) hoặc null khi không còn tam giác nào.
- * userData.manh = [{ o, trang_thai, nguon }] theo thứ tự mảnh được dùng.
+ * fc: GeoJSON mảnh (lon/lat[/z], properties.loai 'duong' | 'he'); proj: makeProjection (toXY); caoDoGoc: m (không phải số → 0).
+ * khoet: danh sách đa giác [vành ngoài, lỗ…] mét cục bộ (hào nước, dải cỏ giữa) — trừ khỏi từng mảnh (chỉ đa giác có bbox giao bbox mảnh).
+ * op (kiểm thử): thay safeOp.
+ * → { manh: [{ loai, polys (MultiPolygon mét cục bộ, vành đóng), y }], stats: { khoetLoi, dienTichKhoet } }
+ * y = trung bình z vành ngoài − caoDoGoc + LO_Y_ROAD (+ 2 mm với hè); thiếu z → mặt đất. khoetLoi = số mảnh mà phép trừ hỏng (safeOp trả
+ * nguyên đầu vào dù có giao) — mảnh giữ nguyên, không ném.
  */
-export function giaoThongMesh(fc, proj, caoDoGoc, ring) {
+export function manhThietKe(fc, proj, caoDoGoc, { khoet = [], op = safeOp } = {}) {
   const g0 = Number.isFinite(caoDoGoc) ? caoDoGoc : 0;
-  const feats = (fc?.features ?? [])
-    .filter(f => f?.geometry?.type === 'Polygon' && Array.isArray(f.geometry.coordinates))
-    .map((f, i) => ({ f, i, r: RANK[f.properties?.trang_thai] ?? 1 }))
-    .sort((a, b) => a.r - b.r || a.i - b.i);
-  const pos = [], col = [], manh = [];
-  const c = new THREE.Color();
-  for (const { f, r } of feats) {
-    const rings = f.geometry.coordinates
-      .map(rg => (Array.isArray(rg) ? rg : []).filter(p => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])))
-      .filter(rg => rg.length >= 3);
+  const kh = khoet.map(chuanKhoet).filter(Boolean);
+  const manh = [];
+  const stats = { khoetLoi: 0, dienTichKhoet: 0 };
+  for (const f of fc?.features ?? []) {
+    if (f?.geometry?.type !== 'Polygon' || !Array.isArray(f.geometry.coordinates)) continue;
+    const rings = f.geometry.coordinates.map(rg => (Array.isArray(rg) ? rg : []).filter(okPt)).filter(rg => rg.length >= 3);
     if (!rings.length) continue;
-    // z từng đỉnh (thiếu → trung vị z của mảnh, hoặc 0); toạ độ mét cục bộ
-    const zs = rings.flat().map(p => p[2]).filter(Number.isFinite).sort((a, b) => a - b);
-    const med = zs.length ? zs[zs.length >> 1] : null;
-    const zOf = p => (Number.isFinite(p[2]) ? p[2] : med ?? g0) - g0;
-    const loc = rings.map(rg => closed(rg.map(p => { const [x, y] = proj.toXY(p[0], p[1]); return [x, y, zOf(p)]; })));
+    const zs = rings[0].map(p => p[2]).filter(Number.isFinite);
+    const zAll = zs.length ? zs : rings.flat().map(p => p[2]).filter(Number.isFinite);
+    const z = zAll.length ? zAll.reduce((s, v) => s + v, 0) / zAll.length : g0;
+    const loai = f.properties?.loai === 'he' ? 'he' : 'duong';
+    const y = z - g0 + LO_Y_ROAD + (loai === 'he' ? NANG_HE : 0);
+    const loc = rings.map(rg => closed(rg.map(p => proj.toXY(p[0], p[1]))));
+    let polys = [loc];
+    const bb = bboxOf(loc[0]);
+    const gan = kh.filter(k => giao(k.bbox, bb));
+    if (gan.length) {
+      const truoc = mpArea(polys);
+      const kq = op('difference', polys, gan.map(k => k.rings));
+      if (kq === polys) stats.khoetLoi++;
+      else { polys = kq; stats.dienTichKhoet += truoc - mpArea(kq); }
+    }
+    if (!polys.length) continue;
+    manh.push({ loai, polys, y });
+  }
+  return { manh, stats };
+}
+
+/** { manh: số mảnh, dienTich: { duong, he } (m², sau khoét) } — nhật ký dựng + meta. */
+export function thongKeManh(manh) {
+  const dienTich = { duong: 0, he: 0 };
+  for (const m of manh) dienTich[m.loai] += mpArea(m.polys);
+  return { manh: manh.length, dienTich };
+}
+
+/** → THREE.Mesh 'Đường thiết kế' (không index; màu đỉnh theo loai), cắt theo ring (areaRing); không còn tam giác → null. */
+export function giaoThongMesh(manh, ring) {
+  const pos = [], col = [];
+  const c = new THREE.Color();
+  for (const m of manh) {
     const flat = [];
-    triangulateMp([loc.map(rg => rg.map(p => [p[0], p[1]]))], 0, flat);
+    triangulateMp(m.polys, m.y, flat);
     if (!flat.length) continue;
-    // y của đỉnh mới (cắt / tam giác hoá lại) = nội suy theo mặt phẳng z của mảnh: mảnh dài ≤ 20 m nên coi z gần hằng → trung bình z
-    const zm = loc[0].reduce((s, p) => s + p[2], 0) / loc[0].length;
-    const y = zm + LO_Y_ROAD + r * 0.002;
-    for (let k = 0; k < flat.length; k += 3) flat[k + 1] = y;
-    c.set(COLOR[f.properties?.trang_thai] ?? COLOR['hien-huu']);
+    c.set(COLOR[m.loai] ?? COLOR.duong);
     for (let k = 0; k < flat.length / 3; k++) col.push(c.r, c.g, c.b);
     pos.push(...flat);
-    manh.push({ o: f.properties?.o ?? null, trang_thai: f.properties?.trang_thai ?? null, nguon: f.properties?.nguon ?? null });
   }
   if (!pos.length) return null;
   const g = new THREE.BufferGeometry();
@@ -68,11 +113,36 @@ export function giaoThongMesh(fc, proj, caoDoGoc, ring) {
   g.computeVertexNormals();
   const cut = clipToRing(g, ring);
   if (!cut.getAttribute('position').count) return null;
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  m.name = 'duong-ht';
-  const mesh = new THREE.Mesh(cut, m);
-  mesh.name = 'Đường hiện trạng';
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  mat.name = 'duong-ht';
+  const mesh = new THREE.Mesh(cut, mat);
+  mesh.name = 'Đường thiết kế';
   mesh.receiveShadow = true;
-  mesh.userData.manh = manh;
   return mesh;
+}
+
+/** (x, y) mét cục bộ → true khi điểm nằm trong một mảnh loai 'duong' (sau khoét; lỗ không tính). Lưới chỉ mục ô 20 m. */
+export function duongTai(manh) {
+  const luoi = new Map();
+  const key = (i, j) => i * 1048576 + j;   // |i|, |j| < 2^19 (≤ 10 000 km)
+  for (const m of manh) {
+    if (m.loai !== 'duong') continue;
+    for (const rings of m.polys) {
+      const bbox = bboxOf(rings[0]);
+      const e = { rings, bbox };
+      for (let i = Math.floor(bbox[0] / CELL); i <= Math.floor(bbox[2] / CELL); i++) {
+        for (let j = Math.floor(bbox[1] / CELL); j <= Math.floor(bbox[3] / CELL); j++) {
+          const k = key(i, j);
+          const l = luoi.get(k);
+          if (l) l.push(e); else luoi.set(k, [e]);
+        }
+      }
+    }
+  }
+  return (x, y) => {
+    const l = luoi.get(key(Math.floor(x / CELL), Math.floor(y / CELL)));
+    if (!l) return false;
+    for (const e of l) if (x >= e.bbox[0] && x <= e.bbox[2] && y >= e.bbox[1] && y <= e.bbox[3] && pointInPolygon(x, y, e.rings)) return true;
+    return false;
+  };
 }

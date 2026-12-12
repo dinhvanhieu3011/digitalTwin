@@ -246,10 +246,9 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
 
     tmp = path.join(tilesDir, `.tmp-${rev}`);
     await fs.mkdir(tmp, { recursive: true });
-    // lớp giao thông hiện trạng (IFC + ảnh Apple): không có tệp mảnh → null → mesh đường tự sinh như cũ
+    // giao thông theo thiết kế (spec 7.9, 02_GiaoThong.ifc): không có tệp mảnh → null → mesh đường tự sinh như cũ
     const fcGt = await docGiaoThong(dataRoot, duAn);
     const giaoThong = fcGt ? { fc: fcGt, caoDoGoc: canh.duAn?.ifc?.caoDoGoc ?? 0 } : null;
-    if (giaoThong) log(`giao thông hiện trạng: ${fcGt.features.length} mảnh, caoDoGoc ${giaoThong.caoDoGoc} m`);
     // hạ tầng ngầm: không có thư mục ifc/ha-tang → bỏ qua, bộ dựng chạy như trước. Đọc một lần: cây, bụi, đèn (lớp cay-den) cũng lấy từ đây
     const haTangDoc = await docHaTang(dataRoot, duAn);
     const caoDoGoc = canh.duAn?.ifc?.caoDoGoc ?? 0;
@@ -258,7 +257,11 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
     const caoDoLo = bangCaoDoLo(cdl, canh.lo, canh.duAn?.ifc?.caoDoGoc ?? cdl?.caoDoGoc);
     if (cayDenIfc) { const n = demCayDenIfc(haTangDoc); log(`cây, bụi, đèn theo IFC: ${n.cay} cây, ${n.bui} bụi, ${n.den} đèn`); }
     if (cdl) log(`cao độ lô: ${caoDoLo.size} lô được nâng`);
-    const { layers, network, areaRing, proj, stats, soCayUocTinh } = await buildEngineLayers(canh, { outDir: tmp, engineBuildings, giaoThong, cayDenIfc, caoDoLo, cayUocTinh });
+    const { layers, network, areaRing, proj, stats, soCayUocTinh, thongKeGiaoThong } = await buildEngineLayers(canh, { outDir: tmp, engineBuildings, giaoThong, cayDenIfc, caoDoLo, cayUocTinh });
+    if (thongKeGiaoThong) {
+      const tk = thongKeGiaoThong;
+      log(`giao thông thiết kế: ${tk.manh} mảnh (${Math.round(tk.dienTich.duong)} m² đường, ${Math.round(tk.dienTich.he)} m² hè), khoét lỗi ${stats.khoetLoi}`);
+    }
     if (cayDenIfc) log(`cây ước tính thêm cạnh cây IFC: ${soCayUocTinh}`);
     let boQua = 0;
     const readModel = async file => {
@@ -351,6 +354,7 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
       // cao độ IFC của mặt đất tile (y cảnh = z IFC − caoDoGoc): trang xem đổi cao độ thật ↔ cảnh (trắc dọc) mà không cần du-an.json
       ...(Number.isFinite(canh.duAn?.ifc?.caoDoGoc) ? { caoDoGoc: canh.duAn.ifc.caoDoGoc } : {}),
       ...(haTang ? { haTang } : {}),
+      ...(thongKeGiaoThong ? { giaoThong: { nguon: 'ifc-thiet-ke', manh: thongKeGiaoThong.manh, dienTich: thongKeGiaoThong.dienTich, khoetLoi: stats.khoetLoi } } : {}),
       ...(cdl ? { caoDoLo: { nguon: cdl.nguon ?? null, soLo: caoDoLo.size } } : {}),
       ...(cayDenIfc ? { cayDen: { nguon: 'ifc', ...demCayDenIfc(haTangDoc), uocTinh: soCayUocTinh } } : {}),
       dauVao,

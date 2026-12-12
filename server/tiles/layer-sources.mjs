@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { buildEngineModel, lotsWithModels } from '../../src/saban/engine-model.js';
 import { composeStatic, composeChunk, chunkify, makeChunkMaterials } from '../../src/scene/compose.js';
 import { buildSurveyedLotRoads } from '../../src/saban/duong-noi-bo-mesh.js';
-import { giaoThongMesh } from './layer-giao-thong.mjs';
+import { manhThietKe, giaoThongMesh, duongTai, thongKeManh } from './layer-giao-thong.mjs';
 import { lotToLocal } from '../../src/saban/lots.js';
 import { pointInRing, pointInPolygon } from '../../src/geo.js';
 import { themCayUocTinh } from './layer-cay-den-ifc.mjs';
@@ -23,7 +23,7 @@ import { clipToRing, flattenOverlaps } from './clip.mjs';
 /** Mục của composeStatic → lớp (null = bỏ: lớp phủ MeshBasic của trang sửa). Tên lạ → lỗi (compose.js đổi thì phải sửa ở đây). */
 export const STATIC_LAYER = {
   'Nền': 'mat-phang', 'Mảng xanh': 'mat-phang',
-  'Mặt nước': 'duong-nuoc', 'Đường': 'duong-nuoc', 'Đường hiện trạng': 'duong-nuoc', 'Cầu': 'duong-nuoc', 'Trụ cầu': 'duong-nuoc', 'Đèn giao thông': 'duong-nuoc',
+  'Mặt nước': 'duong-nuoc', 'Đường': 'duong-nuoc', 'Đường thiết kế': 'duong-nuoc', 'Cầu': 'duong-nuoc', 'Trụ cầu': 'duong-nuoc', 'Đèn giao thông': 'duong-nuoc',
   'Tường rào': 'duong-nuoc',
   '_glow': null, '_traffic': null,
 };
@@ -33,7 +33,7 @@ export const CHUNK_LAYER = {
   'Cây': 'cay-den', 'Cột đèn': 'cay-den', 'Pin mặt trời': 'cay-den', 'Xe đỗ': 'cay-den',
 };
 /** Hình phẳng: cắt theo areaRing. */
-export const FLAT = new Set(['Nền', 'Mảng xanh', 'Mặt nước', 'Đường', 'Đường hiện trạng', 'Đường nội bộ']);
+export const FLAT = new Set(['Nền', 'Mảng xanh', 'Mặt nước', 'Đường', 'Đường thiết kế', 'Đường nội bộ']);
 /** Hình phẳng có lớp chồng nhau trong một mesh: bỏ phần bị tam giác sau phủ trước khi chia tile (clip.mjs flattenOverlaps). */
 export const FLATTEN = new Set(['Mảng xanh']);
 
@@ -311,7 +311,9 @@ function loSource(lots, localLots, mauLoaiDat, inRing, caoDoLo = null) {
 
 /**
  * Gói canh → { M, st, areaRing, proj, network, sources: { <lop>: Source[] }, stats } — lớp không có đơn vị nào thì không có khoá.
- * stats = { clipFailed, triFailed, droppedLots }: tổng số tam giác cắt hỏng / phần đa giác tam giác hoá hỏng (hình phẳng + lô)
+ * Có `giaoThong` ({ fc, caoDoGoc }, spec 7.9): thay mesh 'Đường' bằng 'Đường thiết kế' (khoét hào + dải cỏ giữa), bỏ vỉa hè / dải bê tông
+ * roadnet khỏi 'Mảng xanh'; thêm `duongTai` ((x, y) => trên mặt đường?; null khi không có), `thongKeGiaoThong` ({ manh, dienTich }) và
+ * stats.khoetLoi. stats = { clipFailed, triFailed, droppedLots }: tổng số tam giác cắt hỏng / phần đa giác tam giác hoá hỏng (hình phẳng + lô)
  * / lô không có mặt nào — hình tương ứng bị bỏ khỏi tile; người gọi ghi lại (task 8: meta.json, nhật ký dựng).
  * Tham số như trang sa bàn (src/saban/scene.js construct): surveyed = canh.khaoSat, skipLots = lotsWithModels(canh),
  * density (mặc định 0.7), treeDensity 0.75, cây/đèn ngoài khu bỏ (siteOk).
@@ -323,8 +325,10 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
   // vẽ (lô ruộng, đất trống để trống) khi engineBuildings: false — bản dựng sản phẩm (layers.mjs) tắt; mặc định true giữ hành vi cũ.
   const M = engineBuildings ? M0 : { ...M0, buildings: [], solar: [], parked: [] };
   const { areaRing, proj } = M;
+  // có IFC thiết kế (spec 7.9): vỉa hè / dải bê tông tự sinh của roadnet không vẽ — hè lấy từ IFC
+  const osm = giaoThong ? { ...M.osm, greens: M.osm.greens.filter(g => g.nguon !== 'roadnet') } : M.osm;
   const st = composeStatic({
-    areaRing, osm: M.osm, buildings: M.buildings, seed: M.seed, treeDensity: 0.75,
+    areaRing, osm, buildings: M.buildings, seed: M.seed, treeDensity: 0.75,
     groundColor: M.groundColor, yardOk: M.yardOk, siteOk: M.siteOk, treeOk: null, solar: M.solar, parked: M.parked, extraLamps: M.edgeLamps,
   });
   // treeOk (bỏ cây trong / sát lô trống) áp riêng ở đây — composeStatic chỉ lọc ở bước cuối nên kết quả như truyền vào. Cây ước tính
@@ -356,12 +360,18 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
     if (!(name in STATIC_LAYER)) throw new Error(`layers: mục "${name}" của composeStatic chưa được xếp lớp`);
     const lop = STATIC_LAYER[name];
     if (!lop) continue;
-    if (name === 'Đường' && giaoThong) continue; // thay bằng 'Đường hiện trạng' (mảnh đo trên ảnh + IFC) — phía dưới
+    if (name === 'Đường' && giaoThong) continue; // thay bằng 'Đường thiết kế' (mặt đường + hè của IFC) — phía dưới
     sources[lop].push(object.isInstancedMesh || object.isGroup ? instSource(object, inRing) : triSource(object, areaRing, inRing, name === 'Mảng xanh' ? nangMat : null));
   }
 
+  // mặt đường + hè theo IFC thiết kế; khoét hào nước và dải cỏ giữa của roadnet (slab IFC phủ kín hành lang)
+  let duongTaiFn = null, khoetLoi = 0, thongKeGt = null;
   if (giaoThong) {
-    const mesh = giaoThongMesh(giaoThong.fc, proj, giaoThong.caoDoGoc, areaRing);
+    const r = manhThietKe(giaoThong.fc, proj, giaoThong.caoDoGoc, { khoet: [...M.daiGiua.nuoc, ...M.daiGiua.co] });
+    thongKeGt = thongKeManh(r.manh);
+    khoetLoi = r.stats.khoetLoi;
+    duongTaiFn = duongTai(r.manh);
+    const mesh = giaoThongMesh(r.manh, areaRing);
     if (mesh) sources['duong-nuoc'].push(triSource(mesh, areaRing, inRing));
   }
 
@@ -415,9 +425,10 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
 
   const stats = { clipFailed: 0, triFailed: 0, droppedLots: 0 };
   for (const s of Object.values(sources).flat()) for (const k of Object.keys(stats)) stats[k] += s[k] ?? 0;
+  if (giaoThong) stats.khoetLoi = khoetLoi;
   for (const lop of Object.keys(sources)) {
     sources[lop] = sources[lop].filter(s => s.units.length);
     if (!sources[lop].length) delete sources[lop];
   }
-  return { M, st, areaRing, proj, network: st.network, sources, stats, soCayUocTinh };
+  return { M, st, areaRing, proj, network: st.network, sources, stats, soCayUocTinh, duongTai: duongTaiFn, thongKeGiaoThong: thongKeGt };
 }

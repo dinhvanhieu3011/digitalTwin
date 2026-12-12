@@ -14,7 +14,7 @@ export const MAX_LOI = 300;
 export function inputRels(duAn) {
   const ha = `du-an/${duAn}/ifc/ha-tang`;
   return ['du-an.json', 'nen.json', 'lo.json', 'cong-trinh.json', 'khao-sat.json'].map(f => `du-an/${duAn}/${f}`).concat(
-    'mo-hinh/thu-vien.json', `du-an/${duAn}/ifc/giao-thong-hien-trang.json`,
+    'mo-hinh/thu-vien.json', `du-an/${duAn}/ifc/giao-thong-thiet-ke.json`,
     // hạ tầng ngầm (Task 3): file bộ môn, đồ thị mạng, cao độ lô — đổi một file là máy chủ dựng lại
     FILE_HA_TANG.map(f => `${ha}/${f}.json`), MANG_BO_MON.map(f => `${ha}/mang-${f}.json`), `du-an/${duAn}/ifc/cao-do-lo.json`,
   ).flat();
