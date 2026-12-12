@@ -1,5 +1,5 @@
-// Trang Digital Twin (chỉ đọc): 3D Tiles đã dựng + Stage (ánh sáng theo giờ, trời, sương) + ảnh vệ tinh (imagery.js) + xe chạy
-// (Traffic từ mang-duong.json) + lớp Dashboard React phủ lên trên. Không gọi API ghi nào.
+// Trang Digital Twin (chỉ đọc): 3D Tiles đã dựng + Stage (ánh sáng theo giờ, trời, sương) + ảnh vệ tinh (imagery.js)
+// + lớp Dashboard React phủ lên trên. Không gọi API ghi nào.
 //   /?du-an=<id, mặc định songkhoai>[&phan-he=<mã phân hệ>][&nen=ve-tinh|so-do]
 // Tile được đặt về hệ cục bộ của cảnh (frame.js) nên dùng chung camera, Stage, imagery. Ba bộ nạp TilesRenderer: `tat-ca`
 // (đường-nước, nhà, cây-đèn, công trình, thiết bị hạ tầng nổi), `lo` (viền lô + bấm chọn lô), `mat-phang` (chỉ nền Sơ đồ); lớp hạ
@@ -13,7 +13,6 @@ import { TilesRenderer } from '3d-tiles-renderer/three';
 import { GLTFExtensionsPlugin } from '3d-tiles-renderer/three/plugins';
 import { Stage } from '../scene/stage.js';
 import { GIO_MAC_DINH } from '../scene/khong-khi.js';
-import { Traffic } from '../scene/traffic.js';
 import { PROVIDERS, resolveProvider } from '../scene/basemap.js';
 import { createImagery } from '../saban/imagery.js';
 import { makeEllipsoidProjection } from '../saban/proj.js';
@@ -24,7 +23,6 @@ import { featureOf, boundaryEdges, featureTriangles } from './features.js';
 import { taoLo3d, bayToi } from './lo-3d.js';
 import { phanLoaiNha } from './nha.js';
 import { bboxOfVung, areaRingOf, radiusOf } from './vung.js';
-import { hashSeed } from '../geo.js';
 import { taoCauNoi } from './dashboard/cau-noi.js';
 import { CHE_DO_NHIN, BO_MON, cauHinhCanh, phaiBoChon } from './che-do-nhin.js';
 import { taoNgam } from './ngam.js';
@@ -52,7 +50,7 @@ const ERROR_TARGET = 1;
 
 const xem = {
   ready: false, error: null, nen: null, duAn: null, rev: null,
-  stage: null, imagery: null, tiles: {}, traffic: null, areaRing: null,
+  stage: null, imagery: null, tiles: {}, areaRing: null,
   /** performance.now() (ms từ lúc điều hướng) của khung hình đầu có ≥ 1 ô nhà đang hiện. */
   firstBuildingFrame: null,
   frame: null, frameCheck: null, picked: null,
@@ -69,7 +67,7 @@ const duAnMau = layDuLieu('du-an');
 const cauNoi = taoCauNoi({ phanHe: docPhanHe(location.search), rong: duRong(innerWidth), ten: duAnMau.ten, phu: duAnMau.phu });
 xem.cauNoi = cauNoi;
 let dashboardSanSang = false, dashboardMo = false;
-const LOP_BAT_HET = Object.freeze({ lo: true, nha: true, xe: true });
+const LOP_BAT_HET = Object.freeze({ lo: true, nha: true });
 const lopYeuCau = { ...cauNoi.get().lopBat }, lopDaAp = { nha: true };
 const dashboardHien = t => t.rong; // Dashboard đang hiện = cửa sổ đủ rộng
 function apDungCheDo() {
@@ -239,7 +237,7 @@ function adoptLots(scene) {
   for (const [p, l] of add) p.add(l);
 }
 
-/** Tileset ngoài vừa nạp: kiểm transform gốc khớp meta (không thì đặt lại nhóm theo transform thật); duong-nuoc → vùng xe chạy. */
+/** Tileset ngoài vừa nạp: kiểm transform gốc khớp meta (không thì đặt lại nhóm theo transform thật); duong-nuoc → vùng (khung nhìn). */
 function onTileset(tileset, url) {
   const lop = LOP_RE.exec(String(url).split('?')[0])?.[1];
   const tr = tileset?.root?.transform;
@@ -256,7 +254,6 @@ function onTileset(tileset, url) {
   if (lop === 'duong-nuoc' && !xem.areaRing) {
     xem.areaRing = areaRingOf(tileset, bboxOfVung(meta.vung, meta.goc));
     stage.setBounds(radiusOf(xem.areaRing));
-    maybeTraffic();
   }
 }
 
@@ -288,7 +285,6 @@ function apDungLop() {
   if (!dashboardSanSang) return;
   const w = lopHieuLuc();
   if (xem.tiles.lo) xem.tiles.lo.group.visible = w.lo;
-  if (xem.traffic) xem.traffic.group.visible = w.xe;
   if (lopDaAp.nha !== w.nha && xem.tiles['tat-ca']) {
     lopDaAp.nha = w.nha;
     xem.tiles['tat-ca'].forEachLoadedModel(sc => apDungNha(sc, w.nha));
@@ -335,31 +331,13 @@ cauNoi.dangKyLenh({
   chonDoiTuong(v) { if (v == null) boChonDoiTuong(); }, // chỉ bỏ đối tượng hạ tầng, lô đang chọn giữ nguyên
 });
 
-let network = null, networkAsked = false;
-function maybeTraffic() {
-  if (xem.traffic || !network || !xem.areaRing) return;
-  const seed = hashSeed('saban:' + xem.duAn); // = engine-model.js (seed của bộ dựng cảnh)
-  const tr = new Traffic(network, xem.areaRing, seed, 'industrial');
-  tr.group.name = '_vehicles';
-  stage.scene.add(tr.group);
-  xem.traffic = tr;
-  apDungLop();
-  trafficHour = null;
-  applyHour();
-}
-
-/** Sau khung hình đầu có nhà (hoặc khi tat-ca nạp xong): mới tải lớp lô và mạng đường — không tranh băng thông khung đầu. */
+/** Sau khung hình đầu có nhà (hoặc khi tat-ca nạp xong): mới tải lớp lô — không tranh băng thông khung đầu. */
 let afterDone = false;
 function afterFirstFrame() {
   if (afterDone || !meta) return;
   afterDone = true;
   releaseDeferred();
   if (!xem.tiles.lo && layerOk('lo')) { xem.tiles.lo = makeTiles('lo'); apDungLop(); }
-  if (!networkAsked) {
-    networkAsked = true;
-    getJson(`${base}/mang-duong.json`).then(n => { network = Array.isArray(n) ? n : []; maybeTraffic(); })
-      .catch(() => toast('Không tải được mạng đường — tắt xe chạy.', { error: true }));
-  }
 }
 
 // ---------------- lớp phụ không có trong bản dựng, hoặc gốc lớp hỏng ----------------
@@ -404,7 +382,7 @@ function failLoad(e) {
 }
 
 // ---------------- giờ trong ngày ----------------
-let hour = GIO_MAC_DINH, trafficHour = null; // 8:30 — nắng xiên (task 10)
+let hour = GIO_MAC_DINH; // 8:30 — nắng xiên (task 10)
 function timeAt(h) {
   const d = new Date();
   // giờ Việt Nam = UTC+7 (như noonToday của trang sửa: 05:00 UTC = 12:00)
@@ -414,7 +392,6 @@ function applyHour() {
   if (!stage || !meta) return;
   const { night } = stage.setTime(timeAt(hour));
   ganMoiTruong(mats, stage.scene.environment, night); // phản chiếu của nước theo giờ
-  if (xem.traffic && (trafficHour == null || Math.abs(trafficHour - hour) > 0.08)) { trafficHour = hour; xem.traffic.setHour(hour); }
   cauNoi.set({ gio: hour });
 }
 cauNoi.dangKyLenh({ datGio(h) { if (Number.isFinite(h)) { hour = Math.min(24, Math.max(0, h)); applyHour(); } } });
@@ -608,7 +585,6 @@ function tick(dt) {
     t.setResolutionFromRenderer(stage.camera, stage.renderer);
     t.update();
   }
-  xem.traffic?.update(dt);
 }
 function onFrame(dt) {
   imagery?.update();

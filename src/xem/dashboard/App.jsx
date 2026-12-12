@@ -56,7 +56,7 @@ function CongCuCanh({ tt, lenh }) {
   return (
     <div className="db-tools">
       <Seg nhan="Nền" gia={tt.nen} onChange={lenh.datNen} muc={[{ gia: 've-tinh', nhan: 'Vệ tinh' }, { gia: 'so-do', nhan: 'Sơ đồ', mo: !tt.soDoDuoc }]} />
-      <label className="db-gio" title="Giờ trong ngày (nắng, đèn đêm, mật độ xe)">
+      <label className="db-gio" title="Giờ trong ngày (nắng, đèn đêm)">
         <span>Giờ</span>
         <input type="range" min="0" max="24" step="0.25" value={tt.gio} aria-label="Giờ trong ngày" onChange={(e) => lenh.datGio(Number(e.target.value))} />
         <output>{gioChu(tt.gio)}</output>

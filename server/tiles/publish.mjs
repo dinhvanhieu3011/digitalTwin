@@ -257,7 +257,7 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
     const caoDoLo = bangCaoDoLo(cdl, canh.lo, canh.duAn?.ifc?.caoDoGoc ?? cdl?.caoDoGoc);
     if (cayDenIfc) { const n = demCayDenIfc(haTangDoc); log(`cây, bụi, đèn theo IFC: ${n.cay} cây, ${n.bui} bụi, ${n.den} đèn`); }
     if (cdl) log(`cao độ lô: ${caoDoLo.size} lô được nâng`);
-    const { layers, network, areaRing, proj, stats, soCayUocTinh, cayDen, thongKeGiaoThong } = await buildEngineLayers(canh, { outDir: tmp, engineBuildings, giaoThong, cayDenIfc, caoDoLo, cayUocTinh });
+    const { layers, areaRing, proj, stats, soCayUocTinh, cayDen, thongKeGiaoThong } = await buildEngineLayers(canh, { outDir: tmp, engineBuildings, giaoThong, cayDenIfc, caoDoLo, cayUocTinh });
     if (thongKeGiaoThong) {
       const tk = thongKeGiaoThong;
       log(`giao thông thiết kế: ${tk.manh} mảnh (${Math.round(tk.dienTich.duong)} m² đường, ${Math.round(tk.dienTich.he)} m² hè), khoét lỗi ${stats.khoetLoi}`);
@@ -308,7 +308,6 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
       await fs.mkdir(path.join(tmp, 'tat-ca'));
       await fs.writeFile(path.join(tmp, 'tat-ca', 'tileset.json'), JSON.stringify(tatCaTileset(inTatCa.map(l => roots[l])), null, 2));
     }
-    await fs.writeFile(path.join(tmp, 'mang-duong.json'), JSON.stringify(network ?? []));
 
     // cảnh báo: instancing (viewer không hỗ trợ thì cây/đèn/xe đỗ biến mất) + cảnh báo của validator
     const canhBao = [];

@@ -103,7 +103,7 @@ test('(a) dựng thành công: v1/, con trỏ, meta đủ trường, tat-ca đú
   const ptr = await readJson(path.join(tilesDir(root), 'hien-hanh.json'));
   assert.equal(ptr.rev, 1);
   assert.ok(!Number.isNaN(Date.parse(ptr.ngayDung)));
-  assert.deepEqual(await ls(r.dir), ['cay-den', 'cong-trinh', 'duong-nuoc', 'lo', 'mang-duong.json', 'mat-phang', 'meta.json', 'nha', 'tat-ca']);
+  assert.deepEqual(await ls(r.dir), ['cay-den', 'cong-trinh', 'duong-nuoc', 'lo', 'mat-phang', 'meta.json', 'nha', 'tat-ca']);
 
   const meta = await readJson(path.join(r.dir, 'meta.json'));
   for (const k of ['rev', 'ngayDung', 'goc', 'caoDo', 'vung', 'layers', 'dauVao', 'canhBao', 'stats', 'boQua', 'thoiGianMs']) assert.ok(k in meta, `meta.${k}`);
@@ -435,15 +435,10 @@ test('(j) meta.dauVao: đường dẫn tương đối dataRoot → mtimeMs; meta
   for (const v of Object.values(meta.stats)) assert.ok(Number.isInteger(v) && v >= 0);
 });
 
-test('(k) mang-duong.json = network của buildEngineLayers (qua JSON)', async () => {
+test('(k) bản dựng không có mang-duong.json', async () => {
   const root = await makeProject({ ct: false });
   const r = await buildProject({ engineBuildings: true, dataRoot: root, duAn: 'mau', validate: ok });
-  const out = await fs.mkdtemp(path.join(os.tmpdir(), 'tiles-publish-'));
-  TMP.push(out);
-  const { network } = await buildEngineLayers(await createStore(root).readCanh('mau'), { outDir: out, engineBuildings: true });
-  const got = await readJson(path.join(r.dir, 'mang-duong.json'));
-  assert.ok(Array.isArray(got) && got.length > 0);
-  assert.deepEqual(got, JSON.parse(JSON.stringify(network)));
+  assert.ok(!(await ls(r.dir)).includes('mang-duong.json'));
 });
 
 test('(l) hỏng giữa rename và đổi con trỏ → con trỏ cũ; v<N> mồ côi không bị đè, rev mới = max + 1', async () => {
@@ -534,7 +529,7 @@ test('(n) hai buildProject cùng lúc trên một dự án → đúng một côn
   assert.deepEqual(lost, [{ loi: DANG_DUNG }]);
   assert.equal(won[0].rev, 1);
   assert.deepEqual(await ls(tilesDir(root)), ['hien-hanh.json', 'nhat-ky-dung.jsonl', 'v1'], 'khoá đã nhả, không .tmp-*');
-  assert.deepEqual(await ls(won[0].dir), ['cay-den', 'duong-nuoc', 'lo', 'mang-duong.json', 'mat-phang', 'meta.json', 'nha', 'tat-ca']);
+  assert.deepEqual(await ls(won[0].dir), ['cay-den', 'duong-nuoc', 'lo', 'mat-phang', 'meta.json', 'nha', 'tat-ca']);
   // lần thua không ghi nhật ký
   assert.deepEqual((await logLines(root)).map(l => [l.rev, l.ok]), [[1, true]]);
 

@@ -41,7 +41,7 @@ test('trạng thái mặc định và init', () => {
   assert.equal(t.soDoDuoc, true);
   assert.equal(t.loChon, null);
   assert.equal(t.lopLo, true);
-  assert.deepEqual(t.lopBat, { lo: true, nha: true, xe: true });
+  assert.deepEqual(t.lopBat, { lo: true, nha: true });
   assert.equal(t.thongBao, null);
   assert.equal(taoCauNoi({ phanHe: 'dat-dai', rong: true }).get().phanHe, 'dat-dai');
 });
@@ -51,20 +51,20 @@ test('lệnh chưa đăng ký: không ném, bayToiLo → false', async () => {
   assert.equal(await cn.lenh.bayToiLo('CN-A'), false);
   cn.lenh.chonLo('CN-A');
   cn.lenh.toMauLo(null);
-  cn.lenh.batLop('xe', false);
+  cn.lenh.batLop('nha', false);
   cn.lenh.datNen('so-do');
   cn.lenh.datGio(18);
   cn.lenh.veToanCanh();
   assert.equal(cn.lenh.doiCheDo, undefined, 'không còn doiCheDo');
 });
 
-test('trạng thái mặc định: cheDoNhin 3d, 7 lớp ngầm bật, quyHoach false, doiTuongChon null', () => {
+test('trạng thái mặc định: cheDoNhin 3d, 7 lớp ngầm bật, quyHoach true, doiTuongChon null', () => {
   const t = taoCauNoi().get();
   assert.equal(t.cheDoNhin, '3d');
   assert.deepEqual(t.lopNgam, {
     'thoat-mua': true, 'cap-nuoc': true, 'tai-su-dung': true, 'thoat-thai': true, 'dien-trung-the': true, 'dien-ha-the': true, 'thong-tin': true,
   });
-  assert.equal(t.quyHoach, false);
+  assert.equal(t.quyHoach, true);
   assert.equal(t.doiTuongChon, null);
   assert.equal(t.haTang, null);
   assert.equal(t.matCat, null);
@@ -87,8 +87,8 @@ test('dangKyLenh thay hàm thật', async () => {
   const goi = [];
   cn.dangKyLenh({ bayToiLo: async (ma) => { goi.push(ma); return true; }, batLop: (t, b) => goi.push([t, b]) });
   assert.equal(await cn.lenh.bayToiLo('CN-A'), true);
-  cn.lenh.batLop('xe', false);
-  assert.deepEqual(goi, ['CN-A', ['xe', false]]);
+  cn.lenh.batLop('nha', false);
+  assert.deepEqual(goi, ['CN-A', ['nha', false]]);
   // lệnh không đăng ký vẫn là no-op
   cn.lenh.chonLo('X');
 });

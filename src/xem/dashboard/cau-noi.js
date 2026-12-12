@@ -6,7 +6,7 @@ const MAC_DINH = () => ({
   rong: false,
   loChon: null, // { ma, hang } — hang: hàng thuộc tính của tile lô
   lopLo: true,  // false khi khoá xem không có quyền lớp lô
-  lopBat: { lo: true, nha: true, xe: true },
+  lopBat: { lo: true, nha: true },
   ten: '',
   phu: '',
   thongBao: null,
@@ -15,7 +15,7 @@ const MAC_DINH = () => ({
   soDoDuoc: true,   // false khi bản dựng không có lớp mat-phang (nền Sơ đồ)
   cheDoNhin: '3d',  // '3d' | '2d' | 'ngam' | 'mat-cat' (che-do-nhin.js)
   lopNgam: { 'thoat-mua': true, 'cap-nuoc': true, 'tai-su-dung': true, 'thoat-thai': true, 'dien-trung-the': true, 'dien-ha-the': true, 'thong-tin': true },
-  quyHoach: false,  // nạp lớp qh-* (đang làm + chưa làm)
+  quyHoach: true,   // nạp lớp qh-* (đang làm + chưa làm)
   doiTuongChon: null, // { cls, row, lop } — đối tượng hạ tầng đang chọn (lop: lớp tile chứa nó); null khi chọn lô / nhà
   haTang: null,     // meta.json.haTang khi bản dựng có lớp hạ tầng
   matCat: null,     // mặt cắt (task sau)

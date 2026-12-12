@@ -8,7 +8,7 @@ const page = await b.newPage({ viewport: { width: 2520, height: 1080 }, deviceSc
 page.setDefaultTimeout(180000);
 await page.goto(`http://127.0.0.1:${s.address().port}/`);
 await page.waitForFunction(() => window.xem?.ready === true || window.xem?.error);
-await page.waitForFunction(() => { const x = window.xem; for (const t of Object.values(x.tiles)) if (t && (t.loadProgress < 1 || t.stats.downloading + t.stats.parsing + t.stats.queued > 0 || !t.root)) return false; return !!x.traffic && !!x.tiles.lo; }, null, { timeout: 300000, polling: 500 });
+await page.waitForFunction(() => { const x = window.xem; for (const t of Object.values(x.tiles)) if (t && (t.loadProgress < 1 || t.stats.downloading + t.stats.parsing + t.stats.queued > 0 || !t.root)) return false; return !!x.tiles.lo; }, null, { timeout: 300000, polling: 500 });
 await page.waitForTimeout(2500);
 const r = await page.evaluate(async () => {
   const x = window.xem, st = x.stage, rd = st.renderer;

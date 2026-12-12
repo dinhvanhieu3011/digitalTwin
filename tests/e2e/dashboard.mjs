@@ -56,7 +56,7 @@ async function moTrang(url, { viewport = WIDE, anh = 'gia', boQuaLoi = null, dsf
 const idle = page => page.waitForFunction(() => {
   const x = window.xem;
   for (const t of Object.values(x.tiles)) if (t && (t.loadProgress < 1 || t.stats.downloading + t.stats.parsing + t.stats.queued > 0 || !t.root)) return false;
-  return !!x.traffic && !!x.tiles.lo;
+  return !!x.tiles.lo;
 }, null, { timeout: 300_000, polling: 500 });
 const settle = (page, n = 6) => page.evaluate(n => new Promise(r => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
 const chu = page => page.evaluate(() => document.body.innerText);
@@ -272,12 +272,13 @@ try {
     console.log('== H. Ngầm ==');
     await doiChe('Ngầm', 'ngam');
     let co = await dangCo();
-    check(MA_NGAM.every(m => co.includes(`ngam-${m}`)) && co.filter(l => l.startsWith('ngam-')).length === MA_NGAM.length && !co.some(l => l.startsWith('qh-')), `lopDangCo có ${MA_NGAM.length} lớp ngam-*, chưa có qh-*: ${co.join(', ')}`);
+    check(MA_NGAM.every(m => co.includes(`ngam-${m}`)) && co.filter(l => l.startsWith('ngam-')).length === MA_NGAM.length && co.some(l => l.startsWith('qh-')), `lopDangCo có ${MA_NGAM.length} lớp ngam-* và qh-* (Quy hoạch bật sẵn): ${co.join(', ')}`);
+    check((await tt()).qh === true, 'Ngầm: quyHoach mặc định true');
     check(MA_NGAM.length === 7, `bản dựng có đủ 7 bộ môn (${MA_NGAM.length})`);
-    const tkNgam = await thongKe();
+    const tkNgamQh = await thongKe();
     // Không so số tam giác vẽ của khung với 3D: ở Ngầm nhà bị ẩn và bóng đổ tắt (bỏ cả lượt vẽ bản đồ bóng) nên số này GIẢM
     // (1,73 → ~1,3 triệu), mà so được hay không phụ thuộc cả hai việc đó. Kiểm trực tiếp phần ngầm: mỗi lớp ngam-* có hình trong cảnh.
-    console.log(`  · 3D: ${tk3d.calls} lệnh, ${tk3d.tri} tam giác → Ngầm: ${tkNgam.calls} lệnh, ${tkNgam.tri} tam giác (khung, gồm bóng)`);
+    console.log(`  · 3D: ${tk3d.calls} lệnh, ${tk3d.tri} tam giác → Ngầm + Quy hoạch: ${tkNgamQh.calls} lệnh, ${tkNgamQh.tri} tam giác (khung, gồm bóng)`);
     const tgLop = await page.evaluate(() => Object.fromEntries(Object.entries(window.xem.tiles).filter(([k]) => /^ngam-/.test(k)).map(([k, t]) => {
       let n = 0; t.forEachLoadedModel(sc => { if (sc.parent) sc.traverse(o => { if (o.isMesh && o.visible) n += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); }); });
       return [k, Math.round(n)];
@@ -294,22 +295,19 @@ try {
     const nhaNgam = await nhaMesh();
     check(nhaNgam.n > 0 && nhaNgam.hien === 0, `nhà ẩn (${nhaNgam.hien}/${nhaNgam.n} mesh còn hiện)`);
     await chieuCam(mx, my, mz, 140, 8); await settle(page, 6); await idle(page); await settle(page, 6); // nhìn từ trên xuống tuyến thử: ống chạy dọc đường
-    await chup('dashboard-ngam.png');
+    await chup('dashboard-ngam-quy-hoach.png');
     await moMangNgam();
+    await bamNhan('Bật/tắt Hiện phần theo quy hoạch'); await settle(page, 4); await idle(page); await settle(page, 6);
+    check(!(await dangCo()).some(l => /^qh-/.test(l)) && (await tt()).qh === false, 'tắt Quy hoạch → gỡ qh-* (giữ tắt cho I)');
+    const tkNgam = await thongKe();
+    console.log(`  · Ngầm: ${tkNgam.calls} lệnh, ${tkNgam.tri} tam giác (SwiftShader); Ngầm + Quy hoạch: ${tkNgamQh.calls} lệnh`);
+    await chup('dashboard-ngam.png');
     await bamNhan('Bật/tắt Cấp nước'); await settle(page, 4);
     co = await dangCo();
     check(!co.includes('ngam-cap-nuoc') && co.length === MA_NGAM.length - 1 && await page.evaluate(() => !window.xem.tiles['ngam-cap-nuoc']), 'tắt Cấp nước → lớp ngam-cap-nuoc bị gỡ');
     await bamNhan('Bật/tắt Cấp nước'); await settle(page, 4); await idle(page); await settle(page, 4);
     co = await dangCo();
     check(co.includes('ngam-cap-nuoc') && co.length === MA_NGAM.length, 'bật lại Cấp nước → có lại');
-    await bamNhan('Bật/tắt Hiện phần theo quy hoạch'); await settle(page, 4); await idle(page); await settle(page, 6);
-    co = await dangCo();
-    check((await tt()).qh === true && co.some(l => /^qh-/.test(l)), `bật Quy hoạch → có lớp qh-*: ${co.filter(l => /^qh-/.test(l)).join(', ')}`);
-    const tkQh = await thongKe();
-    console.log(`  · Ngầm + Quy hoạch: ${tkQh.calls} lệnh, ${tkQh.tri} tam giác (SwiftShader)`);
-    await chup('dashboard-ngam-quy-hoach.png');
-    await bamNhan('Bật/tắt Hiện phần theo quy hoạch'); await settle(page, 4); await idle(page); await settle(page, 4);
-    check(!(await dangCo()).some(l => /^qh-/.test(l)) && (await tt()).qh === false, 'tắt Quy hoạch → gỡ qh-* (chuẩn bị cho I)');
 
     // ---------- I. Chọn đối tượng ----------
     console.log('== I. Chọn đối tượng ==');
