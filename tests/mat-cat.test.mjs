@@ -1,7 +1,7 @@
 // mat-cat.js: mặt phẳng cắt đứng, tuyến ống gần mặt cắt, trắc dọc (hàm thuần: không THREE, không DOM).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matPhang, tuyenGan, tracDoc } from '../src/xem/mat-cat.js';
+import { matPhang, tuyenGan, tracDoc, viecBamMatCat } from '../src/xem/mat-cat.js';
 
 const gan = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
 
@@ -438,4 +438,16 @@ test('tracDoc: đồ thị cũ không có zMat (hoặc một đầu thiếu) →
   g.nut[0].zMat = 2.5; g.nut[1].zMat = 'x'; g.nut[2].zMat = 2.7;
   const r2 = tracDoc(g, tuyenGan(g, [0, 0], [40, 0]), 2.1);
   assert.deepEqual(r2.diem.map(d => d.zMat ?? null), [2.5, null, null, 2.7]);
+});
+
+test('viecBamMatCat: ngầm / thiết bị → chọn; nhà → bỏ qua; sân, cỏ, đường nội bộ của lô có mô hình xưởng, mặt lô, mặt đất → đặt điểm', () => {
+  assert.equal(viecBamMatCat({ cls: null, laNha: false, ngam: true }), 'chon');
+  assert.equal(viecBamMatCat({ cls: 'cong_trinh', laNha: true, ngam: true }), 'chon'); // ống ngầm thấy qua mặt đất: lớp ngầm xét trước
+  assert.equal(viecBamMatCat({ cls: 'ha_tang', laNha: false, ngam: false }), 'chon');
+  assert.equal(viecBamMatCat({ cls: 'cong_trinh', laNha: true, ngam: false }), 'bo-qua');
+  assert.equal(viecBamMatCat({ cls: 'nha', laNha: true, ngam: false }), 'bo-qua');
+  assert.equal(viecBamMatCat({ cls: 'cong_trinh', laNha: false, ngam: false }), 'diem'); // mesh mặt lô (khop_lo_*) của mô hình xưởng
+  assert.equal(viecBamMatCat({ cls: 'lo', laNha: false, ngam: false }), 'diem');
+  assert.equal(viecBamMatCat({ cls: null, laNha: false, ngam: false }), 'diem');
+  assert.equal(viecBamMatCat({}), 'diem');
 });

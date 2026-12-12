@@ -333,17 +333,61 @@ try {
     // ---------- J. Mặt cắt ----------
     console.log('== J. Mặt cắt ==');
     await doiChe('Mặt cắt', 'mat-cat');
-    const off = 5, aP = [A.x - uy * off, -(A.y + ux * off)], bP = [B.x - uy * off, -(B.y + ux * off)]; // [x, zCảnh], dời ngang 5 m
+    // Hai điểm mặt cắt BẤM THẬT trên canvas, trong một lô có mô hình xưởng (mesh cong_trinh không phải nhà: sân, cỏ, đường nội bộ),
+    // dọc một cạnh đã làm của mạng ngầm chạy cạnh lô (lệch 6–12 m vào trong lô) → có trắc dọc. Không có đường lùi gọi matCat.bam.
+    const mangBat = {};
+    for (const ma of meta.haTang.mang) mangBat[ma] = await graph(ma);
+    const ungVien = [];
+    for (const [ma, g] of Object.entries(mangBat)) {
+      const nut = new Map(g.nut.map(n => [n.id, n]));
+      for (const c of g.canh) {
+        const p = nut.get(c.a), q = nut.get(c.b), Lc = p && q ? Math.hypot(q.x - p.x, q.y - p.y) : 0;
+        if (c.trangThai !== 'da-lam' || Lc < 25) continue;
+        const ex = (q.x - p.x) / Lc, ey = (q.y - p.y) / Lc;
+        for (const off of [6, 9, 12]) for (const ben of [1, -1]) {
+          const nx = -ey * off * ben, ny = ex * off * ben, d = (t) => [p.x + ex * Lc * t + nx, -(p.y + ey * Lc * t + ny)]; // [x, zCảnh]
+          ungVien.push({ ma, id: c.id, a: d(0.2), b: d(0.8), ux: ex, uy: ey });
+        }
+      }
+    }
+    // toàn cảnh trước khi dò: tile ngoài khung nhìn bị tách khỏi nhóm, tia không thấy
+    await page.evaluate(() => window.xem.home()); await settle(page, 8); await idle(page); await settle(page, 6);
+    /** Ứng viên đầu tiên có cả hai điểm và trung điểm nằm trên mesh cong_trinh không phải nhà (tia thẳng đứng). */
+    const doanLo = await page.evaluate(ds => {
+      const x = window.xem, ray = new (x.stage._ray(0, 0).constructor)();
+      const lop = h => { const o = h.object, i = o.userData?.meshFeatures?.getFeatureInfo?.()?.[0], sm = o.userData?.structuralMetadata; return i && sm ? sm.tableAccessors?.[i.propertyTable]?.definition?.class ?? null : null; };
+      const san = (X, Z) => { // → y mặt sân (cảnh) | null
+        ray.set({ x: X, y: 300, z: Z }, { x: 0, y: -1, z: 0 });
+        const h = ray.intersectObject(x.tiles['tat-ca'].group, true).find(h => h.object.visible !== false);
+        return h && lop(h) === 'cong_trinh' && !x.laNha(h.object) ? h.point.y : null;
+      };
+      for (const u of ds) {
+        const ya = san(...u.a), yb = san(...u.b);
+        if (ya != null && yb != null && san((u.a[0] + u.b[0]) / 2, (u.a[1] + u.b[1]) / 2) != null) return { ...u, ya, yb };
+      }
+      return null;
+    }, ungVien);
+    check(!!doanLo, `tìm được đoạn trong lô có mô hình xưởng dọc cạnh ${doanLo?.ma}#${doanLo?.id} (${ungVien.length} ứng viên)`);
+    const aP = doanLo.a, bP = doanLo.b, lux = doanLo.ux, luy = doanLo.uy;
+    console.log(`  · đoạn mặt cắt [${aP.map(v => v.toFixed(1))}] → [${bP.map(v => v.toFixed(1))}], mặt sân y ${doanLo.ya.toFixed(2)} / ${doanLo.yb.toFixed(2)} m`);
     const cx = (aP[0] + bP[0]) / 2, cz = (aP[1] + bP[1]) / 2;
-    await page.evaluate(([cx, cz, ux, uy]) => { const st = window.xem.stage, c = st.camera; c.position.set(cx + uy * 70, 55, cz + ux * 70); st.controls.target.set(cx, 0, cz); st.controls.update(); c.updateMatrixWorld(); }, [cx, cz, ux, uy]);
+    // camera dốc, đứng phía trong lô: tia qua điểm bấm xuống tới độ sâu ống chỉ đi ngang ~1–2 m, không chạm ống (lệch ≥ 6 m)
+    await page.evaluate(([cx, cz, ux, uy]) => { const st = window.xem.stage, c = st.camera; c.position.set(cx + uy * 25, 90, cz + ux * 25); st.controls.target.set(cx, 0, cz); st.controls.update(); c.updateMatrixWorld(); }, [cx, cz, lux, luy]);
     await settle(page, 6); await idle(page); await settle(page, 6);
     await page.evaluate(() => { // ghi mọi chữ từng xuất hiện trong bảng trắc dọc (bắt "Đang tính trắc dọc…" nếu có)
       window.__td = new Set(); const ghi = () => { const e = document.querySelector('.db-td'); if (e) window.__td.add(e.innerText.replace(/\s+/g, ' ')); };
       window.__ob = new MutationObserver(ghi); window.__ob.observe(document.body, { subtree: true, childList: true, characterData: true }); ghi();
     });
-    for (const p of [aP, bP]) { const [x, y] = await manHinh([p[0], 0.3, p[1]]); await page.evaluate(([x, y]) => window.xem.pick(x, y), [x, y]); await settle(page, 4); }
-    let dung = (await tt()).mc;
-    if (!dung?.b) { await page.evaluate(([a, b]) => { window.xem.matCat.bam([a[0], a[1], 0.3]); window.xem.matCat.bam([b[0], b[1], 0.3]); }, [aP, bP]); console.log('  · pick trúng ống/mặt khác: đặt điểm bằng matCat.bam'); }
+    for (const [k, p] of [aP, bP].entries()) {
+      const [x, y] = await manHinh([p[0], k ? doanLo.yb : doanLo.ya, p[1]]);
+      const trung = await page.evaluate(([x, y]) => { const t = window.xem, r = t.stage._ray(x, y), h = r.intersectObject(t.tiles['tat-ca'].group, true).find(h => h.object.visible !== false); return { ngam: !!t.ngam.chamNgam(r), nha: !!h && t.laNha(h.object), ten: h?.object.name ?? null }; }, [x, y]);
+      console.log(`  · bấm điểm ${k + 1} tại (${Math.round(x)}, ${Math.round(y)}): trúng mesh "${trung.ten}", nhà ${trung.nha}, ống ngầm ${trung.ngam}`);
+      await page.mouse.click(x, y);
+      await settle(page, 4);
+    }
+    const dung = (await tt()).mc;
+    const lechDiem = (p, q) => (p && q ? Math.hypot(p[0] - q[0], p[1] - q[1]) : Infinity);
+    check(!!dung?.a && !!dung?.b && lechDiem(dung.a, aP) < 1.5 && lechDiem(dung.b, bP) < 1.5, `bấm canvas trên sân lô có mô hình xưởng → đặt hai điểm (lệch ${lechDiem(dung?.a, aP).toFixed(2)} m, ${lechDiem(dung?.b, bP).toFixed(2)} m)`);
     await cho(() => { const m = window.xem.cauNoi.get().matCat; return m && m.b && !m.dangTinh && (m.tracDoc || m.thongBao); }, null, 120_000);
     await page.waitForSelector('.db-td canvas', { timeout: 60_000 }); await settle(page, 10);
     const mc = (await tt()).mc;
@@ -408,7 +452,7 @@ try {
     await settle(page, 4);
     await doiChe('Mặt cắt', 'mat-cat');
     check(await page.evaluate(() => window.xem.stage.sun.castShadow === true), 'Mặt cắt: đổ bóng bật (chỉ Ngầm tắt)');
-    // đặt hai điểm thật dọc cạnh cấp nước đã làm (như J) → có mặt phẳng cắt, rồi mới thu hẹp
+    // đặt hai điểm của J (trong lô có mô hình xưởng, dọc cạnh đã làm) bằng matCat.bam → có mặt phẳng cắt, rồi mới thu hẹp (J đã kiểm bấm thật)
     await page.evaluate(([a, b]) => { window.xem.matCat.bam([a[0], a[1], 0.3]); window.xem.matCat.bam([b[0], b[1], 0.3]); }, [aP, bP]);
     await cho(() => { const m = window.xem.cauNoi.get().matCat; return m && m.b && !m.dangTinh && (m.tracDoc || m.thongBao); }, null, 120_000);
     check(await page.evaluate(() => window.xem.stage.renderer.clippingPlanes.length) === 1, 'L: trước khi thu hẹp, đã đặt 2 điểm → clippingPlanes.length === 1');

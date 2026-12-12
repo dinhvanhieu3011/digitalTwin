@@ -1,4 +1,4 @@
-// Mặt cắt đứng + trắc dọc tuyến ống gần mặt cắt. Hàm thuần (matPhang, tuyenGan, tracDoc, locTheoQuyHoach) không đụng cảnh;
+// Mặt cắt đứng + trắc dọc tuyến ống gần mặt cắt. Hàm thuần (matPhang, viecBamMatCat, tuyenGan, tracDoc, locTheoQuyHoach) không đụng cảnh;
 // taoMatCat là phần gắn cảnh: hai điểm bấm, mặt phẳng cắt của renderer, đoạn vẽ trên mặt đất, bộ nhớ đệm đồ thị mạng, tính lại trắc dọc.
 //
 // Hệ toạ độ: đồ thị mạng (mang-<bộ môn>.json) ở mét cục bộ x Đông, y Bắc, z cao độ thật. Cảnh: x Đông, y = z − caoDoGoc, z cảnh = −Bắc.
@@ -25,6 +25,18 @@ export function matPhang(a, b) {
   if (!(d >= KHOANG_TOI_THIEU)) return null;
   const nx = -dz / d, nz = dx / d;
   return { normal: [nx, 0, nz], constant: -(nx * a[0] + nz * a[1]) + 0 };
+}
+
+/**
+ * Ở chế độ Mặt cắt, một lần bấm làm gì: `'chon'` (chọn đối tượng hạ tầng: tia trúng lớp ngầm / thiết bị quy hoạch — `ngam` — hoặc
+ * thiết bị nổi, `cls === 'ha_tang'`), `'bo-qua'` (trúng nhà — `laNha` của mesh gần nhất, gần hơn mặt lô), `'diem'` (mọi chỗ khác: mặt
+ * đất, mặt lô, và cả mesh không phải nhà của mô hình công trình như sân, cỏ, đường nội bộ `khop_lo_*` dù chúng mang bảng `cong_trinh`).
+ * Không bao giờ chọn lô ở chế độ này.
+ */
+export function viecBamMatCat({ cls = null, laNha = false, ngam = false } = {}) {
+  if (ngam || cls === 'ha_tang') return 'chon';
+  if (laNha) return 'bo-qua';
+  return 'diem';
 }
 
 /** Mạng chỉ gồm các cạnh `da-lam` khi chưa bật Quy hoạch (lớp ngam-* = đã làm; cạnh không có trạng thái cũng bỏ); bật thì giữ hết. Nút dùng chung. */

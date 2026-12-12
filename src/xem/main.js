@@ -28,7 +28,7 @@ import { hashSeed } from '../geo.js';
 import { taoCauNoi } from './dashboard/cau-noi.js';
 import { CHE_DO_NHIN, BO_MON, cauHinhCanh, phaiBoChon } from './che-do-nhin.js';
 import { taoNgam } from './ngam.js';
-import { taoMatCat } from './mat-cat.js';
+import { taoMatCat, viecBamMatCat } from './mat-cat.js';
 import { docPhanHe, duRong } from './dashboard/logic.js';
 import { layDuLieu } from './dashboard/du-lieu.js';
 import { moDashboard } from './dashboard/index.jsx';
@@ -538,23 +538,28 @@ function pick(clientX, clientY) {
   const cat = cauHinhCanh(cheDoHieuLuc(cauNoi.get())).catPhang; // Mặt cắt: phần đã cắt bỏ không bấm được
   const conLai = h => !(cat && matCat?.biCat(h.point));
   const n0 = ngam?.chamNgam(ray) ?? null, n = n0 && conLai(n0.hit) ? n0 : null;
-  if (n && cauHinhCanh(cheDoHieuLuc(cauNoi.get())).hienNgam) { chonHaTang(n.hit, n.f, n.lop); return; }
   const all = xem.tiles['tat-ca'];
   const h1 = all ? ray.intersectObject(all.group, true).find(h => h.object.visible !== false && conLai(h)) : null; // Raycaster không xét visible: bỏ nhà đang ẩn
   const f1 = featureOf(h1);
+  const lo = xem.tiles.lo;
+  if (cat) { // Mặt cắt: chọn hạ tầng / bỏ qua nhà / đặt điểm mặt cắt (cả trên sân, cỏ của mô hình công trình); không chọn lô
+    const h2 = lo ? ray.intersectObject(lo.group, true).find(conLai) : null;
+    const nha = !!h1 && laNha(h1.object) && (!h2 || h1.distance <= h2.distance + 1);
+    const viec = viecBamMatCat({ cls: f1?.cls ?? null, laNha: nha, ngam: !!n });
+    if (viec === 'chon') { if (n) chonHaTang(n.hit, n.f, n.lop); else chonHaTang(h1, f1, 'tat-ca'); } else if (viec === 'diem') datDiemCat(ray, h1, h2);
+    return;
+  }
+  if (n && cauHinhCanh(cheDoHieuLuc(cauNoi.get())).hienNgam) { chonHaTang(n.hit, n.f, n.lop); return; }
   if (f1?.cls === 'ha_tang') { chonHaTang(h1, f1, 'tat-ca'); return; } // thiết bị nổi (lớp thiet-bi trong tat-ca): mọi chế độ
   // thiết bị quy hoạch (qh-thiet-bi) nạp ở mọi chế độ khi bật Quy hoạch: chọn được nếu không bị nhà / công trình che
   if (n && !f1 && (!h1 || n.hit.distance <= h1.distance + 1)) { chonHaTang(n.hit, n.f, n.lop); return; }
   if (f1 && f1.cls !== 'lo') {
-    if (cat) return; // Mặt cắt: bấm nhà / công trình không làm gì
     xem.picked = f1;
     const ma = f1.row?.ma_lo; // nhà có ma_lo; công trình chỉ có ma_cho_dat → bỏ chọn lô, giữ phân hệ
     if (ma != null && ma !== '') { cauNoi.lenh.chonLo(ma); cauNoi.set({ phanHe: 'dat-dai', doiTuongChon: null }); } else { clearHilite(); cauNoi.set({ loChon: null, doiTuongChon: null }); }
     return;
   }
-  const lo = xem.tiles.lo;
   const h2 = lo ? ray.intersectObject(lo.group, true).find(conLai) : null;
-  if (cat) { if (!(h1 && laNha(h1.object) && (!h2 || h1.distance <= h2.distance + 1))) datDiemCat(ray, h1, h2); return; } // Mặt cắt: mặt đất / mặt lô → điểm mặt cắt, không chọn lô
   const f2 = featureOf(h2);
   if (f2 && (!h1 || h2.distance <= h1.distance + 1)) {
     xem.picked = f2;
@@ -564,7 +569,7 @@ function pick(clientX, clientY) {
   }
   boChon();
 }
-/** Mặt cắt: điểm mặt đất / mặt lô gần nhất của tia (nhà đã loại ở trên; thiếu → mặt y = 0) → matCat.bam. */
+/** Mặt cắt: điểm mặt đất / mặt lô / mesh công trình không phải nhà gần nhất của tia (nhà đã loại ở trên; thiếu → mặt y = 0) → matCat.bam. */
 function datDiemCat(ray, h1, h2) {
   const hit = [h1 && !laNha(h1.object) ? h1 : null, h2].filter(Boolean).sort((p, q) => p.distance - q.distance)[0];
   const p = hit?.point ?? ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
