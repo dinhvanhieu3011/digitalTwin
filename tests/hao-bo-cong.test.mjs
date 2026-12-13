@@ -64,3 +64,13 @@ test('boCongHao: tất định, không ném với dữ liệu hỏng', () => {
   assert.deepEqual(a, b);
   assert.doesNotThrow(() => boCongHao([{ rings: [] }, { rings: [[[NaN, NaN], [1, 1], [2, 2]]] }, null], [{ pts: [[0, 0]], lech: [1, 2] }, { pts: [[0, 0], [1, 0]], lech: [NaN, 1] }, null]));
 });
+
+test('boCongHao: tranh (hộp cấm) — đầu viên thuốc lùi cho khỏi hộp, vẫn tròn (không bị cắt vuông)', () => {
+  const r = boCongHao([rect(20, -26, 180, 26)], TUYEN, { tranh: [[0, -100, 40, 100]] });
+  assert.equal(r.boCong, 1);
+  for (const [x] of r.pieces[0].rings[0]) assert.ok(x >= 40 - 1e-6, `đỉnh x=${x} nằm trong hộp cấm`);
+  assert.ok(!inAny(r.pieces, 41, 25), 'đầu vẫn tròn');
+  assert.ok(inAny(r.pieces, 66.5, 25), 'thân hào đủ rộng');
+  // không tranh: đầu tràn vào hộp
+  assert.ok(boCongHao([rect(20, -26, 180, 26)], TUYEN).pieces[0].rings[0].some(([x]) => x < 40 - 1e-6));
+});

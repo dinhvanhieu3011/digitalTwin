@@ -50,21 +50,25 @@ function pill(sub, r, soDoan) {
   for (let i = n - 2; i >= 0 && !d1; i--) { const L = Math.hypot(sub[i + 1][0] - sub[i][0], sub[i + 1][1] - sub[i][1]); if (L > MIN_SEG) d1 = [(sub[i + 1][0] - sub[i][0]) / L, (sub[i + 1][1] - sub[i][1]) / L]; }
   const right = offsetLine(sub, -r), left = offsetLine(sub, r);
   const ring = right.map(p => [p[0], p[1]]);
+  const capS = [], capE = [];
   const E = sub[n - 1], S = sub[0];
   const th1 = Math.atan2(d1[1], d1[0]), th0 = Math.atan2(d0[1], d0[0]);
-  for (let k = 1; k < soDoan; k++) { const a = th1 - Math.PI / 2 + (Math.PI * k) / soDoan; ring.push([E[0] + r * Math.cos(a), E[1] + r * Math.sin(a)]); }
+  for (let k = 1; k < soDoan; k++) { const a = th1 - Math.PI / 2 + (Math.PI * k) / soDoan; const q = [E[0] + r * Math.cos(a), E[1] + r * Math.sin(a)]; ring.push(q); capE.push(q); }
+  capE.push(right[n - 1], left[n - 1]); capS.push(right[0], left[0]);
   for (let i = n - 1; i >= 0; i--) ring.push(left[i]);
-  for (let k = 1; k < soDoan; k++) { const a = th0 + Math.PI / 2 + (Math.PI * k) / soDoan; ring.push([S[0] + r * Math.cos(a), S[1] + r * Math.sin(a)]); }
-  return ensureCCW(ring);
+  for (let k = 1; k < soDoan; k++) { const a = th0 + Math.PI / 2 + (Math.PI * k) / soDoan; const q = [S[0] + r * Math.cos(a), S[1] + r * Math.sin(a)]; ring.push(q); capS.push(q); }
+  return { ring: ensureCCW(ring), cap0: capS, cap1: capE };
 }
 
 /**
  * Bo tròn hai đầu của các mảnh hào nước.
  * @param pieces [{ rings }] mảnh nước (rings không đóng, mét cục bộ)
  * @param tuyen  [{ pts, lech: [lo, hi] }] tim thô của từng mục hienTrang.dai loại nước
+ * @param opts   { soDoan = 12 (đoạn mỗi nửa tròn), tranh = [[x0, y0, x1, y1]…] hộp cấm: đầu lùi vào trong cho nửa tròn không lọt vào hộp (hộp sẽ bị khoét lại, không được cắt cụt đầu tròn) }
  * @returns {{ pieces: {rings:number[][][]}[], boCong: number, giuNguyen: number }}
  */
-export function boCongHao(pieces, tuyen, { soDoan = 12 } = {}) {
+export function boCongHao(pieces, tuyen, { soDoan = 12, tranh = [] } = {}) {
+  const trongHop = q => tranh.some(b => Array.isArray(b) && q[0] > b[0] + 1e-6 && q[0] < b[2] - 1e-6 && q[1] > b[1] + 1e-6 && q[1] < b[3] - 1e-6);
   const out = [];
   let boCong = 0, giuNguyen = 0;
   const lines = [];
@@ -96,8 +100,18 @@ export function boCongHao(pieces, tuyen, { soDoan = 12 } = {}) {
           let a = Infinity, b = -Infinity;
           for (const q of ring) { const s = project(line, st, q[0], q[1]).s; if (s < a) a = s; if (s > b) b = s; }
           if (b - a > 2 * r + 0.5) {
-            const p = pill(subLine(line, st, a + r, b - r), r, soDoan);
-            if (p.length >= 3 && p.every(q => Number.isFinite(q[0]) && Number.isFinite(q[1]))) res = { rings: [p] };
+            let lui = 0, p = null, sa = a, sb = b;
+            for (let it = 0; it < 400 && sb - sa > 2 * r + 0.5; it++) {
+              p = pill(subLine(line, st, sa + r, sb - r), r, soDoan);
+              const v0 = tranh.length && p.cap0.some(trongHop), v1 = tranh.length && p.cap1.some(trongHop);
+              if (!v0 && !v1) { lui = 1; break; }
+              if (v0) sa += 0.5;
+              if (v1) sb -= 0.5;
+            }
+            if (!lui && !tranh.length) p = pill(subLine(line, st, a + r, b - r), r, soDoan);
+            if (lui || !tranh.length) {
+              if (p && p.ring.length >= 3 && p.ring.every(q => Number.isFinite(q[0]) && Number.isFinite(q[1]))) res = { rings: [p.ring] };
+            }
           }
         }
       }

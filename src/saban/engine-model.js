@@ -244,7 +244,7 @@ export function buildEngineModel(canh, opts = {}) {
         if (pts.length >= 2) tuyen.push({ pts, lech });
       }
     }
-    if (tuyen.length) { net.waters = boCongHao(net.waters, tuyen).pieces; cutBoNuoc(); } // viên thuốc không lấp lại chỗ vungBoNuoc khoét giữa hào (không cắt hết bề rộng)
+    if (tuyen.length) { net.waters = boCongHao(net.waters, tuyen, { tranh: (duAn.hienTrang?.vungBoNuoc || []).filter(b => Array.isArray(b) && b.length === 4 && b.every(Number.isFinite)) }).pieces; cutBoNuoc(); } // viên thuốc không lấp lại chỗ vungBoNuoc khoét giữa hào (không cắt hết bề rộng)
   }
   // đường OSM giữ theo ranh khu (nen.ranh); thiếu ranh → theo vùng dựng areaRing (OSM đã cắt theo areaRing nên gần như giữ hết)
   const ranhXY = polygonsXY(nen.ranh, proj).filter(p => p?.[0]?.length >= 3);
