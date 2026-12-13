@@ -135,6 +135,7 @@ Giao thông trong cảnh **theo thiết kế** (spec 7.9): mặt đường `#7d7
 khoét khỏi mặt đường; cây, bụi, đèn IFC bỏ bản nằm trong nước (mọi loại) hoặc trên mặt đường (cây, bụi); cây ước tính chỉ bù trong bán kính 25 m quanh cây / bụi IFC.
 Cây ước tính giảm từ 2447 (v27) còn 44 (v28): cây, bụi IFC nay lấy mọi trạng thái; trong 3926 ứng viên có ~85 % rơi vào slab mặt đường IFC (phủ cả hành lang) nên bị bỏ theo spec 7.9 điểm 8; riêng quy tắc 25 m thì còn giữ ~504.
 Kênh giữa đường: lô Sông, kênh (`Songsuoi`) nằm ≥ 50 % dưới mặt đường IFC là dải giữa hai đường một chiều — vẽ nước, khoét khỏi mặt đường, bỏ cây trong kênh (spec 7.9 điểm 4b).
+Ngã giao trên trục có hào: mặc định có đường vượt hào; hộp `hienTrang.haoLien` (`[x0, y0, x1, y1]` m cục bộ, như `vungBoNuoc`) cho hào liền qua ngã giao (hiện có n4).
 Xe chạy không còn trong trang xem (đã bỏ, kèm `mang-duong.json`).
 
 Cờ của bộ dựng (`server/tiles/worker.mjs`):

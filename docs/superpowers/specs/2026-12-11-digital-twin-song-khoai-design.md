@@ -292,6 +292,7 @@ Chủ dự án chốt:
    mặt IFC (đều ở ngoài ranh khu) để trống.
 4. **Dải giữa trục chính theo ảnh vệ tinh:** giữ hào nước (`duAn.hienTrang.dai`, trừ `vungBoNuoc` và mặt ngã giao).
    4b. **Kênh quy hoạch dưới mặt đường IFC:** lô Sông, kênh (`phanLop` có `Songsuoi`) nằm ≥ 50 % dưới mặt đường IFC (chưa khoét) là dải giữa hai đường một chiều: vẽ nước (kể cả lô đang ẩn nước ở `hienTrang.nuocAn`), khoét khỏi mặt đường, bỏ cây trong kênh (chủ dự án báo khi duyệt v28, 2026-12-13).
+   4c. Ngã giao trên trục có hào: mặc định có đường vượt hào; hộp `hienTrang.haoLien` cho hào liền (n4, chủ dự án gạch, 2026-12-13).
 
 Người viết đề xuất, chủ dự án duyệt ("ok"):
 
