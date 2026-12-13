@@ -189,6 +189,15 @@ test('(c) tim nằm trọn trong hào (0 lòng đường) → không có lòng �
   near(areaOf(net.waters), 20 * 300, 0.05 * 6000);
 });
 
+test('watersTho: hào trước khi trừ mặt ngã giao — có mặt, diện tích ≥ waters', () => {
+  const net = buildRoadNet(trucChinh());
+  assert.ok(Array.isArray(net.watersTho) && net.watersTho.length >= 1);
+  const tho = areaOf(net.watersTho), wa = areaOf(net.waters);
+  assert.ok(tho >= wa - 1e-6, `${tho} < ${wa}`);
+  const empty = buildRoadNet({ nen: {}, lots: [], hienTrang: null, proj, areaRing: box(-100, -100, 100, 100), warn: quiet });
+  assert.deepEqual(empty.watersTho, []);
+});
+
 test('(d) hienTrang.dai cho tim không có → warn đúng một lần, không ném', () => {
   const duAn = fx('du-an.json'), nen = fx('nen.json'), lo = fx('lo.json');
   const pr = makeEllipsoidProjection(duAn.goc.lat, duAn.goc.lon);

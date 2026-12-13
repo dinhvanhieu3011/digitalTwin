@@ -185,7 +185,7 @@ export function buildRoadNet({ nen, lots = [], hienTrang = null, proj, areaRing 
   nen = nen || {};
   const P = c => proj.toXY(c[0], c[1]);
   const stats = { edges: 0, lanes: 0, junctions: 0, gapsClosed: 0, merged: 0, built: 0, unbuilt: 0, skipped: 0, ms: 0 };
-  const result = { roads: [], junctions: [], paved: [], greens: [], waters: [], osmRoads: [], stats };
+  const result = { roads: [], junctions: [], paved: [], greens: [], waters: [], watersTho: [], osmRoads: [], stats };
   const done = () => { stats.ms = performance.now() - t0; return result; };
 
   // ---- tim thô: một cạnh mỗi phần (Multi)LineString
@@ -504,6 +504,8 @@ export function buildRoadNet({ nen, lots = [], hienTrang = null, proj, areaRing 
     }
   }
   for (const it of itemsOf(minusJ(dp.nuoc || []))) result.waters.push(it);
+  // hào nguyên vẹn (chưa trừ mặt ngã giao): engine-model dùng cho hienTrang.haoLien (hào liền qua ngã giao)
+  for (const it of itemsOf(dp.nuoc || [])) result.watersTho.push(it);
   for (const it of itemsOf(minusJ(dp.co || []), { kind: 'lawn' })) result.greens.push(it);
 
   // ---- (6) đường OSM ngoài hành lang các tim

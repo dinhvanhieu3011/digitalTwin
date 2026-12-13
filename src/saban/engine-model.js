@@ -202,7 +202,19 @@ export function buildEngineModel(canh, opts = {}) {
   }
   // mạng đường sa bàn; đầu cụt của lòng đường đã xây (chạy xe được, không phải đoạn nối qua ngã giao) nối vào OSM
   const net = buildRoadNet({ nen, lots, hienTrang: duAn.hienTrang, proj, areaRing, warn: console.warn });
-  // hào giữa trục chính: bỏ phần nằm trong duAn.hienTrang.vungBoNuoc ([x0, y0, x1, y1] m cục bộ) — chỗ ảnh vệ tinh chưa có nước (vd. mặt ngã tư)
+  // hào liền qua ngã giao: trong hộp duAn.hienTrang.haoLien ([x0, y0, x1, y1] m cục bộ) lấy lại hào chưa trừ mặt ngã giao (không có đường vượt hào)
+  const haoLien = (duAn.hienTrang?.haoLien || []).filter(b => Array.isArray(b) && b.length === 4 && b.every(Number.isFinite));
+  if (haoLien.length && net.watersTho?.length) {
+    const cl = rs => rs.map(r => (r[0][0] === r[r.length - 1][0] && r[0][1] === r[r.length - 1][1] ? r : [...r, r[0]]));
+    const tho = net.watersTho.map(w => cl(w.rings));
+    const hop = haoLien.map(([x0, y0, x1, y1]) => [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]]);
+    const phan = safeOp('intersection', tho, hop);
+    if (phan.length) {
+      const hopNhat = safeOp('union', net.waters.map(w => cl(w.rings)), phan);
+      net.waters = hopNhat.map(poly => ({ rings: poly.map(r => r.slice(0, -1)) }));
+    }
+  }
+  // hào giữa trục chính: bỏ phần nằm trong duAn.hienTrang.vungBoNuoc ([x0, y0, x1, y1] m cục bộ) — chỗ ảnh vệ tinh chưa có nước (vd. mặt ngã tư) — áp SAU haoLien (thắng nếu chồng)
   for (const [x0, y0, x1, y1] of duAn.hienTrang?.vungBoNuoc || []) {
     const cut = [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]];
     net.waters = net.waters.flatMap(w => {

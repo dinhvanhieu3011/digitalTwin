@@ -15,6 +15,7 @@ import { planLayer, writeLayer, LEAF_SIZE } from '../server/tiles/layer-tiles.mj
 import { MAX_LEAF_BYTES, writeGlb } from '../server/tiles/gltf-out.mjs';
 import { composeChunk, chunkify, makeChunkMaterials } from '../src/scene/compose.js';
 import { pointInRing, pointInPolygon } from '../src/geo.js';
+import { makeEllipsoidProjection } from '../src/saban/proj.js';
 import { createStore } from '../server/store.mjs';
 import * as THREE from 'three';
 
@@ -608,6 +609,30 @@ test('giaoThong: khoét hào nước / dải cỏ giữa của roadnet khỏi m�
   assert.ok(base.M.daiGiua.nuoc.some(rs => pointInPolygon(cx, cy, rs)), 'tâm vành đầu nằm trong hào');
   assert.equal(sub.duongTai(cx, cy), false, 'tâm hào không còn mặt đường');
   assert.equal(sub.duongTai(cx + r - 0.5, cy + r - 0.5), true, 'góc mảnh xa hào còn mặt đường');
+});
+
+test('giaoThong + haoLien: tâm ngã giao trên hào — mặc định còn mặt đường (vượt hào), có haoLien thì bị khoét', async () => {
+  const mk = async hien => {
+    const canh = await canhMau();
+    const pj = makeEllipsoidProjection(canh.duAn.goc.lat, canh.duAn.goc.lon);
+    const ln = (pts, p = {}) => ({ type: 'Feature', properties: p, geometry: { type: 'LineString', coordinates: pts.map(([x, y]) => pj.toLL(x, y)) } });
+    canh.nen.duong.features = [ln([[-200, 0], [200, 0]], { logioi: 103 }), ln([[0, 0], [0, 150]], { logioi: 20 }), ln([[0, -150], [0, 0]], { logioi: 20 })];
+    canh.nen.longDuong = [1.5, 16.2, 17.2, 26, 27, 37.5].flatMap(y => [y, -y]).map(y => ln([[-210, y], [210, y]]));
+    canh.nen.longDuong.push(ln([[-4, 37.5], [-4, 160]]), ln([[4, 37.5], [4, 160]]), ln([[-4, -160], [-4, -37.5]]), ln([[4, -160], [4, -37.5]]));
+    canh.nen.nuoc = { type: 'FeatureCollection', features: [] };
+    canh.lo = [];
+    canh.duAn.hienTrang = { dai: [{ tim: 0, loai: 'nuoc', lech: [-26, 26] }], ...hien };
+    return canh;
+  };
+  const r = 30;
+  const poly = [[-r, -r], [r, -r], [r, r], [-r, r], [-r, -r]];
+  const c0 = await mk({});
+  const b0 = engineSources(c0);
+  assert.ok(b0.M.osm.junctions.some(x => !x.osm), 'có ngã giao roadnet');
+  const gt = { caoDoGoc: 2.1, fc: { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { loai: 'duong' }, geometry: { type: 'Polygon', coordinates: [poly.map(([a, b]) => [...b0.proj.toLL(a, b), 2.1])] } }] } };
+  assert.equal(engineSources(c0, { giaoThong: gt }).duongTai(0, 0), true, 'mặc định: ngã giao còn mặt đường');
+  const c1 = await mk({ haoLien: [[-40, -40, 40, 40]] });
+  assert.equal(engineSources(c1, { giaoThong: gt }).duongTai(0, 0), false, 'haoLien: bị khoét');
 });
 
 test('giaoThong: lớp duong-nuoc dựng được, các lớp khác giống từng byte lần dựng không có giaoThong; kết quả có duongTai', async () => {

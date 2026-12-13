@@ -8,6 +8,7 @@ import { buildEngineModel, lotsWithModels, catOf, keepOsmRoad, linkDeadEnds, wat
 import { planLandUse, roadsFromLines } from '../src/landuse.js';
 import { makeEllipsoidProjection } from '../src/saban/proj.js';
 import { parseOSM } from '../src/osm.js';
+import { pointInPolygon } from '../src/geo.js';
 
 const FIX = fileURLToPath(new URL('./fixtures/saban/du-an/mau/', import.meta.url));
 const REAL = fileURLToPath(new URL('../data/du-an/songkhoai/', import.meta.url));
@@ -103,6 +104,36 @@ test('buildEngineModel: dải hiện trạng nước → thêm mặt nước', a
   assert.ok(b.daiGiua.nuoc.length >= 1);
   for (const rings of [...b.daiGiua.nuoc, ...b.daiGiua.co]) assert.ok(Array.isArray(rings) && rings[0].length >= 3);
   assert.ok(a.daiGiua.nuoc.length < b.daiGiua.nuoc.length || a.daiGiua.nuoc.length === 0);
+});
+
+// trục chính tổng hợp (lộ giới 103, hai lòng ±32, hào ±26) + nhánh Bắc → một ngã giao quanh (0, 0) m cục bộ
+async function canhTrucHao(hien) {
+  const canh = await canhMau();
+  const pj = makeEllipsoidProjection(canh.duAn.goc.lat, canh.duAn.goc.lon);
+  const ln = (pts, p = {}) => ({ type: 'Feature', properties: p, geometry: { type: 'LineString', coordinates: pts.map(([x, y]) => pj.toLL(x, y)) } });
+  canh.nen.duong.features = [ln([[-200, 0], [200, 0]], { logioi: 103 }), ln([[0, 0], [0, 150]], { logioi: 20 }), ln([[0, -150], [0, 0]], { logioi: 20 })];
+  canh.nen.longDuong = [1.5, 16.2, 17.2, 26, 27, 37.5].flatMap(y => [y, -y]).map(y => ln([[-210, y], [210, y]]));
+  canh.nen.longDuong.push(ln([[-4, 37.5], [-4, 160]]), ln([[4, 37.5], [4, 160]]), ln([[-4, -160], [-4, -37.5]]), ln([[4, -160], [4, -37.5]]));
+  canh.nen.nuoc = { type: 'FeatureCollection', features: [] };
+  canh.lo = [];
+  canh.duAn.hienTrang = { dai: [{ tim: 0, loai: 'nuoc', lech: [-26, 26] }], ...hien };
+  return canh;
+}
+
+test('buildEngineModel: hienTrang.haoLien — hào liền qua ngã giao trong hộp; vungBoNuoc thắng haoLien', async () => {
+  const mk = async hien => buildEngineModel(await canhTrucHao(hien));
+  const a = await mk({});
+  assert.ok(a.osm.junctions.some(x => !x.osm), 'có ngã giao roadnet');
+  const inW = (M, ws) => ws.some(rs => pointInPolygon(0, 0, rs));
+  assert.ok(!inW(a, a.osm.waterAreas.map(w => w.rings)), 'mặc định: tâm ngã giao không có nước');
+  const box = [-40, -40, 40, 40];
+  const b = await mk({ haoLien: [box] });
+  assert.ok(inW(b, b.osm.waterAreas.map(w => w.rings)), 'haoLien: tâm ngã giao có nước');
+  assert.ok(inW(b, b.daiGiua.nuoc), 'haoLien: có trong daiGiua.nuoc');
+  assert.ok(b.daiGiua.nuoc.length >= 1);
+  const c = await mk({ haoLien: [box], vungBoNuoc: [[-5, -5, 5, 5]] });
+  assert.ok(!inW(c, c.osm.waterAreas.map(w => w.rings)), 'vungBoNuoc phủ cùng chỗ → không nước');
+  assert.ok(!inW(c, c.daiGiua.nuoc));
 });
 
 test('buildEngineModel: vỉa hè / dải bê tông của roadnet trong osm.greens mang nguon "roadnet"', async () => {
