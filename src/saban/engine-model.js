@@ -13,6 +13,7 @@ import { makeEllipsoidProjection } from './proj.js';
 import { makeSiteMask, polygonsXY } from './site-mask.js';
 import { buildRoadNet } from './roadnet.js';
 import { safeOp } from './flat.js';
+import { boCongHao } from './hao-bo-cong.js';
 
 /** Đường OSM cấp quốc lộ / tỉnh lộ / huyện lộ (và nhánh nối) — luôn dựng dù nằm ngoài khu. */
 const MAJOR_OSM = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary',
@@ -215,12 +216,35 @@ export function buildEngineModel(canh, opts = {}) {
     }
   }
   // hào giữa trục chính: bỏ phần nằm trong duAn.hienTrang.vungBoNuoc ([x0, y0, x1, y1] m cục bộ) — chỗ ảnh vệ tinh chưa có nước (vd. mặt ngã tư) — áp SAU haoLien (thắng nếu chồng)
-  for (const [x0, y0, x1, y1] of duAn.hienTrang?.vungBoNuoc || []) {
-    const cut = [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]];
-    net.waters = net.waters.flatMap(w => {
-      const mp = safeOp('difference', [w.rings.map(r => (r[0][0] === r[r.length - 1][0] && r[0][1] === r[r.length - 1][1] ? r : [...r, r[0]]))], [cut]);
-      return mp.map(poly => ({ ...w, rings: poly.map(r => r.slice(0, -1)) }));
-    });
+  const cutBoNuoc = () => {
+    for (const [x0, y0, x1, y1] of duAn.hienTrang?.vungBoNuoc || []) {
+      const cut = [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]];
+      net.waters = net.waters.flatMap(w => {
+        const mp = safeOp('difference', [w.rings.map(r => (r[0][0] === r[r.length - 1][0] && r[0][1] === r[r.length - 1][1] ? r : [...r, r[0]]))], [cut]);
+        return mp.map(poly => ({ ...w, rings: poly.map(r => r.slice(0, -1)) }));
+      });
+    }
+  };
+  cutBoNuoc();
+  // đầu hào luôn bo nửa tròn (bán kính = nửa bề rộng): thay mảnh hào bị cắt vuông/xiên bằng "viên thuốc" dọc tim — áp SAU haoLien và vungBoNuoc
+  if (net.waters.length && Array.isArray(duAn.hienTrang?.dai)) {
+    const tuyen = [];
+    for (const d of duAn.hienTrang.dai) {
+      const kind = d && (d.loai ?? d.kind);
+      if (kind !== 'nuoc') continue;
+      if (!Array.isArray(d.lech) || d.lech.length !== 2 || !d.lech.every(Number.isFinite) || d.lech[0] === d.lech[1]) continue;
+      const tim = Number(d.tim);
+      if (d.tim == null || d.tim === '' || !Number.isFinite(tim)) continue;
+      const f = featuresOf(nen.duong)[tim];
+      const g = f?.geometry;
+      const parts = g?.type === 'LineString' ? [g.coordinates] : g?.type === 'MultiLineString' ? g.coordinates : [];
+      const lech = [Math.min(d.lech[0], d.lech[1]), Math.max(d.lech[0], d.lech[1])];
+      for (const cs of parts) {
+        const pts = (cs || []).filter(c => Array.isArray(c) && c.length >= 2).map(c => proj.toXY(c[0], c[1]));
+        if (pts.length >= 2) tuyen.push({ pts, lech });
+      }
+    }
+    if (tuyen.length) { net.waters = boCongHao(net.waters, tuyen).pieces; cutBoNuoc(); } // viên thuốc không lấp lại chỗ vungBoNuoc khoét giữa hào (không cắt hết bề rộng)
   }
   // đường OSM giữ theo ranh khu (nen.ranh); thiếu ranh → theo vùng dựng areaRing (OSM đã cắt theo areaRing nên gần như giữ hết)
   const ranhXY = polygonsXY(nen.ranh, proj).filter(p => p?.[0]?.length >= 3);

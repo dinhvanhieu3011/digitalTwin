@@ -136,6 +136,29 @@ test('buildEngineModel: hienTrang.haoLien — hào liền qua ngã giao trong h�
   assert.ok(!inW(c, c.daiGiua.nuoc));
 });
 
+test('buildEngineModel: hào nước bo nửa tròn ở mọi đầu mút (không góc vuông) — kể cả đầu cắt ở hộp vungBoNuoc', async () => {
+  const canh = await canhTrucHao({ vungBoNuoc: [[-40, -40, 40, 40]] });
+  const a = buildEngineModel(canh);
+  const r = 26, off = r - 0.5;
+  const inW = (x, y) => a.daiGiua.nuoc.some(rs => pointInPolygon(x, y, rs));
+  assert.ok(a.daiGiua.nuoc.length >= 2, 'hai mảnh hào hai bên hộp');
+  // đầu mỗi mảnh gần hộp: trạm đầu = ±40 (tim y = 0, lệch tâm 0)
+  for (const sgn of [1, -1]) {
+    const xe = sgn * 40; // mép hộp, hướng vào mảnh là sgn * (+1)
+    const vao = (d, y) => inW(xe + sgn * d, y);
+    // gần mép: +r+0,5 vẫn là đầu tròn → điểm góc (0,5 từ đầu, lệch ±(r-0,5)) KHÔNG nước
+    assert.ok(!vao(0.5, off) && !vao(0.5, -off), `đầu ${sgn} còn góc vuông`);
+    // tâm nửa tròn cách đầu r: tại đó lệch ±(r-0,5) nằm trong nước
+    assert.ok(vao(r, off) && vao(r, -off), `đầu ${sgn}: thân hào thiếu nước`);
+    assert.ok(vao(0.5, 0), `đầu ${sgn}: đỉnh nửa tròn`);
+  }
+  const b = buildEngineModel(await canhTrucHao({}));
+  assert.ok(b.daiGiua.nuoc.length >= 1);
+  // không hienTrang.dai → không đổi gì
+  const c = await canhTrucHao({}); c.duAn.hienTrang = {};
+  assert.equal(buildEngineModel(c).daiGiua.nuoc.length, 0);
+});
+
 test('buildEngineModel: vỉa hè / dải bê tông của roadnet trong osm.greens mang nguon "roadnet"', async () => {
   const canh = await canhMau();
   canh.nen.duong.features.push({ type: 'Feature', properties: { logioi: 20 }, geometry: { type: 'LineString', coordinates: [[106.8105, 20.973], [106.8105, 20.977]] } });
