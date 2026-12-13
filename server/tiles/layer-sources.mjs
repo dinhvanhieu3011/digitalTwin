@@ -17,6 +17,8 @@ import { buildSurveyedLotRoads } from '../../src/saban/duong-noi-bo-mesh.js';
 import { manhThietKe, giaoThongMesh, duongTai, thongKeManh, kenhGiuaDuong } from './layer-giao-thong.mjs';
 import { lotToLocal } from '../../src/saban/lots.js';
 import { pointInRing, pointInPolygon, ensureCCW } from '../../src/geo.js';
+import { vienThuocKenh } from '../../src/saban/hao-bo-cong.js';
+import { safeOp } from '../../src/saban/flat.js';
 import { themCayUocTinh, locCayDen, BAN_KINH_BU } from './layer-cay-den-ifc.mjs';
 import { clipToRing, flattenOverlaps } from './clip.mjs';
 
@@ -309,6 +311,48 @@ function loSource(lots, localLots, mauLoaiDat, inRing, caoDoLo = null) {
   };
 }
 
+/** Tim đường (nen.duong, lon/lat) → các polyline mét cục bộ, mỗi phần LineString một mục. */
+function timDuongXY(duong, proj) {
+  const fs = x => (!x ? [] : Array.isArray(x) ? x.flatMap(fs) : x.type === 'FeatureCollection' ? fs(x.features) : [x]);
+  const out = [];
+  for (const f of fs(duong)) {
+    const g = f?.geometry;
+    const parts = g?.type === 'LineString' ? [g.coordinates] : g?.type === 'MultiLineString' ? g.coordinates : [];
+    for (const cs of parts) {
+      const pts = (cs || []).filter(c => Array.isArray(c) && c.length >= 2).map(c => proj.toXY(c[0], c[1]));
+      if (pts.length >= 2) out.push(pts);
+    }
+  }
+  return out;
+}
+
+/** Các đa giác (mỗi cái [vành ngoài, lỗ…]) của kênh: viên thuốc nếu có, không thì cả lô. */
+const polyKenh = k => (k.vien ? [k.vien] : k.rings);
+
+const dongVanh = r => (r.length && r[0][0] === r[r.length - 1][0] && r[0][1] === r[r.length - 1][1] ? r : [...r, r[0]]);
+
+/** Trừ phần lô kênh ngoài viên thuốc (k.rings − k.vien) khỏi các vùng nước có bbox giao lô; giữ mọi khoá khác của mục nước. */
+function truNuocNgoaiVien(waterAreas, k) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of k.rings) for (const [x, y] of p[0]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  let ngoai = null;
+  const out = [];
+  for (const w of waterAreas) {
+    const r0 = w.rings?.[0];
+    let giao = false;
+    if (!w.pool && r0?.length >= 3) {
+      let a0 = Infinity, b0 = Infinity, a1 = -Infinity, b1 = -Infinity;
+      for (const [x, y] of r0) { if (x < a0) a0 = x; if (x > a1) a1 = x; if (y < b0) b0 = y; if (y > b1) b1 = y; }
+      giao = a0 <= x1 && a1 >= x0 && b0 <= y1 && b1 >= y0;
+    }
+    if (!giao) { out.push(w); continue; }
+    ngoai ??= safeOp('difference', k.rings.map(p => p.map(dongVanh)), [[dongVanh(k.vien[0])]]);
+    const mp = safeOp('difference', [w.rings.map(dongVanh)], ngoai);
+    for (const poly of mp) out.push({ ...w, rings: poly.map(r => r.slice(0, -1)) });
+  }
+  return out;
+}
+
 /** (x, y) → true nếu nằm trong một vùng nước (không tính hồ bơi); bbox lọc trước, rồi pointInPolygon. waterAreas = [{ rings, pool? }]. */
 function taoTrongNuoc(waterAreas) {
   const v = [];
@@ -344,9 +388,18 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
     // kênh giữa hai đường một chiều (spec 7.9 điểm 4b): lô Songsuoi ≥ 50 % dưới mặt đường IFC chưa khoét — khoét khỏi mặt đường,
     // vẽ nước nếu quy hoạch đang ẩn nước ở lô đó (nuocAn), bỏ cây trong kênh
     kenhGiua = kenhGiuaDuong(canh.lo || [], proj, duongTai(manhThietKe(giaoThong.fc, proj, giaoThong.caoDoGoc).manh));
+    // mỗi kênh bo nửa tròn hai đầu (spec 7.9 điểm 4d): k.vien = [vành viên thuốc] trong lô (null → giữ nguyên lô); phần lô ngoài viên thuốc không có nước, mặt đường lấp
+    const timLines = timDuongXY(canh.nen?.duong, proj);
+    for (const k of kenhGiua) k.vien = vienThuocKenh(k.rings, timLines);
     const nuocAn = new Set(canh.duAn?.hienTrang?.nuocAn || []);
-    const them = kenhGiua.filter(k => nuocAn.has('lo:' + k.ma)).flatMap(k => k.rings.map(rs => ({ rings: [ensureCCW(rs[0]), ...rs.slice(1)] })));
-    if (them.length) osm = { ...osm, waterAreas: osm.waterAreas.concat(them) };
+    // lô kênh đang hiện: nước theo đúng đa giác lô (planLandUse) → trừ phần lô ngoài viên thuốc
+    let waterAreas = osm.waterAreas;
+    for (const k of kenhGiua) {
+      if (!k.vien || nuocAn.has('lo:' + k.ma)) continue;
+      waterAreas = truNuocNgoaiVien(waterAreas, k);
+    }
+    const them = kenhGiua.filter(k => nuocAn.has('lo:' + k.ma)).flatMap(k => polyKenh(k).map(rs => ({ rings: [ensureCCW(rs[0]), ...rs.slice(1)] })));
+    osm = { ...osm, waterAreas: them.length ? waterAreas.concat(them) : waterAreas };
   }
   const st = composeStatic({
     areaRing, osm, buildings: M.buildings, seed: M.seed, treeDensity: 0.75,
@@ -388,8 +441,8 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
   // mặt đường + hè theo IFC thiết kế; khoét hào nước và dải cỏ giữa của roadnet (slab IFC phủ kín hành lang)
   let duongTaiFn = null, khoetLoi = 0, thongKeGt = null;
   if (giaoThong) {
-    const r = manhThietKe(giaoThong.fc, proj, giaoThong.caoDoGoc, { khoet: [...M.daiGiua.nuoc, ...M.daiGiua.co, ...kenhGiua.flatMap(k => k.rings)] });
-    thongKeGt = { ...thongKeManh(r.manh), kenhGiua: kenhGiua.length };
+    const r = manhThietKe(giaoThong.fc, proj, giaoThong.caoDoGoc, { khoet: [...M.daiGiua.nuoc, ...M.daiGiua.co, ...kenhGiua.flatMap(polyKenh)] });
+    thongKeGt = { ...thongKeManh(r.manh), kenhGiua: kenhGiua.length, kenhBoCong: kenhGiua.filter(k => k.vien).length };
     khoetLoi = r.stats.khoetLoi;
     duongTaiFn = duongTai(r.manh);
     const mesh = giaoThongMesh(r.manh, areaRing);
@@ -455,5 +508,5 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
     sources[lop] = sources[lop].filter(s => s.units.length);
     if (!sources[lop].length) delete sources[lop];
   }
-  return { M, st, areaRing, proj, network: st.network, sources, stats, soCayUocTinh, cayDen, duongTai: duongTaiFn, thongKeGiaoThong: thongKeGt, kenhGiua };
+  return { M, st, areaRing, proj, network: st.network, sources, stats, soCayUocTinh, cayDen, duongTai: duongTaiFn, thongKeGiaoThong: thongKeGt, kenhGiua, osm };
 }

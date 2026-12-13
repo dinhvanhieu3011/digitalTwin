@@ -1,7 +1,7 @@
 // Hào nước: đầu mút luôn bo nửa tròn (src/saban/hao-bo-cong.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { boCongHao } from '../src/saban/hao-bo-cong.js';
+import { boCongHao, vienThuocKenh } from '../src/saban/hao-bo-cong.js';
 import { ringArea, pointInPolygon } from '../src/geo.js';
 
 const rect = (x0, y0, x1, y1) => ({ rings: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]] });
@@ -73,4 +73,41 @@ test('boCongHao: tranh (hộp cấm) — đầu viên thuốc lùi cho khỏi h�
   assert.ok(inAny(r.pieces, 66.5, 25), 'thân hào đủ rộng');
   // không tranh: đầu tràn vào hộp
   assert.ok(boCongHao([rect(20, -26, 180, 26)], TUYEN).pieces[0].rings[0].some(([x]) => x < 40 - 1e-6));
+});
+
+// ---- kênh giữa đường: vienThuocKenh ----
+test('vienThuocKenh: lô chữ nhật 10×120 m, tim vượt hai đầu → viên thuốc trong lô, góc bo, diện tích đúng', () => {
+  const lo = [[[[0, -5], [120, -5], [120, 5], [0, 5], [0, -5]]]];
+  const v = vienThuocKenh(lo, [[[-50, 0], [200, 0]]]);
+  assert.ok(v && v.length === 1);
+  for (const [x, y] of v[0]) assert.ok(x >= -1e-6 && x <= 120 + 1e-6 && y >= -5 - 1e-6 && y <= 5 + 1e-6, `đỉnh ngoài lô (${x}, ${y})`);
+  const ps = [{ rings: v }];
+  assert.ok(!inAny(ps, 1, 4), 'góc bo');
+  assert.ok(!inAny(ps, 119, -4), 'góc bo');
+  for (const [x, y] of [[60, 0], [6, 0], [114, 0]]) assert.ok(inAny(ps, x, y), `(${x}, ${y}) trong`);
+  const want = 110 * 10 + Math.PI * 25;
+  assert.ok(Math.abs(Math.abs(ringArea(v[0])) - want) / want < 0.02, `diện tích ${ringArea(v[0])} vs ${want}`);
+  assert.notDeepEqual(v[0][0], v[0][v[0].length - 1], 'vành không đóng');
+});
+
+test('vienThuocKenh: lô cong (cung R 300 m, rộng 10 m) với tim cùng tâm → hợp lệ; giữa cung trong', () => {
+  const R = 300, a0 = 0, a1 = 0.4, n = 40;
+  const ngoai = [], trong = [], tim = [];
+  for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; ngoai.push([(R + 5) * Math.cos(a), (R + 5) * Math.sin(a)]); trong.push([(R - 5) * Math.cos(a), (R - 5) * Math.sin(a)]); }
+  for (let i = -5; i <= n + 5; i++) { const a = a0 + (a1 - a0) * i / n; tim.push([R * Math.cos(a), R * Math.sin(a)]); }
+  const lo = [[[...ngoai, ...trong.reverse()]]];
+  const v = vienThuocKenh(lo, [tim]);
+  assert.ok(v && v.length >= 1);
+  const am = (a1 + a0) / 2;
+  assert.ok(inAny([{ rings: v }], R * Math.cos(am), R * Math.sin(am)), 'giữa cung trong');
+  assert.ok(Math.abs(ringArea(v[0])) > 0);
+  for (const [x, y] of v[0]) assert.ok(Number.isFinite(x) && Number.isFinite(y));
+});
+
+test('vienThuocKenh: không tim trong 60 m / lô ngắn hơn bề rộng / dữ liệu hỏng → null', () => {
+  const lo = [[[[0, -5], [120, -5], [120, 5], [0, 5], [0, -5]]]];
+  assert.equal(vienThuocKenh(lo, [[[-50, 100], [200, 100]]]), null);
+  assert.equal(vienThuocKenh(lo, []), null);
+  assert.equal(vienThuocKenh([], [[[0, 0], [10, 0]]]), null);
+  assert.equal(vienThuocKenh(null, null), null);
 });

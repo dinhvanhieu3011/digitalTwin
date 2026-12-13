@@ -947,3 +947,25 @@ test('kênh giữa: lô Songsuoi dưới mặt đường bị khoét khỏi mặ
   const us = r.sources['cay-den'].flatMap(s => s.units).filter(u => u.loai);
   assert.deepEqual(us.map(u => u.x), [700]);
 });
+
+test('kênh giữa bo tròn (spec 7.9 điểm 4d): góc lô là mặt đường, tâm lô là nước; lô ẩn / hiện đều không có nước ở góc', async () => {
+  const canh = await canhKenh();
+  const { proj } = engineSources(canh);
+  const tim = x => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[x, 400], [x, 700]].map(([a, b]) => proj.toLL(a, b)) } });
+  const feats = canh.nen.duong?.features ?? (Array.isArray(canh.nen.duong) ? canh.nen.duong : []);
+  canh.nen = { ...canh.nen, duong: { type: 'FeatureCollection', features: [...feats, tim(505), tim(535)] } };
+  const phu = gtPhu(canh, 480, 480, 560, 620);
+  const r = engineSources(canh, { giaoThong: phu });
+  assert.equal(r.thongKeGiaoThong.kenhBoCong, 2);
+  assert.ok(r.kenhGiua.every(k => Array.isArray(k.vien) && k.vien.length === 1));
+  const nuoc = r.osm.waterAreas.filter(w => !w.pool && w.rings?.[0]?.length >= 3);
+  const trongNuoc = (x, y) => nuoc.some(w => pointInPolygon(x, y, w.rings));
+  for (const x0 of [500, 530]) {
+    for (const [dx, dy] of [[0.5, 500.5], [9.5, 500.5], [0.5, 599.5], [9.5, 599.5]]) {
+      assert.equal(r.duongTai(x0 + dx, dy), true, `góc lô (${x0 + dx}, ${dy}) là mặt đường`);
+      assert.equal(trongNuoc(x0 + dx, dy), false, `góc lô (${x0 + dx}, ${dy}) không có nước`);
+    }
+    assert.equal(r.duongTai(x0 + 5, 550), false, 'tâm lô không còn mặt đường');
+    assert.equal(trongNuoc(x0 + 5, 550), true, 'tâm lô có nước');
+  }
+});

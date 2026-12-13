@@ -2,6 +2,7 @@
 // buildEngineModel. Chạy từ gốc dự án: node scripts/do-giao-thong/kiem.mjs [duAn] [thư mục dữ liệu]. Thoát mã 1 nếu sai.
 //  (a) số đơn vị nguồn lớp cay-den có (x, y) trong M.osm.waterAreas (trừ hồ bơi) ∪ kênh giữa đường (r.kenhGiua) = 0;
 //  (b) tổng diện tích tam giác mesh 'Đường thiết kế' có trọng tâm trong M.daiGiua.nuoc ∪ kênh giữa đường < 1 m²;
+//  (d) không có điểm nước (osm.waterAreas mà bộ dựng truyền cho composeStatic) nằm trong lô kênh giữa đường mà ngoài viên thuốc k.vien (lưới 1 m);
 //  (c) meta.giaoThong.khoetLoi === 0 trong meta.json của bản tile hiện hành.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -37,10 +38,25 @@ const vung = (rings) => {
 const trong = (list, x, y) => list.some(a => x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1 && pointInPolygon(x, y, a.rings));
 
 // (a)
-const kenh = r.kenhGiua.flatMap(k => k.rings).filter(rings => rings?.[0]?.length).map(vung);
-const nuoc = [...M.osm.waterAreas.filter(w => !w.pool && w.rings?.[0]?.length).map(w => vung(w.rings)), ...kenh];
+const kenh = r.kenhGiua.flatMap(k => (k.vien ? [k.vien] : k.rings)).filter(rings => rings?.[0]?.length).map(vung);
+const nuoc = [...r.osm.waterAreas.filter(w => !w.pool && w.rings?.[0]?.length).map(w => vung(w.rings)), ...kenh];
 let tongCayDen = 0, trongNuoc = 0;
 for (const s of r.sources['cay-den'] ?? []) for (const u of s.units) { tongCayDen++; if (trong(nuoc, u.x, u.y)) trongNuoc++; }
+
+// (d)
+const nuocThuc = r.osm.waterAreas.filter(w => !w.pool && w.rings?.[0]?.length).map(w => vung(w.rings));
+let thua = 0, mauKenh = 0;
+for (const k of r.kenhGiua) {
+  if (!k.vien) continue;
+  const vien = [vung(k.vien)];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of k.rings) for (const [x, y] of p[0]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  for (let x = x0 + 0.5; x < x1; x++) for (let y = y0 + 0.5; y < y1; y++) {
+    if (!k.rings.some(p => pointInPolygon(x, y, p))) continue;
+    mauKenh++;
+    if (trong(nuocThuc, x, y) && !trong(vien, x, y)) thua++;
+  }
+}
 
 // (b)
 const hao = [...M.daiGiua.nuoc.filter(rings => rings?.[0]?.length).map(vung), ...kenh];
@@ -63,11 +79,13 @@ const khoetLoi = meta.giaoThong?.khoetLoi;
 
 console.log(`bản tile hiện hành: v${rev}`);
 console.log(`(a) đơn vị cay-den trong nước: ${trongNuoc} / ${tongCayDen} (${nuoc.length} vùng nước)`);
-console.log(`kênh giữa đường: ${r.kenhGiua.length} lô (${r.kenhGiua.map(k => k.ma).join(', ')})`);
+console.log(`kênh giữa đường: ${r.kenhGiua.length} lô (${r.kenhGiua.map(k => k.ma).join(', ')}), bo tròn ${r.kenhGiua.filter(k => k.vien).length}`);
+console.log(`(d) điểm nước ngoài viên thuốc trong lô kênh: ${thua} / ${mauKenh} điểm mẫu 1 m`);
 console.log(`(b) diện tích tam giác 'Đường thiết kế' trọng tâm trong hào: ${dtTrongHao.toFixed(3)} m² / ${soTamGiac} tam giác (${hao.length} hào + kênh giữa)`);
 console.log(`(c) meta.giaoThong.khoetLoi: ${khoetLoi}`);
 const sai = [];
 if (trongNuoc !== 0) sai.push('(a)');
+if (thua !== 0) sai.push('(d)');
 if (!duong || !(dtTrongHao < 1)) sai.push('(b)');
 if (khoetLoi !== 0) sai.push('(c)');
 if (sai.length) { console.error(`SAI: ${sai.join(' ')}`); process.exit(1); }

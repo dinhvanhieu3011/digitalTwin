@@ -1,7 +1,8 @@
 // Hào nước giữa trục chính: mọi đầu mút luôn bo nửa hình tròn (bán kính = nửa bề rộng hào).
 // Mảnh nước của roadnet bị cắt vuông/xiên ở mặt ngã giao, hộp vungBoNuoc, đầu tim → thay bằng "viên thuốc" dọc tim lệch tâm.
-import { ensureCCW, ringCentroid } from '../geo.js';
+import { ensureCCW, ringCentroid, ringArea } from '../geo.js';
 import { offsetLine } from './roadnet-section.js';
+import { safeOp } from './flat.js';
 
 const MIN_SEG = 1e-6;
 
@@ -119,4 +120,62 @@ export function boCongHao(pieces, tuyen, { soDoan = 12, tranh = [] } = {}) {
     if (res) { out.push(res); boCong++; } else { out.push(w); giuNguyen++; }
   }
   return { pieces: out, boCong, giuNguyen };
+}
+
+const KC_TIM_TOI_DA = 60; // m: tim xa trọng tâm lô hơn mức này → không phải kênh dọc đường
+
+/** Phân vị q (0..1) của mảng đã sắp. */
+const phanVi = (sorted, q) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))))];
+
+/** Độ lệch có dấu (trái dương) của điểm so với polyline, theo đoạn gần nhất. */
+function lechCoDau(line, x, y) {
+  let best = { d: Infinity, s: 0 };
+  for (let i = 0; i + 1 < line.length; i++) {
+    const ax = line[i][0], ay = line[i][1], dx = line[i + 1][0] - ax, dy = line[i + 1][1] - ay;
+    const l2 = dx * dx + dy * dy;
+    if (l2 < MIN_SEG) continue;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2));
+    const px = x - ax - t * dx, py = y - ay - t * dy;
+    const d = Math.hypot(px, py);
+    if (d < best.d) best = { d, s: (-dy * px + dx * py) / Math.sqrt(l2) };
+  }
+  return best;
+}
+
+/**
+ * Kênh giữa đường (lô Songsuoi dưới mặt đường IFC): viên thuốc nửa tròn hai đầu nằm trong lô, dọc tim đường gần nhất.
+ * @param lotRings [[vành ngoài, lỗ…], …] các phần của lô (mét cục bộ, như lotToLocal) — lấy phần lớn nhất
+ * @param timLines [[[x, y]…], …] tim đường (mét cục bộ)
+ * @returns rings[] (vành không đóng, [viên thuốc]) hoặc null → giữ lô như cũ
+ */
+export function vienThuocKenh(lotRings, timLines, { soDoan = 12 } = {}) {
+  try {
+    let part = null, pa = 0;
+    for (const p of lotRings || []) { const a = Math.abs(ringArea(p?.[0] || [])); if (p?.[0]?.length >= 3 && a > pa) { part = p; pa = a; } }
+    if (!part) return null;
+    const outer = part[0];
+    const c = ringCentroid(outer);
+    let best = null;
+    for (const t of timLines || []) {
+      if (!Array.isArray(t) || t.length < 2) continue;
+      const st = polyStations(t);
+      const d = project(t, st, c[0], c[1]).d;
+      if (d <= KC_TIM_TOI_DA && (!best || d < best.d)) best = { d, t };
+    }
+    if (!best) return null;
+    const lech = outer.map(q => lechCoDau(best.t, q[0], q[1]).s).filter(Number.isFinite).sort((a, b) => a - b);
+    if (lech.length < 3) return null;
+    const lo = phanVi(lech, 0.1), hi = phanVi(lech, 0.9);
+    if (!(hi - lo >= 1)) return null;
+    const r = boCongHao([{ rings: [outer] }], [{ pts: best.t, lech: [lo, hi] }], { soDoan });
+    if (r.boCong !== 1) return null;
+    const dong = ring => (ring.length && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1] ? ring : [...ring, ring[0]]);
+    const lotMp = [part.map(dong)];
+    const giao = safeOp('intersection', [[dong(r.pieces[0].rings[0])]], lotMp);
+    let big = null, ba = 0;
+    for (const poly of giao) { const a = Math.abs(ringArea(poly[0])); if (a > ba) { big = poly; ba = a; } }
+    if (!big || ba < 1) return null;
+    const ring = big[0].slice(0, -1);
+    return ring.length >= 3 && ring.every(q => Number.isFinite(q[0]) && Number.isFinite(q[1])) ? [ring] : null;
+  } catch { return null; }
 }
