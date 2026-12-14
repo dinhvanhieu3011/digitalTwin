@@ -1,0 +1,160 @@
+// Bảng công trình đặc biệt: lập từ lô + chỗ đặt + nền; đọc lại tệp cong-trinh-dac-biet.json; CLI không ghi đè.
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { CONG_NANG, NGUON, lapBangCongTrinh, docBangCongTrinh } from '../server/tiles/cong-trinh-dac-biet.mjs';
+
+const run = promisify(execFile);
+const TMP = [];
+after(() => Promise.all(TMP.map(d => fs.rm(d, { recursive: true, force: true }))));
+const tmp = async () => { const d = await fs.mkdtemp(path.join(os.tmpdir(), 'ctdb-')); TMP.push(d); return d; };
+
+const lo = (ma, phanLop) => ({ id: `lo-${ma}`, ma, geom: null, chiTieu: { phanLop } });
+const ct = (ma, ten, moHinh, quyTac) => ({ id: `ct-${ma}`, moHinh, ten: `${ten} — ${ma}`, lon: 106.8, lat: 20.98, lo: [`lo-${ma}`], thuocTinh: { lo: ma, quyTac } });
+const HTKT = 'DAT_HTKT_Hatangkhac_HT', DV = 'DAT_Dichvu_HT';
+
+function canh() {
+  return {
+    lo: [
+      lo('HT-01', HTKT), lo('HT-02', HTKT), lo('HT-03', HTKT), lo('HT-04', HTKT), lo('HT-05', HTKT), lo('HT-06', HTKT),
+      lo('CC-01', DV), lo('CC-02', DV), lo('CX-08', 'DAT_HTXH_CayxanhCC_HT'), lo('CN-01', 'DAT_SX_Congnghiep_HT'),
+    ],
+    congTrinh: [
+      ct('HT-01', 'Trạm xử lý nước thải số 2 (hiện trạng)', 'mh-1', 'khoanh-tu-anh:HT-01'),
+      ct('HT-02', 'Trạm biến áp 110 kV số 1', 'mh-2', 'lo-dac-biet:HT-02'),
+      ct('HT-04', 'Trạm cấp nước sạch', 'mh-4', 'khoanh-tu-anh:HT-04'),
+      ct('HT-06', 'Hồ điều hoà + cụm xử lý nước', 'mh-6', 'khop-lo:HT-06'),
+      ct('CC-01', 'Khu điều hành (hiện trạng)', 'mh-7', 'khoanh-tu-anh:CC-01'),
+      ct('CX-08', 'Sân bóng đá 7 người', 'mh-8', 'san-bong:CX-08'),
+      { id: 'x', moHinh: 'mh-x', ten: 'Xưởng — CN-01', lon: 1, lat: 1, lo: ['lo-CN-01'], thuocTinh: { lo: 'CN-01', quyTac: 'khoanh-tu-anh:CN-01' } },
+    ],
+    thuVien: {},
+    duAn: { goc: { lon: 106.8, lat: 21 } },
+    nen: {
+      // ranh: hình chữ nhật lon 106.80–106.82, lat 20.98–21.00
+      ranh: { type: 'MultiPolygon', coordinates: [[[[106.80, 20.98], [106.82, 20.98], [106.82, 21.00], [106.80, 21.00], [106.80, 20.98]]]] },
+      // tim 0: từ ngoài ranh (đầu mút xa) vào trong, kết thúc sát cạnh Đông trong ranh; ngang, chiều dài chia 2 đoạn
+      duong: { type: 'FeatureCollection', features: [
+        { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[106.78, 20.99], [106.80, 20.99], [106.819, 20.99]] } },
+        { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[106.80, 20.985], [106.81, 20.985]] } },
+      ] },
+    },
+  };
+}
+
+test('hằng: CONG_NANG và NGUON đúng chữ', () => {
+  assert.deepEqual(CONG_NANG, ['xlnt', 'dien', 'cap-nuoc', 'ho-dieu-hoa', 'dieu-hanh', 'dich-vu', 'the-thao', 'khac']);
+  assert.deepEqual(NGUON, ['hien-trang', 'minh-hoa']);
+});
+
+test('lapBangCongTrinh: chỉ lô HTKT / Dichvu / CX-08; lô công nghiệp không vào; thứ tự theo mã', () => {
+  const { congTrinh } = lapBangCongTrinh(canh());
+  assert.deepEqual(congTrinh.map(c => c.ma), ['CC-01', 'CC-02', 'CX-08', 'HT-01', 'HT-02', 'HT-03', 'HT-04', 'HT-05', 'HT-06']);
+});
+
+test('lapBangCongTrinh: lô có chỗ đặt → tên bỏ hậu tố mã, moHinh, nguồn theo quyTac, công năng theo từ khoá', () => {
+  const by = Object.fromEntries(lapBangCongTrinh(canh()).congTrinh.map(c => [c.ma, c]));
+  assert.deepEqual(by['HT-01'], { ma: 'HT-01', ten: 'Trạm xử lý nước thải số 2 (hiện trạng)', congNang: 'xlnt', moHinh: 'mh-1', nguon: 'hien-trang' });
+  assert.deepEqual(by['HT-02'], { ma: 'HT-02', ten: 'Trạm biến áp 110 kV số 1', congNang: 'dien', moHinh: 'mh-2', nguon: 'minh-hoa' });
+  assert.equal(by['HT-04'].congNang, 'cap-nuoc');
+  assert.equal(by['HT-04'].nguon, 'hien-trang');
+  assert.equal(by['HT-06'].congNang, 'ho-dieu-hoa');
+  assert.equal(by['HT-06'].nguon, 'minh-hoa', 'khop-lo không phải khoanh-tu-anh');
+  assert.equal(by['CC-01'].congNang, 'dieu-hanh');
+  assert.equal(by['CX-08'].congNang, 'the-thao');
+  assert.equal(by['CX-08'].nguon, 'minh-hoa');
+});
+
+test('lapBangCongTrinh: từ khoá không phân biệt hoa thường', () => {
+  const c = canh();
+  c.congTrinh[0].ten = 'TRẠM XỬ LÝ NƯỚC THẢI — HT-01';
+  assert.equal(lapBangCongTrinh(c).congTrinh.find(x => x.ma === 'HT-01').congNang, 'xlnt');
+});
+
+test('lapBangCongTrinh: lô không có chỗ đặt → tên theo loại, moHinh null, minh-hoa, công năng theo phanLop', () => {
+  const by = Object.fromEntries(lapBangCongTrinh(canh()).congTrinh.map(c => [c.ma, c]));
+  assert.deepEqual(by['HT-03'], { ma: 'HT-03', ten: 'Khu hạ tầng kỹ thuật HT-03', congNang: 'khac', moHinh: null, nguon: 'minh-hoa' });
+  assert.deepEqual(by['CC-02'], { ma: 'CC-02', ten: 'Khu dịch vụ CC-02', congNang: 'dich-vu', moHinh: null, nguon: 'minh-hoa' });
+});
+
+test('lapBangCongTrinh: mọi congNang ∈ CONG_NANG, mọi nguon ∈ NGUON', () => {
+  for (const c of lapBangCongTrinh(canh()).congTrinh) {
+    assert.ok(CONG_NANG.includes(c.congNang), c.ma);
+    assert.ok(NGUON.includes(c.nguon), c.ma);
+  }
+});
+
+test('lapBangCongTrinh: diem — Trục chính ở trung điểm theo chiều dài tim 0; Cổng chính ở đầu mút nằm trong ranh', () => {
+  const { diem } = lapBangCongTrinh(canh());
+  assert.equal(diem.length, 2);
+  const truc = diem.find(d => d.loai === 'truc'), cong = diem.find(d => d.loai === 'cong');
+  assert.equal(truc.ten, 'Trục chính');
+  assert.equal(cong.ten, 'Cổng chính');
+  // tim 0: 106.78→106.819 ngang; trung điểm theo chiều dài = 106.7995
+  assert.ok(Math.abs(truc.lon - 106.7995) < 1e-6, `truc.lon ${truc.lon}`);
+  assert.ok(Math.abs(truc.lat - 20.99) < 1e-9);
+  // đầu mút 106.78 ngoài ranh; 106.819 trong ranh
+  assert.deepEqual([cong.lon, cong.lat], [106.819, 20.99]);
+});
+
+test('lapBangCongTrinh: tim MultiLineString và hai đầu mút trong ranh → chọn đầu gần cạnh ranh hơn', () => {
+  const c = canh();
+  c.nen.duong.features[0].geometry = { type: 'MultiLineString', coordinates: [[[106.803, 20.99], [106.81, 20.99], [106.8195, 20.99]]] };
+  const { diem } = lapBangCongTrinh(c);
+  const cong = diem.find(d => d.loai === 'cong');
+  assert.deepEqual([cong.lon, cong.lat], [106.8195, 20.99]);
+});
+
+test('lapBangCongTrinh: thiếu tim / ranh → diem rỗng, không lỗi', () => {
+  const c = canh(); c.nen = {};
+  assert.deepEqual(lapBangCongTrinh(c).diem, []);
+});
+
+test('docBangCongTrinh: không có tệp → null; có thì trả đúng; hỏng / sai cấu trúc → Error nêu tên tệp', async () => {
+  const root = await tmp();
+  assert.equal(await docBangCongTrinh(root, 'mau'), null);
+  const dir = path.join(root, 'du-an', 'mau');
+  await fs.mkdir(dir, { recursive: true });
+  const f = path.join(dir, 'cong-trinh-dac-biet.json');
+  const bang = { ghiChu: 'x', ...lapBangCongTrinh(canh()) };
+  await fs.writeFile(f, JSON.stringify(bang));
+  assert.deepEqual(await docBangCongTrinh(root, 'mau'), bang);
+  for (const xau of ['{hỏng', '[]', '{"congTrinh":{},"diem":[]}',
+    JSON.stringify({ congTrinh: [{ ma: 'A', ten: 'a', congNang: 'la', moHinh: null, nguon: 'minh-hoa' }], diem: [] }),
+    JSON.stringify({ congTrinh: [{ ma: 'A', ten: 'a', congNang: 'khac', moHinh: null, nguon: 'sai' }], diem: [] }),
+    JSON.stringify({ congTrinh: [], diem: [{ loai: 'khac', ten: 'a', lon: 1, lat: 1 }] }),
+    JSON.stringify({ congTrinh: [], diem: [{ loai: 'cong', ten: 'a', lon: 'x', lat: 1 }] })]) {
+    await fs.writeFile(f, xau);
+    await assert.rejects(docBangCongTrinh(root, 'mau'), /cong-trinh-dac-biet\.json/, xau);
+  }
+});
+
+test('CLI: ghi tệp + in bảng; chạy lại không ghi đè; --ghi-de ghi đè', async () => {
+  const root = await tmp();
+  const dir = path.join(root, 'du-an', 'mau');
+  await fs.mkdir(dir, { recursive: true });
+  const c = canh();
+  await fs.writeFile(path.join(dir, 'du-an.json'), JSON.stringify({ id: 'mau', ten: 'Mẫu', goc: c.duAn.goc, caoDoGoc: 0 }));
+  await fs.writeFile(path.join(dir, 'nen.json'), JSON.stringify(c.nen));
+  await fs.writeFile(path.join(dir, 'lo.json'), JSON.stringify({ lo: c.lo }));
+  await fs.writeFile(path.join(dir, 'cong-trinh.json'), JSON.stringify({ ct: c.congTrinh }));
+  const cli = path.resolve('scripts/dot-2/lap-cong-trinh-dac-biet.mjs');
+  const out = await run(process.execPath, [cli, '--du-an', 'mau', '--data', root]);
+  assert.match(out.stdout, /HT-01/);
+  const f = path.join(dir, 'cong-trinh-dac-biet.json');
+  const bang = JSON.parse(await fs.readFile(f, 'utf8'));
+  assert.equal(bang.congTrinh.length, 9);
+  assert.match(bang.ghiChu, /lap-cong-trinh-dac-biet\.mjs/);
+  bang.congTrinh[0].ten = 'Sửa tay';
+  await fs.writeFile(f, JSON.stringify(bang));
+  const out2 = await run(process.execPath, [cli, '--du-an', 'mau', '--data', root]);
+  assert.match(out2.stdout + out2.stderr, /đã có|--ghi-de/);
+  assert.equal(JSON.parse(await fs.readFile(f, 'utf8')).congTrinh[0].ten, 'Sửa tay');
+  await run(process.execPath, [cli, '--du-an', 'mau', '--data', root, '--ghi-de']);
+  assert.notEqual(JSON.parse(await fs.readFile(f, 'utf8')).congTrinh[0].ten, 'Sửa tay');
+  assert.deepEqual((await fs.readdir(dir)).filter(n => n.includes('.tmp')), [], 'không còn tệp tạm');
+});

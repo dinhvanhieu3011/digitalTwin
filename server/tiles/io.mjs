@@ -17,6 +17,8 @@ export function inputRels(duAn) {
     'mo-hinh/thu-vien.json', `du-an/${duAn}/ifc/giao-thong-thiet-ke.json`,
     // hạ tầng ngầm (Task 3): file bộ môn, đồ thị mạng, cao độ lô — đổi một file là máy chủ dựng lại
     FILE_HA_TANG.map(f => `${ha}/${f}.json`), MANG_BO_MON.map(f => `${ha}/mang-${f}.json`), `du-an/${duAn}/ifc/cao-do-lo.json`,
+    // bảng công trình đặc biệt (đợt 2 rút gọn): nhãn nổi — chủ dự án sửa tay là dựng lại
+    `du-an/${duAn}/cong-trinh-dac-biet.json`,
   ).flat();
 }
 

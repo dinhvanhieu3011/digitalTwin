@@ -205,6 +205,37 @@ Mở trang ở Chrome toàn màn hình (`npm start`, vào `http://127.0.0.1:8080
 
 Đọc con số "fps TB": **≥ 50 khung hình/giây là mượt**; 30–50 chấp nhận được; dưới 30 báo lại kèm dòng in ra.
 
+## Công trình đặc biệt
+
+`data/du-an/<id>/cong-trinh-dac-biet.json` liệt kê các lô hạ tầng kỹ thuật (`DAT_HTKT_Hatangkhac_HT`), dịch vụ (`DAT_Dichvu_HT`) và sân bóng `CX-08`
+kèm hai điểm của nền (Trục chính, Cổng chính) — nguồn cho nhãn nổi và bảng đối chiếu ảnh vệ tinh. Tệp được sinh một lần từ dữ liệu thật,
+**sau đó chủ dự án sửa tay** (`ten`, `congNang`, `nguon`); bộ dựng tile coi nó là đầu vào (đổi tệp là dựng lại).
+
+```bash
+node scripts/dot-2/lap-cong-trinh-dac-biet.mjs --du-an songkhoai            # ghi tệp nếu chưa có, in bảng
+node scripts/dot-2/lap-cong-trinh-dac-biet.mjs --du-an songkhoai --ghi-de   # sinh lại, ĐÈ lên bản đã sửa tay
+```
+
+`congNang`: `xlnt` | `dien` | `cap-nuoc` | `ho-dieu-hoa` | `dieu-hanh` | `dich-vu` | `the-thao` | `khac`. `nguon`: `hien-trang` (khoanh từ ảnh vệ tinh)
+| `minh-hoa` (đặt minh hoạ). Lô chưa có chỗ đặt (`moHinh` —) lấy tên theo loại lô. Bảng sinh từ dữ liệu `songkhoai`:
+
+| Mã lô | Tên | Công năng | Mô hình | Nguồn |
+|---|---|---|---|---|
+| CC-01 | Khu điều hành (hiện trạng) | `dieu-hanh` | `mh-206cbee4` | `hien-trang` |
+| CC-02 | Khu dịch vụ CC-02 | `dich-vu` | — | `minh-hoa` |
+| CC-03 | Khu dịch vụ CC-03 | `dich-vu` | — | `minh-hoa` |
+| CX-08 | Sân bóng đá 7 người | `the-thao` | `mh-c9db3893` | `minh-hoa` |
+| HT-01 | Trạm xử lý nước thải số 2 (hiện trạng) | `xlnt` | `mh-af45c6f8` | `hien-trang` |
+| HT-02 | Trạm cấp nước sạch (hiện trạng) | `cap-nuoc` | `mh-0525abda` | `hien-trang` |
+| HT-03 | Khu hạ tầng kỹ thuật HT-03 | `khac` | — | `minh-hoa` |
+| HT-04 | Trạm xử lý nước thải số 1 | `xlnt` | `mh-25f48359` | `minh-hoa` |
+| HT-05 | Khu hạ tầng kỹ thuật HT-05 | `khac` | — | `minh-hoa` |
+| HT-06 | Trạm biến áp 110 kV số 2 (hiện trạng, đang hoàn thiện) | `dien` | `mh-c79b36fd` | `hien-trang` |
+| HT-07 | Hồ điều hoà + cụm xử lý nước (hiện trạng) | `ho-dieu-hoa` | `mh-74048ac2` | `hien-trang` |
+| HT-08 | Trạm biến áp 110 kV số 1 | `dien` | `mh-33905995` | `minh-hoa` |
+
+Hai điểm nền: Trục chính (trung điểm tim 0 theo chiều dài), Cổng chính (đầu mút tim 0 gần cạnh ranh nhất).
+
 ## Tiến độ
 
 | Đợt | Nội dung | Trạng thái |
