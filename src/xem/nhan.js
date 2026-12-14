@@ -20,14 +20,31 @@ const UU_TIEN = Object.freeze({ 'cong-trinh': 0, truc: 1, cong: 1, lo: 2 });
 const uuTien = loai => UU_TIEN[loai] ?? 2;
 const CHE_DO_CHI_CONG_TRINH = new Set(['ngam', 'mat-cat']);
 
+// Hình học hộp nhãn (khớp xem.css): chữ cao 22 px (line 18 + padding 2·2), nằm trên điểm neo 16 px; chiều rộng tối đa 320 px.
+export const CAO_NHAN = 22, CACH_NEO = 16, RONG_TOI_DA = 320, LE_NHAN = 18, PX_MOT_CHU = 7;
+
+/**
+ * Bề rộng hộp nhãn (px) ước từ chữ: `do(chuoi)` đo thật nếu có (canvas measureText, làm một lần khi dựng lớp), không thì số chữ × 7 px.
+ * Cộng lề 18 px (padding + viền), chặn trên 320 px (max-width của CSS; chữ dài hơn bị cắt bằng dấu …).
+ */
+export function uocRongNhan(n, doChu = null) {
+  const ten = String(n.ten ?? '');
+  const w = typeof doChu === 'function' ? doChu(ten) : ten.length * PX_MOT_CHU;
+  return Math.min(RONG_TOI_DA, Math.ceil(w) + LE_NHAN);
+}
+
+const giao = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+
 /**
  * Chọn nhãn hiện cho khung hình này.
- * chieu(x, y, z) → { x, y, z } NDC (three Vector3.project); kichThuoc { w, h } px; viTriCamera { x, y, z }.
- * Bỏ: chiếu z ≥ 1 (sau camera / quá xa) hoặc |x|, |y| > 1; nhãn `lo` xa ≥ `gan` m; Ngầm / Mặt cắt chỉ giữ công trình.
- * Chồng hộp chữ (ocChu) → giữ ưu tiên cao (công trình > trục / cổng > lô), cùng ưu tiên giữ nhãn gần camera hơn; hoà thì theo id (tất định).
+ * chieu(x, y, z) → { x, y, z } NDC (three Vector3.project); kichThuoc { w, h } px; viTriCamera { x, y, z };
+ * chan: [{ l, t, r, b }] — ô màn hình đang bị che (panel Dashboard…), đo khi bố cục đổi, không đo mỗi khung.
+ * Bỏ: chiếu z ≥ 1 (sau camera / quá xa) hoặc |x|, |y| > 1; nhãn `lo` xa ≥ `gan` m; Ngầm / Mặt cắt chỉ giữ công trình;
+ * nhãn mà CẢ hộp (rộng `n.rong`, mặc định `ocChu.w`; từ neo − 16 − 22 tới neo) không nằm trọn trong khung hoặc chạm ô chắn.
+ * Chồng hộp → giữ ưu tiên cao (công trình > trục / cổng > lô), cùng ưu tiên giữ nhãn gần camera hơn; hoà thì theo id (tất định).
  * → [{ id, sx, sy }] theo thứ tự ưu tiên; (sx, sy) = điểm neo (chấm) trên màn hình, px.
  */
-export function chonNhanHien(nhan, { chieu, kichThuoc, viTriCamera, gan = 800, cheDo = '3d', ocChu = { w: 120, h: 22 } }) {
+export function chonNhanHien(nhan, { chieu, kichThuoc, viTriCamera, gan = 800, cheDo = '3d', ocChu = { w: 120, h: CAO_NHAN }, chan = [] }) {
   if (!Array.isArray(nhan) || !nhan.length) return [];
   const chiCongTrinh = CHE_DO_CHI_CONG_TRINH.has(cheDo);
   const ung = [];
@@ -37,15 +54,16 @@ export function chonNhanHien(nhan, { chieu, kichThuoc, viTriCamera, gan = 800, c
     if (n.loai === 'lo' && !(kc < gan)) continue;
     const p = chieu(n.x, n.y, n.z);
     if (!(p.z < 1) || !(Math.abs(p.x) <= 1) || !(Math.abs(p.y) <= 1)) continue;
-    ung.push({ id: n.id, sx: (p.x + 1) / 2 * kichThuoc.w, sy: (1 - p.y) / 2 * kichThuoc.h, kc, uu: uuTien(n.loai) });
+    const sx = (p.x + 1) / 2 * kichThuoc.w, sy = (1 - p.y) / 2 * kichThuoc.h;
+    const nua = (n.rong ?? ocChu.w) / 2;
+    const hop = { l: sx - nua, r: sx + nua, t: sy - CACH_NEO - ocChu.h, b: sy };
+    if (hop.l < 0 || hop.t < 0 || hop.r > kichThuoc.w || hop.b > kichThuoc.h) continue;
+    if (chan.some(c => giao(hop, c))) continue;
+    ung.push({ id: n.id, sx, sy, hop, kc, uu: uuTien(n.loai) });
   }
   ung.sort((a, b) => a.uu - b.uu || a.kc - b.kc || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const giu = [];
-  for (const u of ung) {
-    let chong = false;
-    for (const g of giu) if (Math.abs(g.sx - u.sx) < ocChu.w && Math.abs(g.sy - u.sy) < ocChu.h) { chong = true; break; }
-    if (!chong) giu.push(u);
-  }
+  for (const u of ung) if (!giu.some(g => giao(g.hop, u.hop))) giu.push(u);
   return giu.map(({ id, sx, sy }) => ({ id, sx, sy }));
 }
 

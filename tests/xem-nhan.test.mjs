@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chonNhanHien, MAU_CONG_NANG } from '../src/xem/nhan.js';
+import { chonNhanHien, uocRongNhan, MAU_CONG_NANG } from '../src/xem/nhan.js';
 
 // Camera giả ở gốc nhìn theo −z: x_ndc = x / 500, y_ndc = y / 500 (y cảnh lên = lên màn hình), z_ndc = 0 nếu z < 0 (trước mặt), 1.5 nếu z ≥ 0 (sau lưng).
 const chieu = (x, y, z) => ({ x: x / 500, y: y / 500, z: z < 0 ? 0.5 : 1.5 });
 const kichThuoc = { w: 1000, h: 1000 };
 const viTriCamera = { x: 0, y: 0, z: 0 };
 const mo = (o = {}) => ({ chieu, kichThuoc, viTriCamera, ...o });
-const cT = (id, x, y, z, loai = 'cong-trinh') => ({ id, loai, ten: id, ma: id, x, y, z });
+const cT = (id, x, y, z, loai = 'cong-trinh', rong = 120) => ({ id, loai, ten: id, ma: id, x, y, z, rong });
 
 test('nhãn sau camera (z ≥ 1) không hiện', () => {
   assert.deepEqual(chonNhanHien([cT('a', 0, 0, 10)], mo()), []);
@@ -65,10 +65,56 @@ test('ba nhãn không chồng → đủ ba', () => {
   assert.equal(chonNhanHien(ds, mo()).length, 3);
 });
 
-test('hộp chữ hẹp hơn thì hai nhãn gần nhau vẫn đủ', () => {
-  const ds = [cT('a', 0, 0, -10), cT('b', 50, 0, -10)]; // cách 50 px ngang
-  assert.equal(chonNhanHien(ds, mo()).length, 1);
-  assert.equal(chonNhanHien(ds, mo({ ocChu: { w: 40, h: 22 } })).length, 2);
+test('chồng theo bề rộng từng nhãn: hai nhãn rộng cùng hàng, cách 150 px → chỉ một; hẹp thì đủ hai', () => {
+  const rong = [cT('a', 0, 0, -10, 'cong-trinh', 260), cT('b', 150, 0, -10, 'cong-trinh', 260)];
+  assert.equal(chonNhanHien(rong, mo()).length, 1);
+  const hep = [cT('a', 0, 0, -10, 'cong-trinh', 100), cT('b', 150, 0, -10, 'cong-trinh', 100)];
+  assert.equal(chonNhanHien(hep, mo()).length, 2);
+});
+
+test('hộp chữ không chồng khi cách đủ (theo chiều dọc: chữ nằm trên điểm neo)', () => {
+  const ds = [cT('a', 0, 0, -10), cT('b', 0, 100, -10)]; // 100 px dọc
+  assert.equal(chonNhanHien(ds, mo()).length, 2);
+});
+
+test('nhãn gần mép phải, điểm neo trong khung nhưng hộp chữ tràn ra ngoài → loại', () => {
+  const ds = [cT('a', 480, 0, -10, 'cong-trinh', 200)]; // neo x = 990 / 1000, hộp tới 1090
+  assert.deepEqual(chonNhanHien(ds, mo()), []);
+  assert.equal(chonNhanHien([cT('a', 380, 0, -10, 'cong-trinh', 200)], mo()).length, 1); // neo 880, hộp 780…980
+});
+
+test('nhãn gần mép trái / mép trên: hộp tràn → loại', () => {
+  assert.deepEqual(chonNhanHien([cT('a', -480, 0, -10, 'cong-trinh', 200)], mo()), []);
+  assert.deepEqual(chonNhanHien([cT('a', 0, 480, -10)], mo()), []); // neo sy = 20, hộp từ −18
+});
+
+test('hộp nằm dưới ô bị chắn (panel Dashboard) → loại', () => {
+  const chan = [{ l: 700, t: 400, r: 1000, b: 600 }];
+  assert.deepEqual(chonNhanHien([cT('a', 300, 0, -10)], mo({ chan })), []); // neo (800, 500) trong ô
+  assert.equal(chonNhanHien([cT('a', -300, 0, -10)], mo({ chan })).length, 1); // neo (200, 500) ngoài ô
+});
+
+test('điểm neo thấy được nhưng hộp chữ chạm ô bị chắn → loại', () => {
+  const chan = [{ l: 0, t: 0, r: 1000, b: 450 }]; // neo (500, 500) dưới ô; hộp chữ từ y 462 → chữ không chạm
+  assert.equal(chonNhanHien([cT('a', 0, 0, -10)], mo({ chan })).length, 1);
+  const chan2 = [{ l: 0, t: 0, r: 1000, b: 480 }]; // hộp từ y 462 tới 505 → chạm ô
+  assert.deepEqual(chonNhanHien([cT('a', 0, 0, -10)], mo({ chan: chan2 })), []);
+  const chan3 = [{ l: 600, t: 440, r: 700, b: 480 }]; // neo x = 500 ngoài ô, nhưng hộp rộng 260 (370…630) chạm
+  assert.deepEqual(chonNhanHien([cT('a', 0, 0, -10, 'cong-trinh', 260)], mo({ chan: chan3 })), []);
+});
+
+test('nhãn bị chắn không giành chỗ của nhãn khác (loại trước khi xét chồng)', () => {
+  const chan = [{ l: 440, t: 420, r: 560, b: 520 }];
+  const ds = [cT('ct', 0, 0, -10), cT('lo', 0, 5, -10, 'lo')]; // cùng chỗ, công trình bị chắn
+  assert.deepEqual(chonNhanHien(ds, mo({ chan })).map(k => k.id), []);
+  const ds2 = [cT('ct', 0, 0, -10), cT('lo', 300, 0, -10, 'lo')];
+  assert.deepEqual(chonNhanHien(ds2, mo({ chan })).map(k => k.id), ['lo']);
+});
+
+test('uocRongNhan: theo độ dài chữ, có trần 320 px', () => {
+  assert.ok(uocRongNhan({ ten: 'Cổng chính', loai: 'cong' }) < uocRongNhan({ ten: 'Trạm xử lý nước thải số 2 (hiện trạng)', loai: 'cong-trinh' }));
+  assert.equal(uocRongNhan({ ten: 'x'.repeat(200), loai: 'cong-trinh' }), 320);
+  assert.equal(uocRongNhan({ ten: 'abc', loai: 'cong-trinh' }, () => 50), 50 + 18);
 });
 
 test('tất định: cùng đầu vào → cùng kết quả', () => {

@@ -95,7 +95,7 @@ button { cursor: pointer; }
 .xm-nhan__cham { position: absolute; left: -4.5px; top: -4.5px; width: 9px; height: 9px; box-sizing: border-box; border-radius: 50%; background: var(--mau, #8c939c); border: 1.5px solid rgba(13, 15, 18, 0.9); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55); }
 .xm-nhan__que { position: absolute; left: -0.5px; top: -16px; width: 1px; height: 12px; background: rgba(255, 255, 255, 0.7); }
 .xm-nhan__ten {
-  position: absolute; left: 0; bottom: 16px; transform: translateX(-50%); max-width: 220px; padding: 2px 7px; border-radius: 6px; box-sizing: border-box;
+  position: absolute; left: 0; bottom: 16px; transform: translateX(-50%); max-width: 320px; padding: 2px 7px; border-radius: 6px; box-sizing: border-box;
   background: rgba(16, 18, 21, 0.78); color: #ecebe7; font: 500 12px/18px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); pointer-events: auto; cursor: pointer; user-select: none;
 }

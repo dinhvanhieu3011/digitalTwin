@@ -532,7 +532,7 @@ try {
     const dsNhan = nhanJson.nhan;
     const loNhan = dsNhan.find(n => n.loai === 'lo'), tba = dsNhan.find(n => n.ten === 'Trạm biến áp 110 kV số 1');
     check(!!loNhan && !!tba, `nhan.json: ${dsNhan.length} nhãn, có lô CN và "Trạm biến áp 110 kV số 1" (${tba?.ma})`);
-    page = await moTrang(`${base}/`, { viewport: VIEW_NGAM });
+    page = await moTrang(`${base}/`, { viewport: WIDE });
     const dang = () => page.evaluate(() => [...document.querySelectorAll('.xm-nhan:not(.is-an)')].map(e => ({ loai: e.dataset.loai, ma: e.dataset.ma ?? null, ten: e.textContent })));
     const choDs = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 120_000, polling: 300 });
     const bamLop = () => page.evaluate(() => document.querySelector('button[aria-label="Bật/tắt Nhãn"]').click());
@@ -549,6 +549,18 @@ try {
       for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) if (r[i].left < r[j].right && r[j].left < r[i].right && r[i].top < r[j].bottom && r[j].top < r[i].bottom) chong++;
       return chong;
     });
+    const cat = await page.evaluate(() => {
+      const W = innerWidth, H = innerHeight;
+      const panel = [...document.querySelectorAll('#dashboard .db-khung > *')].map(e => e.getBoundingClientRect()).filter(r => r.width > 1 && r.height > 1);
+      let ngoai = 0, che = 0;
+      for (const e of document.querySelectorAll('.xm-nhan:not(.is-an) .xm-nhan__ten')) {
+        const r = e.getBoundingClientRect();
+        if (r.left < 0 || r.top < 0 || r.right > W || r.bottom > H) ngoai++;
+        if (panel.some(p => r.left < p.right && p.left < r.right && r.top < p.bottom && p.top < r.bottom)) che++;
+      }
+      return { ngoai, che, cat: [...document.querySelectorAll('.xm-nhan:not(.is-an) .xm-nhan__ten')].filter(e => e.scrollWidth > e.clientWidth).length };
+    });
+    check(cat.ngoai === 0 && cat.che === 0, `toàn cảnh: ${cat.ngoai} nhãn tràn khung, ${cat.che} nhãn dưới panel Dashboard (${cat.cat} chữ bị cắt …)`);
     check(hop === 0, `toàn cảnh: ${hop} cặp chữ chồng nhau`);
     await page.screenshot({ path: path.join(OUT, 'dashboard-nhan.png'), timeout: 240_000 });
 
@@ -581,10 +593,11 @@ try {
     await page.waitForFunction(m => !!window.xem.lo3d.tamLo(m), tba.ma, { timeout: 240_000 });
     await page.evaluate(() => { for (const e of document.querySelectorAll('.xm-nhan:not(.is-an)')) if (e.textContent === 'Trạm biến áp 110 kV số 1') { e.click(); return; } throw new Error('không thấy ghim'); });
     await page.waitForFunction(m => window.xem.cauNoi.get().loChon?.ma === m, tba.ma, { timeout: 60_000 });
-    check(true, `bấm ghim "${tba.ten}": loChon.ma === ${tba.ma}`);
+    check(await page.evaluate(() => window.xem.cauNoi.get().phanHe === 'dat-dai'), `bấm ghim "${tba.ten}": loChon.ma === ${tba.ma}, phanHe = dat-dai`);
     await page.screenshot({ path: path.join(OUT, 'dashboard-nhan-chon.png'), timeout: 240_000 });
 
-    // chế độ Ngầm: chỉ nhãn công trình
+    // chế độ Ngầm: chỉ nhãn công trình (SwiftShader vẽ 15 lớp ngầm ở 2520 px rất chậm → hạ về cỡ H–N)
+    await page.setViewportSize(VIEW_NGAM);
     await page.evaluate(() => window.xem.home()); await settle(page, 6);
     await page.evaluate(() => window.xem.cauNoi.lenh.datCheDoNhin('ngam'));
     await page.waitForFunction(() => window.xem.cauNoi.get().cheDoNhin === 'ngam', null, { timeout: 30_000 });

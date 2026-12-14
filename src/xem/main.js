@@ -21,7 +21,7 @@ import { sceneFromGoc, sceneFromEcef, enuToEcefMatrix, heightOf, placeGroup } fr
 import { makeMats, adoptScene, boDangKyCay, ganMoiTruong, openMask } from './adopt.js';
 import { featureOf, boundaryEdges, featureTriangles } from './features.js';
 import { taoLo3d, bayToi } from './lo-3d.js';
-import { chonNhanHien, taoLopNhan } from './nhan.js';
+import { chonNhanHien, taoLopNhan, uocRongNhan } from './nhan.js';
 import { phanLoaiNha } from './nha.js';
 import { bboxOfVung, areaRingOf, radiusOf } from './vung.js';
 import { taoCauNoi } from './dashboard/cau-noi.js';
@@ -591,9 +591,28 @@ function tick(dt) {
 }
 // ---------------- nhãn nổi ----------------
 // Bản dựng cũ (≤ v40) không có nhan.json: 404 / hỏng → im lặng, trang chạy như trước. Mỗi khung chỉ so ma trận camera (32 số); đổi
-// thì mới chiếu + chọn nhãn + ghi transform (camera đứng yên → không làm gì).
+// thì mới chiếu + chọn nhãn + ghi transform (camera đứng yên → không làm gì). Bề rộng hộp chữ đo một lần (canvas) khi nạp; các ô bị
+// panel Dashboard che đo khi bố cục đổi (cỡ cửa sổ, phân hệ, panel mở / đóng), KHÔNG đo mỗi khung.
 const _vNhan = new THREE.Vector3();
 const chieuNhan = (x, y, z) => _vNhan.set(x, y, z).project(stage.camera);
+let nhanChan = [], nhanChanKhoa = '', nhanHen = 0;
+function doOChan() {
+  nhanHen = 0;
+  const dash = $('dashboard');
+  let ds = [];
+  if (dash && !dash.hidden) {
+    const goc = host.getBoundingClientRect();
+    for (const e of dash.querySelectorAll('.db-khung > *')) {
+      const r = e.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      ds.push({ l: Math.round(r.left - goc.left), t: Math.round(r.top - goc.top), r: Math.round(r.right - goc.left), b: Math.round(r.bottom - goc.top) });
+    }
+  }
+  const khoa = JSON.stringify(ds);
+  if (khoa === nhanChanKhoa) return;
+  nhanChanKhoa = khoa; nhanChan = ds; nhanKhoa = null;
+}
+function henDoOChan() { if (!nhanHen) nhanHen = setTimeout(doOChan, 120); }
 function capNhatNhan() {
   if (!lopNhan || !stage || !lopHieuLuc().nhan) return;
   const cam = stage.camera, w = host.clientWidth, h = host.clientHeight, cd = cheDoHieuLuc(cauNoi.get());
@@ -601,21 +620,35 @@ function capNhatNhan() {
   const khoa = [cam.type, w, h, cd, ...cam.matrixWorld.elements, ...cam.projectionMatrix.elements].join();
   if (khoa === nhanKhoa) return;
   nhanKhoa = khoa;
-  lopNhan.capNhat(chonNhanHien(nhanDs, { chieu: chieuNhan, kichThuoc: { w, h }, viTriCamera: cam.position, cheDo: cd }));
+  lopNhan.capNhat(chonNhanHien(nhanDs, { chieu: chieuNhan, kichThuoc: { w, h }, viTriCamera: cam.position, cheDo: cd, chan: nhanChan }));
+}
+function doChuNhan() {
+  try {
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.font = `500 12px ${getComputedStyle(document.body).fontFamily}`;
+    const w = ctx.measureText('Trạm biến áp').width;
+    return w > 0 ? t => ctx.measureText(t).width : null;
+  } catch { return null; }
 }
 async function napNhan() {
   let j;
   try { j = await getJson(`${base}/nhan.json`); } catch { return; }
   const ds = Array.isArray(j?.nhan) ? j.nhan.filter(n => n && typeof n.id === 'string' && typeof n.ten === 'string' && [n.x, n.y, n.z].every(Number.isFinite)) : [];
   if (!ds.length) return;
-  nhanDs = ds;
-  lopNhan = taoLopNhan({ host, nhan: ds, onBam: bamNhan });
+  const doChu = doChuNhan();
+  nhanDs = ds.map(n => ({ ...n, rong: uocRongNhan(n, doChu) }));
+  lopNhan = taoLopNhan({ host, nhan: nhanDs, onBam: bamNhan });
+  window.addEventListener('resize', henDoOChan);
+  cauNoi.subscribe(henDoOChan);
+  new MutationObserver(henDoOChan).observe($('dashboard'), { childList: true, subtree: true });
+  doOChan();
   apDungLop();
 }
 async function bamNhan(n) {
   if (n.loai === 'cong-trinh' || n.loai === 'lo') {
     await cauNoi.lenh.bayToiLo(n.ma);
     cauNoi.lenh.chonLo(n.ma);
+    cauNoi.set({ phanHe: 'dat-dai', doiTuongChon: null }); // như bấm lô trên cảnh: bảng thông tin lô hiện
   } else {
     stage.flyTo({ x: n.x, y: -n.z, dist: 600, pitch: 45 });
   }
