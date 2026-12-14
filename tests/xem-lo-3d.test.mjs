@@ -237,3 +237,13 @@ test('nhom: tile lồng (root có phép biến đổi riêng) rời nhóm → nh
   const c = lo.tamLo('CN-B');
   near(c.x, 1055, 'x'); near(c.y, -370, 'y');
 });
+
+test('soLo: 0 khi chưa nạp tile, bằng số lô sau themTile, về 0 sau boTile', () => {
+  const scene = new THREE.Scene(), lo = taoLo3d({ scene, rowsOf: ROWS });
+  assert.equal(lo.soLo(), 0);
+  const { root } = tileGia();
+  lo.themTile(root);
+  assert.ok(lo.soLo() > 0);
+  lo.boTile(root);
+  assert.equal(lo.soLo(), 0);
+});

@@ -122,6 +122,8 @@ export function taoLo3d({ scene, rowsOf = rowsOfMesh, nhom: nhom0 = null }) {
       for (const m of meshes) dungPhu(m);
     },
     soLopPhu: () => phu.size,
+    /** Số lô đã nạp (có trong bảng tra) — 0 nghĩa là lớp lô chưa / không nạp được. */
+    soLo: () => muc.size,
     /** Nhóm của TilesRenderer lớp lô (main.js đặt ngay khi dựng) — để tính matrixWorld khi tile chưa/không nằm trong nhóm. */
     datNhom(g) { nhom = g; },
     /** Ma trận thế giới của mesh lô, có phép đặt nhóm kể cả khi tile chưa/không nằm trong nhóm. */

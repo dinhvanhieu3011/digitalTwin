@@ -9,6 +9,7 @@ import '../font/inter.css';
 import './xem.css';
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { LRUCache, DEFAULT_LRU_CACHE } from '3d-tiles-renderer/core';
 import { TilesRenderer } from '3d-tiles-renderer/three';
 import { GLTFExtensionsPlugin } from '3d-tiles-renderer/three/plugins';
 import { Stage } from '../scene/stage.js';
@@ -48,7 +49,7 @@ const EDGE_Y = 0.07; // viền lô cao hơn mặt lô (0,15 m) → 0,22 m như t
 // ô 700 m → 1,8 km); mặc định 16 px nạp tới ~2,5 km, gấp đôi dữ liệu so với trang sửa thấy.
 // 2026-12-09: chủ dự án muốn thấy chi tiết ngay từ lúc vào (toàn cảnh) → 1 px: mọi ô đều nạp tới mức chi tiết nhất (cả khu nhỏ vài chục MB).
 const ERROR_TARGET = 1;
-const TRAN_DEM_BYTE = 0.7 * 2 ** 30;
+const TRAN_DEM_BYTE = 0.7 * 2 ** 30; // bộ nhớ đệm chung các lớp (ngoài `lo`)
 
 const xem = {
   ready: false, error: null, nen: null, duAn: null, rev: null,
@@ -181,9 +182,15 @@ function makeTiles(lop, { metadata = true } = {}) {
   // autoDispose: false — không có DRACO/KTX2 (bản 0.5.4 gọi dispose() trên loader null khi gỡ plugin)
   t.registerPlugin(new GLTFExtensionsPlugin({ meshoptDecoder: MeshoptDecoder, metadata, rtc: false, autoDispose: false }));
   t.errorTarget = ERROR_TARGET;
-  // bộ nhớ đệm LRU dùng chung mọi lớp, trần mặc định 0,4 GB: v43 (17 công trình lấp lô, ~445 MB) vượt → lớp lô nạp sau cùng bị từ chối
-  // (không viền, không chọn lô). Nâng lên 0,7 GB (còn dư ~0,25 GB so với v43).
-  t.lruCache.maxBytesSize = TRAN_DEM_BYTE;
+  // Bộ nhớ đệm LRU: mặc định MỘT cái dùng chung mọi lớp, trần 0,4 GB; v43 (17 công trình lấp lô) dùng ~445 MB → vượt, lớp `lo` (nạp cuối)
+  // bị từ chối ("stats.refused") → mất viền + chọn lô, không báo lỗi. Nên: các lớp khác dùng bộ nhớ chung nâng lên 0,7 GB (đang dùng ~445 MB
+  // của 0,7 GB); riêng `lo` (~0,3 MB) có bộ nhớ đệm RIÊNG nên không bao giờ bị lớp khác chiếm chỗ.
+  if (lop === 'lo') {
+    t.lruCache = new LRUCache();
+    t.lruCache.unloadPriorityCallback = DEFAULT_LRU_CACHE.unloadPriorityCallback;
+  } else {
+    t.lruCache.maxBytesSize = TRAN_DEM_BYTE;
+  }
   t.setCamera(stage.camera);
   t.setResolutionFromRenderer(stage.camera, stage.renderer);
   placeGroup(t.group, groupMatrix);
@@ -700,8 +707,18 @@ async function bamNhan(n) {
 }
 xem.nhan = { ds: () => lopNhan?.soHien() ?? 0, tat: () => !lopHieuLuc().nhan };
 
+// Lớp lô bị bộ nhớ đệm từ chối (stats.refused > 0) mà chưa có lô nào nạp: cảnh báo một lần, nêu nguyên nhân (không toast)
+let loTuChoiBao = false;
+function canhBaoLoTuChoi() {
+  const t = xem.tiles.lo;
+  if (loTuChoiBao || !t || !lo3d || t.stats.refused <= 0 || lo3d.soLo() > 0) return;
+  loTuChoiBao = true;
+  console.warn(`lớp lô: ${t.stats.refused} ô bị bộ nhớ đệm LRU từ chối (đầy ${Math.round(t.lruCache.cachedBytes / 2 ** 20)} MB / ${Math.round(t.lruCache.maxBytesSize / 2 ** 20)} MB) — không có viền / chọn lô; nâng maxBytesSize hoặc giảm dung lượng tile`);
+}
+
 function onFrame(dt) {
   imagery?.update();
+  canhBaoLoTuChoi();
   if (pending.building && xem.firstBuildingFrame == null) {
     xem.firstBuildingFrame = performance.now();
     pending.building = false;

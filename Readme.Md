@@ -251,6 +251,8 @@ Hai điểm nền: Cổng chính = chỗ tim 0 cắt `nen.ranh`, phía đầu m�
 
 Từ tile **v43** 17 lô xây dựng trước đây trống (CN-L-01/03/04, CN-M-03/07, CN-S-09…12, CN-XL-01…04, HT-03, HT-05, CC-02, CC-03) có công trình 3D minh hoạ khớp lô (spec 7.11, `scripts/lap-lo/lap-lo-trong.mjs`). Thẻ "Thông tin lô đất" của các lô này có nhóm **Hiện trạng**: "Công trình: minh hoạ theo quy hoạch", "Mặt bằng: đã san lấp | chưa giải phóng mặt bằng". Dữ liệu: `hien-trang-lo.json` cạnh `meta.json` (`{ <mã lô>: 'da-san-lap' | 'chua-gpmb' }`, publish ghi từ `thuocTinh.hienTrang` của chỗ đặt); bản dựng cũ không có tệp → thẻ lô như trước. Bảng công trình đặc biệt có cột `hienTrang` tuỳ chọn; thêm cho dòng đã có mà không đụng tên chủ dự án sửa: `node scripts/dot-2/lap-cong-trinh-dac-biet.mjs --du-an songkhoai --cap-nhat-hien-trang`.
 
+Bộ nhớ đệm tile (3d-tiles-renderer, trần mặc định 0,4 GB dùng chung mọi lớp): từ v43 tile dùng ~445 MB nên `src/xem/main.js` nâng trần các lớp chung lên 0,7 GB và cho lớp `lo` bộ nhớ đệm riêng (không bị lớp khác chiếm chỗ). Ô nào bị từ chối vì đầy được đếm ở `xem.tiles.<lớp>.stats.refused` (> 0 = đang thiếu bộ nhớ đệm; riêng lớp lô, không có lô nào nạp mà `refused > 0` thì console in `lớp lô: … LRU từ chối`). Kiểm: `Object.values(xem.tiles).map(t => t?.stats.refused)` và `xem.tiles['tat-ca'].lruCache.cachedBytes`; e2e phần B kiểm lớp lô nạp được và `refused === 0`.
+
 ```bash
 node scripts/lap-lo/chup.mjs     # → tests/out/lap-lo-<mã>-{nghieng,xuong}.png cho 6 lô (không vào git)
 ```

@@ -44,6 +44,7 @@ async function moTrang(url, { viewport = WIDE, anh = 'gia', boQuaLoi = null, dsf
   const page = await browser.newPage({ viewport, deviceScaleFactor: dsf });
   page.setDefaultTimeout(240_000);
   page.on('pageerror', e => fail('pageerror: ' + (e.stack || e.message)));
+  page.on('console', m => { if (m.type() === 'warning' && /^lớp lô: .*LRU/.test(m.text())) fail('lớp lô bị bộ nhớ đệm từ chối: ' + m.text()); });
   page.on('console', m => { if (m.type() === 'error' && !(boQuaLoi && boQuaLoi.test(m.text()))) fail('console.error: ' + m.text()); });
   await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => (anh === 'chan'
     ? r.abort('internetdisconnected')
@@ -111,7 +112,17 @@ try {
   page = await moTrang(`${base}/?phan-he=dat-dai`);
   await idle(page);
   await page.waitForSelector('.db-lt', { timeout: 60_000 });
-  await page.waitForFunction(() => window.xem.lo3d.soLopPhu() > 0, null, { timeout: 60_000 });
+  // lớp lô phải nạp được (bộ nhớ đệm riêng, không bị lớp khác chiếm): có lô, có lớp phủ, không ô nào bị từ chối; lô lấp mới (v43+) chọn được
+  const loNap = await page.waitForFunction(() => window.xem.lo3d.soLo() > 0 && window.xem.lo3d.soLopPhu() > 0, null, { timeout: 120_000 }).then(() => true, () => false);
+  const lruLo = await page.evaluate(() => { const t = window.xem.tiles.lo; return t ? { refused: t.stats.refused, rieng: t.lruCache !== window.xem.tiles['tat-ca']?.lruCache } : null; });
+  check(loNap, `lớp lô đã nạp: ${await page.evaluate(() => window.xem.lo3d.soLo())} lô, ${await page.evaluate(() => window.xem.lo3d.soLopPhu())} mesh phủ màu`);
+  check(lruLo?.refused === 0 && lruLo.rieng, `lớp lô: bộ nhớ đệm riêng, 0 ô bị từ chối (refused=${lruLo?.refused})`);
+  const maLap = await page.evaluate(async () => { const r = await fetch('/3d/songkhoai/hien-trang-lo.json').then(x => (x.ok ? x.json() : null), () => null); return r ? Object.keys(r).sort()[0] ?? null : null; });
+  if (maLap) {
+    // lớp lô nạp dần (SwiftShader chậm): chờ tới khi lô lấp có trong bảng tra; bộ nhớ đệm từ chối thì không bao giờ có → hỏng
+    const timDuoc = await page.waitForFunction(m => !!window.xem.lo3d.tim(m), maLap, { timeout: 240_000 }).then(() => true, () => false);
+    check(timDuoc, `lô lấp ${maLap} (hien-trang-lo.json) chọn được trong lớp lô`);
+  }
   await settle(page);
   const chuB = await chu(page);
   for (const c of CAM) check(!chuB.includes(c), `Đất đai: không chứa "${c}"`);
