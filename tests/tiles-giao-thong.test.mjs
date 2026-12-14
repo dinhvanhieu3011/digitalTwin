@@ -177,7 +177,7 @@ test('inputRels có file thiết kế, không còn file hiện trạng', () => {
 });
 
 // ---- kênh giữa hai đường một chiều (spec 7.9 điểm 4b): lô Songsuoi nằm ≥ 50 % dưới mặt đường IFC chưa khoét ----
-import { kenhGiuaDuong, TI_LE_KENH_GIUA } from '../server/tiles/layer-giao-thong.mjs';
+import { kenhGiuaDuong, TI_LE_KENH_GIUA, RONG_HAO_CXCD } from '../server/tiles/layer-giao-thong.mjs';
 
 const loKenh = (ma, x0, y0, x1, y1, phanLop = 'DAT_KHAC_Songsuoi_HT') => ({
   id: 'lo-' + ma, ma, chiTieu: { phanLop },
@@ -212,4 +212,21 @@ test('kenhGiuaDuong: tất định, lô hẹp (< bước lấy mẫu) vẫn đo 
   const a = kenhGiuaDuong([loKenh('K-4', 50, 20, 51, 120)], proj, duongTho());
   assert.equal(a.length, 1);
   assert.deepEqual(kenhGiuaDuong([loKenh('K-4', 50, 20, 51, 120)], proj, duongTho()), a);
+});
+
+test('kenhGiuaDuong: lô cây xanh chuyên dụng rộng ≥ 20 m dưới đường → nhận (loai cxcd); hẹp / chỉ 30 % dưới đường → không (spec 7.9 điểm 4b)', () => {
+  const CX = 'DAT_Cayxanhchuyendung_HT';
+  assert.equal(RONG_HAO_CXCD, 20);
+  const r = kenhGiuaDuong([
+    loKenh('CX-RONG', 50, 0, 75, 200, CX), loKenh('CX-HEP', 100, 0, 104, 200, CX), loKenh('CX-30', 192.5, 0, 217.5, 200, CX),
+    loKenh('K-1', 120, 20, 130, 120),
+  ], proj, duongTho());
+  assert.deepEqual(r.map(k => [k.ma, k.loai]), [['CX-RONG', 'cxcd'], ['K-1', 'kenh']]);
+  assert.ok(r[0].rings[0][0].length >= 4);
+});
+
+test('kenhGiuaDuong: bề rộng lô cxcd ước tính 4A/P (10×150 → 18,75 → không; 11×150 → 20,5 → có)', () => {
+  const CX = 'DAT_Cayxanhchuyendung_HT';
+  assert.equal(kenhGiuaDuong([loKenh('CX-19', 50, 0, 60, 150, CX)], proj, duongTho()).length, 0);
+  assert.equal(kenhGiuaDuong([loKenh('CX-21', 50, 0, 61, 150, CX)], proj, duongTho()).length, 1);
 });

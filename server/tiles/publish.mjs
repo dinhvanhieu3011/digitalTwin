@@ -261,7 +261,7 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
     if (thongKeGiaoThong) {
       const tk = thongKeGiaoThong;
       log(`giao thông thiết kế: ${tk.manh} mảnh (${Math.round(tk.dienTich.duong)} m² đường, ${Math.round(tk.dienTich.he)} m² hè), khoét lỗi ${stats.khoetLoi}`);
-      log(`kênh giữa đường: ${tk.kenhGiua} lô, bo tròn ${tk.kenhBoCong}`);
+      log(`kênh giữa đường: ${tk.kenhGiua} lô (${tk.kenhGiuaCxcd} cây xanh chuyên dụng), bo tròn ${tk.kenhBoCong}`);
     }
     if (cayDenIfc) log(`cây, bụi, đèn IFC: bỏ ${cayDen.boNuoc} trong nước, ${cayDen.boDuong} trên mặt đường; cây ước tính thêm cạnh cây IFC: ${soCayUocTinh}`);
     let boQua = 0;
@@ -354,7 +354,7 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
       // cao độ IFC của mặt đất tile (y cảnh = z IFC − caoDoGoc): trang xem đổi cao độ thật ↔ cảnh (trắc dọc) mà không cần du-an.json
       ...(Number.isFinite(canh.duAn?.ifc?.caoDoGoc) ? { caoDoGoc: canh.duAn.ifc.caoDoGoc } : {}),
       ...(haTang ? { haTang } : {}),
-      ...(thongKeGiaoThong ? { giaoThong: { nguon: 'ifc-thiet-ke', manh: thongKeGiaoThong.manh, dienTich: thongKeGiaoThong.dienTich, kenhGiua: thongKeGiaoThong.kenhGiua, kenhBoCong: thongKeGiaoThong.kenhBoCong, khoetLoi: stats.khoetLoi } } : {}),
+      ...(thongKeGiaoThong ? { giaoThong: { nguon: 'ifc-thiet-ke', manh: thongKeGiaoThong.manh, dienTich: thongKeGiaoThong.dienTich, kenhGiua: thongKeGiaoThong.kenhGiua, kenhGiuaCxcd: thongKeGiaoThong.kenhGiuaCxcd, kenhBoCong: thongKeGiaoThong.kenhBoCong, khoetLoi: stats.khoetLoi } } : {}),
       ...(cdl ? { caoDoLo: { nguon: cdl.nguon ?? null, soLo: caoDoLo.size } } : {}),
       ...(cayDenIfc ? { cayDen: { nguon: 'ifc', ...demCayDenIfc(haTangDoc), uocTinh: soCayUocTinh, boNuoc: cayDen.boNuoc, boDuong: cayDen.boDuong } } : {}),
       dauVao,

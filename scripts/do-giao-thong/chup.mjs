@@ -1,4 +1,4 @@
-// Chụp 13 ảnh kiểm giao thông theo IFC thiết kế (spec 7.9) trên bản tile hiện hành, GPU thật, chỉ đọc. Chạy từ gốc dự án:
+// Chụp 17 ảnh kiểm giao thông theo IFC thiết kế (spec 7.9) trên bản tile hiện hành, GPU thật, chỉ đọc. Chạy từ gốc dự án:
 // node scripts/do-giao-thong/chup.mjs → tests/out/gt-<n>-<ten>.png (2520×1080, ẩn dashboard). Máy chủ tạm cổng 0; cần dist/ và data/.
 // Toạ độ flyTo của stage: x Đông, y Bắc (mét cục bộ), dist = khoảng cách camera, pitch = độ nghiêng (0 = thẳng xuống).
 import fs from 'node:fs';
@@ -25,6 +25,11 @@ const CANH = [
   ['11-dau-hao-dong-ngatu', { x: -2365, y: 385, dist: 120, pitch: 3 }],
   ['12-dau-hao-tay-ngatu', { x: -2550, y: 520, dist: 160, pitch: 3 }],
   ['13-dau-hao-n7', { x: 1859, y: -869, dist: 220, pitch: 3 }],
+  // lô cây xanh chuyên dụng rộng dưới mặt đường (điểm 4b, 2026-12-14): hào nước bo tròn hai đầu giữa hai đường, không mảng xanh / cây trong nước
+  ['14-cxcd-029', { x: 763, y: -487, dist: 500, pitch: 3 }],
+  ['15-cxcd-008', { x: 781, y: -1050, dist: 500, pitch: 3 }],
+  ['16-cxcd-033', { x: -1309, y: 454, dist: 500, pitch: 3 }],
+  ['17-cxcd-028', { x: -1548, y: -590, dist: 500, pitch: 3 }],
 ];
 
 fs.mkdirSync('tests/out', { recursive: true });

@@ -345,6 +345,17 @@ function truGonKhoiDaGiac(polys, gon) {
   return safeOp('difference', polys.map(p => p.map(dongVanh)), gan).map(poly => poly.map(r => r.slice(0, -1))).filter(poly => poly[0]?.length >= 3);
 }
 
+/** Các đa giác `polys` ([[vành ngoài, lỗ…]…], vành mở) trừ các đa giác `tru` (cùng dạng); chỉ trừ những cái bbox giao; mảnh < 1 m² bỏ. → cùng dạng. */
+function truDaGiac(polys, tru) {
+  if (!tru.length || !polys.length) return polys;
+  const box = ps => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of ps) for (const [x, y] of p[0]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return [x0, y0, x1, y1]; };
+  const [x0, y0, x1, y1] = box(polys);
+  const gan = tru.filter(p => { const [a0, b0, a1, b1] = box([p]); return a0 <= x1 && a1 >= x0 && b0 <= y1 && b1 >= y0; });
+  if (!gan.length) return polys;
+  return safeOp('difference', polys.map(p => p.map(dongVanh)), gan.map(p => p.map(dongVanh)))
+    .map(poly => poly.map(r => r.slice(0, -1))).filter(poly => poly[0]?.length >= 3 && Math.abs(poly[0].reduce((a, q, i) => { const n = poly[0][(i + 1) % poly[0].length]; return a + (q[0] * n[1] - n[0] * q[1]) / 2; }, 0)) >= 1);
+}
+
 /** Trừ phần lô kênh ngoài viên thuốc (k.rings − k.vien) khỏi các vùng nước có bbox giao lô; giữ mọi khoá khác của mục nước. */
 function truNuocNgoaiVien(waterAreas, k) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -414,8 +425,14 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
       if (!k.vien || nuocAn.has('lo:' + k.ma)) continue;
       waterAreas = truNuocNgoaiVien(waterAreas, k);
     }
-    const them = kenhGiua.filter(k => nuocAn.has('lo:' + k.ma)).flatMap(k => polyKenh(k).map(rs => ({ rings: [ensureCCW(rs[0]), ...rs.slice(1)] })));
-    osm = { ...osm, waterAreas: them.length ? waterAreas.concat(them) : waterAreas };
+    // lô kênh ẩn: thêm nước. Lô cây xanh chuyên dụng (loai 'cxcd') không có nước sẵn → luôn thêm, trừ phần chồng lên viên thuốc / lô kênh (nước hợp lại, không hai lớp)
+    const dangMo = k => k.loai === 'cxcd' || nuocAn.has('lo:' + k.ma);
+    const kenhThat = kenhGiua.filter(k => k.loai !== 'cxcd').flatMap(polyKenh);
+    const them = kenhGiua.filter(dangMo).flatMap(k => (k.loai === 'cxcd' ? truDaGiac(polyKenh(k), kenhThat) : polyKenh(k)).map(rs => ({ rings: [ensureCCW(rs[0]), ...rs.slice(1)] })));
+    // nước thắng: mảng xanh của lô cây xanh chuyên dụng (planLandUse: 'wood' landuse) bỏ phần viên thuốc hào
+    const hoCxcd = kenhGiua.filter(k => k.loai === 'cxcd').flatMap(polyKenh);
+    const greens = hoCxcd.length ? osm.greens.flatMap(g => (g.landuse ? truDaGiac([g.rings], hoCxcd).map(rings => ({ ...g, rings })) : [g])) : osm.greens;
+    osm = { ...osm, greens, waterAreas: them.length ? waterAreas.concat(them) : waterAreas };
   }
   const st = composeStatic({
     areaRing, osm, buildings: M.buildings, seed: M.seed, treeDensity: 0.75,
@@ -458,7 +475,7 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
   let duongTaiFn = null, khoetLoi = 0, thongKeGt = null;
   if (giaoThong) {
     const r = manhThietKe(giaoThong.fc, proj, giaoThong.caoDoGoc, { khoet: [...M.daiGiua.nuoc, ...M.daiGiua.co, ...kenhGiua.flatMap(polyKenh)] });
-    thongKeGt = { ...thongKeManh(r.manh), kenhGiua: kenhGiua.length, kenhBoCong: kenhGiua.filter(k => k.vien).length };
+    thongKeGt = { ...thongKeManh(r.manh), kenhGiua: kenhGiua.length, kenhGiuaCxcd: kenhGiua.filter(k => k.loai === 'cxcd').length, kenhBoCong: kenhGiua.filter(k => k.vien).length };
     khoetLoi = r.stats.khoetLoi;
     duongTaiFn = duongTai(r.manh);
     const mesh = giaoThongMesh(r.manh, areaRing);

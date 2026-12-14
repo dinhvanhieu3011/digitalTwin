@@ -151,17 +151,40 @@ export function duongTai(manh) {
 /** Lô Songsuoi có ≥ tỉ lệ này diện tích nằm dưới mặt đường IFC chưa khoét → kênh giữa hai đường một chiều (spec 7.9 điểm 4b). */
 export const TI_LE_KENH_GIUA = 0.5;
 
+/** Lô cây xanh chuyên dụng (CXCD) rộng ≥ bấy nhiêu mét, ≥ 50 % dưới mặt đường IFC chưa khoét → cũng là hào giữa hai đường (chủ dự án, 2026-12-14). */
+export const RONG_HAO_CXCD = 20;
+
+/** Bề rộng ước tính (m) của lô: cạnh ngắn của hình chữ nhật cùng diện tích và chu vi (w = (P − √(P² − 16A)) / 4); dải dài 25×200 → 25. */
+function beRongUocTinh(rings) {
+  let A = 0, P = 0;
+  for (const part of rings) part.forEach((r, k) => {
+    let a = 0;
+    for (let i = 0; i < r.length; i++) {
+      const p = r[i], q = r[(i + 1) % r.length];
+      a += (p[0] * q[1] - q[0] * p[1]) / 2;
+      P += Math.hypot(q[0] - p[0], q[1] - p[1]);
+    }
+    A += k === 0 ? Math.abs(a) : -Math.abs(a);
+  });
+  if (!(A > 0)) return 0;
+  return 4 * A / P;
+}
+
 /**
- * Lô kênh (chiTieu.phanLop có "Songsuoi") nằm dưới mặt đường IFC chưa khoét ≥ tiLe diện tích. Đo bằng lưới điểm mẫu `buoc` m (lệch nửa
- * bước khỏi bbox) trong lô; lô hẹp không dính điểm nào thì chia nhỏ bước (≤ 6 lần). trenDuongTho = duongTai(manh chưa khoét).
- * → [{ ma, rings }]: rings = các phần [vành ngoài, lỗ…] mét cục bộ (như lotToLocal), thứ tự theo lots.
+ * Lô kênh (chiTieu.phanLop có "Songsuoi") và lô cây xanh chuyên dụng rộng ≥ RONG_HAO_CXCD m ("Cayxanhchuyendung") nằm dưới mặt đường IFC
+ * chưa khoét ≥ tiLe diện tích. Đo bằng lưới điểm mẫu `buoc` m (lệch nửa bước khỏi bbox) trong lô; lô hẹp không dính điểm nào thì chia nhỏ
+ * bước (≤ 6 lần). trenDuongTho = duongTai(manh chưa khoét).
+ * → [{ ma, rings, loai }]: rings = các phần [vành ngoài, lỗ…] mét cục bộ (như lotToLocal), loai 'kenh' | 'cxcd', thứ tự theo lots.
  */
 export function kenhGiuaDuong(lots, proj, trenDuongTho, { tiLe = TI_LE_KENH_GIUA, buoc = 2 } = {}) {
   const out = [];
   for (const l of lots ?? []) {
-    if (!/Songsuoi/.test(String(l?.chiTieu?.phanLop ?? ''))) continue;
+    const phanLop = String(l?.chiTieu?.phanLop ?? '');
+    const loai = /Songsuoi/.test(phanLop) ? 'kenh' : /Cayxanhchuyendung/.test(phanLop) ? 'cxcd' : null;
+    if (!loai) continue;
     const { rings, bbox } = lotToLocal(l, proj);
     if (!rings.length) continue;
+    if (loai === 'cxcd' && beRongUocTinh(rings) < RONG_HAO_CXCD) continue;
     let trong = 0, tren = 0;
     for (let b = buoc, k = 0; k < 7 && !trong; b /= 2, k++) {
       for (let x = bbox[0] + b / 2; x < bbox[2]; x += b) {
@@ -172,7 +195,7 @@ export function kenhGiuaDuong(lots, proj, trenDuongTho, { tiLe = TI_LE_KENH_GIUA
         }
       }
     }
-    if (trong && tren / trong >= tiLe) out.push({ ma: String(l.ma), rings });
+    if (trong && tren / trong >= tiLe) out.push({ ma: String(l.ma), rings, loai });
   }
   return out;
 }

@@ -998,3 +998,51 @@ test('kênh giữa vắt mép hào bo tròn: phần thò ra ngoài hào (hành l
   }
   assert.equal(trongNuoc(100, 0), true, 'thân hào vẫn là nước');
 });
+
+// ---- lô cây xanh chuyên dụng rộng dưới mặt đường cũng là hào giữa hai đường (spec 7.9 điểm 4b, chủ dự án 2026-12-14) ----
+test('kênh giữa: lô cây xanh chuyên dụng rộng 25 m dưới mặt đường là hào bo tròn (loai cxcd); lô hẹp không; nước thắng mảng xanh', async () => {
+  const canh = await canhKenh();
+  const { proj } = engineSources(canh);
+  const lo = (ma, x0, x1, y0, y1) => ({
+    id: 'lo-' + ma, ma, chiTieu: { phanLop: 'DAT_Cayxanhchuyendung_HT', loaiDat: 'Cây xanh chuyên dụng' },
+    geom: { type: 'Polygon', coordinates: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]].map(([a, b]) => proj.toLL(a, b))] },
+  });
+  canh.lo.push(lo('CX-RONG', 600, 625, 500, 600), lo('CX-HEP', 640, 644, 500, 600));
+  const tim = { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[612.5, 400], [612.5, 700]].map(([a, b]) => proj.toLL(a, b)) } };
+  const feats = canh.nen.duong?.features ?? (Array.isArray(canh.nen.duong) ? canh.nen.duong : []);
+  canh.nen = { ...canh.nen, duong: { type: 'FeatureCollection', features: [...feats, tim] } };
+  const phu = gtPhu(canh, 480, 480, 660, 620);
+  const r = engineSources(canh, { giaoThong: phu });
+  assert.deepEqual(r.kenhGiua.map(k => [k.ma, k.loai]), [['K-AN', 'kenh'], ['K-HIEN', 'kenh'], ['CX-RONG', 'cxcd']]);
+  assert.equal(r.thongKeGiaoThong.kenhGiua, 3);
+  assert.equal(r.thongKeGiaoThong.kenhGiuaCxcd, 1);
+  const nuoc = r.osm.waterAreas.filter(w => !w.pool && w.rings?.[0]?.length >= 3);
+  const trongNuoc = (x, y) => nuoc.some(w => pointInPolygon(x, y, w.rings));
+  assert.equal(trongNuoc(612.5, 550), true, 'tâm lô cxcd rộng có nước');
+  assert.equal(r.duongTai(612.5, 550), false, 'tâm lô cxcd rộng không còn mặt đường');
+  for (const [x, y] of [[600.5, 500.5], [624.5, 500.5], [600.5, 599.5], [624.5, 599.5]]) {
+    assert.equal(r.duongTai(x, y), true, `góc lô (${x}, ${y}) là mặt đường`);
+    assert.equal(trongNuoc(x, y), false, `góc lô (${x}, ${y}) không có nước`);
+  }
+  assert.equal(r.duongTai(642, 550), true, 'lô cxcd hẹp vẫn là mặt đường');
+  assert.equal(trongNuoc(642, 550), false);
+  // nước thắng: không mảng xanh (lô cxcd) trong viên thuốc
+  const trongXanh = (x, y) => r.osm.greens.some(g => g.landuse && g.rings?.[0]?.length >= 3 && pointInPolygon(x, y, g.rings));
+  assert.equal(trongXanh(612.5, 550), false, 'không mảng xanh trong hào');
+  assert.equal(trongXanh(642, 550), true, 'lô hẹp vẫn có mảng xanh');
+});
+
+test('kênh giữa: lô cxcd chồng lô kênh → nước hợp lại, không hai lớp chồng nhau', async () => {
+  const canh = await canhKenh();
+  const { proj } = engineSources(canh);
+  const lo = (ma, x0, x1, y0, y1) => ({
+    id: 'lo-' + ma, ma, chiTieu: { phanLop: 'DAT_Cayxanhchuyendung_HT' },
+    geom: { type: 'Polygon', coordinates: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]].map(([a, b]) => proj.toLL(a, b))] },
+  });
+  canh.lo.push(lo('CX-TRUNG', 500, 525, 500, 600));   // phủ lô K-AN (500–510)
+  const r = engineSources(canh, { giaoThong: gtPhu(canh, 480, 480, 560, 620) });
+  const nuoc = r.osm.waterAreas.filter(w => !w.pool && w.rings?.[0]?.length >= 3);
+  const so = (x, y) => nuoc.filter(w => pointInPolygon(x, y, w.rings)).length;
+  assert.equal(so(505, 550), 1, 'chỗ lô kênh ẩn chồng lô cxcd: đúng một lớp nước');
+  assert.equal(so(517, 550), 1, 'phần cxcd ngoài lô kênh có nước');
+});
