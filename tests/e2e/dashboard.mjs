@@ -40,7 +40,7 @@ async function moMayChu(dataRoot) {
 
 let browser = null;
 /** anh: 'gia' (PNG 1×1) | 'chan' (mất mạng). boQuaLoi: biểu thức cho console.error được phép. */
-async function moTrang(url, { viewport = WIDE, anh = 'gia', boQuaLoi = null, dsf = 1 } = {}) {
+async function moTrang(url, { viewport = WIDE, anh = 'gia', boQuaLoi = null, dsf = 1, truoc = null } = {}) {
   const page = await browser.newPage({ viewport, deviceScaleFactor: dsf });
   page.setDefaultTimeout(240_000);
   page.on('pageerror', e => fail('pageerror: ' + (e.stack || e.message)));
@@ -48,6 +48,7 @@ async function moTrang(url, { viewport = WIDE, anh = 'gia', boQuaLoi = null, dsf
   await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => (anh === 'chan'
     ? r.abort('internetdisconnected')
     : r.fulfill({ status: 200, contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' }, body: PNG })));
+  if (truoc) await truoc(page);
   const t0 = Date.now();
   await page.goto(url);
   await page.waitForFunction(() => window.xem?.ready === true || window.xem?.error, null, { timeout: 120_000 });
@@ -66,13 +67,14 @@ const camTarget = page => page.evaluate(() => window.xem.stage.controls.target.t
 
 // E2E_CHI_HN=1: bỏ A–F, chỉ chạy H–N (lặp nhanh khi sửa H–N; lượt chạy cuối phải đủ A–N)
 const CHI_HN = process.env.E2E_CHI_HN === '1';
+const CHI_O = process.env.E2E_CHI_O === '1'; // chỉ chạy O (nhãn)
 let page = null;
 const { s: server, base } = await moMayChu(DATA);
 const tam = [];
 try {
   browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
-  if (!CHI_HN) {
+  if (!CHI_HN && !CHI_O) {
   // ---------- A. Tổng quan ----------
   console.log('== A. Tổng quan ==');
   page = await moTrang(`${base}/`);
@@ -206,7 +208,7 @@ try {
   // ====================== H–N: hạ tầng ngầm (chỉ khi bản dựng có meta.haTang) ======================
   const meta = await (await fetch(`${base}/3d/songkhoai/meta.json`)).json();
   const coNgam = !!meta.haTang && ((meta.haTang.boMon?.length ?? 0) > 0);
-  if (!coNgam) console.log('Bỏ qua H–N: bản dựng chưa có hạ tầng ngầm');
+  if (CHI_O) { /* bỏ H–N */ } else if (!coNgam) console.log('Bỏ qua H–N: bản dựng chưa có hạ tầng ngầm');
   else {
     console.log(`\n(H–N chạy trên bản dựng v${meta.rev}, cửa sổ ${VIEW_NGAM.width}×${VIEW_NGAM.height})`);
     const MA_NGAM = meta.haTang.boMon;
@@ -519,6 +521,94 @@ try {
     page = await moTrang(`${base}/`, { viewport: VIEW_NGAM, dsf: 2 });
     const pr = await page.evaluate(() => ({ dpr: window.devicePixelRatio, pr: window.xem.stage.renderer.getPixelRatio() }));
     check(pr.dpr === 2 && pr.pr <= 1.5, `deviceScaleFactor 2 → getPixelRatio() = ${pr.pr} (≤ 1,5)`);
+    await page.close();
+  }
+
+  // ====================== O. Nhãn nổi (cần nhan.json trong bản dựng hiện hành) ======================
+  const nhanJson = await fetch(`${base}/3d/songkhoai/nhan.json`).then(r => (r.ok ? r.json() : null), () => null);
+  if (!nhanJson?.nhan?.length) console.log('Bỏ qua O: bản dựng hiện hành chưa có nhan.json (dựng lại tile: node server/tiles/worker.mjs --du-an songkhoai --giu 30)');
+  else {
+    console.log('== O. Nhãn ==');
+    const dsNhan = nhanJson.nhan;
+    const loNhan = dsNhan.find(n => n.loai === 'lo'), tba = dsNhan.find(n => n.ten === 'Trạm biến áp 110 kV số 1');
+    check(!!loNhan && !!tba, `nhan.json: ${dsNhan.length} nhãn, có lô CN và "Trạm biến áp 110 kV số 1" (${tba?.ma})`);
+    page = await moTrang(`${base}/`, { viewport: VIEW_NGAM });
+    const dang = () => page.evaluate(() => [...document.querySelectorAll('.xm-nhan:not(.is-an)')].map(e => ({ loai: e.dataset.loai, ma: e.dataset.ma ?? null, ten: e.textContent })));
+    const choDs = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 120_000, polling: 300 });
+    const bamLop = () => page.evaluate(() => document.querySelector('button[aria-label="Bật/tắt Nhãn"]').click());
+    await idle(page);
+    await page.evaluate(() => window.xem.home()); await settle(page, 8);
+    await choDs(() => window.xem.nhan.ds() > 0);
+    let d = await dang();
+    check(d.length >= 10, `toàn cảnh: ${d.length} nhãn hiện (≥ 10)`);
+    check(!d.some(x => x.loai === 'lo'), 'toàn cảnh: không có nhãn lô');
+    check(d.some(x => x.ten === 'Cổng chính') && d.some(x => x.ten === 'Trục chính'), 'toàn cảnh: có "Cổng chính" và "Trục chính"');
+    const hop = await page.evaluate(() => {
+      const r = [...document.querySelectorAll('.xm-nhan:not(.is-an) .xm-nhan__ten')].map(e => e.getBoundingClientRect());
+      let chong = 0;
+      for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) if (r[i].left < r[j].right && r[j].left < r[i].right && r[i].top < r[j].bottom && r[j].top < r[i].bottom) chong++;
+      return chong;
+    });
+    check(hop === 0, `toàn cảnh: ${hop} cặp chữ chồng nhau`);
+    await page.screenshot({ path: path.join(OUT, 'dashboard-nhan.png'), timeout: 240_000 });
+
+    // đứng yên: không đụng DOM khi camera không đổi
+    const doi = await page.evaluate(() => new Promise(r => {
+      const lop = document.querySelector('.xm-nhan-lop'); let n = 0;
+      const mo = new MutationObserver(m => { n += m.length; });
+      mo.observe(lop, { attributes: true, subtree: true, childList: true });
+      setTimeout(() => { mo.disconnect(); r(n); }, 1500);
+    }));
+    check(doi === 0, `camera đứng yên 1,5 s: ${doi} thay đổi DOM trong lớp nhãn`);
+
+    // gần một lô công nghiệp → có nhãn lô
+    await page.evaluate(n => window.xem.stage.flyTo({ x: n.x, y: -n.z, dist: 300, pitch: 55, ms: 10 }), loNhan);
+    await settle(page, 10);
+    await choDs(() => document.querySelector('.xm-nhan--lo:not(.is-an)'));
+    d = await dang();
+    check(d.some(x => x.loai === 'lo' && x.ma === loNhan.ma), `bay gần lô ${loNhan.ma} (300 m): có nhãn lô (${d.filter(x => x.loai === 'lo').length} nhãn lô)`);
+
+    // tắt / bật công tắc Nhãn
+    await bamLop(); await settle(page, 6);
+    check(await page.evaluate(() => window.xem.nhan.ds() === 0 && window.xem.nhan.tat() && window.xem.cauNoi.get().lopBat.nhan === false), 'tắt công tắc "Nhãn": xem.nhan.ds() === 0');
+    await bamLop(); await settle(page, 6);
+    await choDs(() => window.xem.nhan.ds() > 0);
+    check(await page.evaluate(() => !window.xem.nhan.tat()), `bật lại: ${await page.evaluate(() => window.xem.nhan.ds())} nhãn`);
+
+    // bấm ghim công trình → chọn lô
+    await page.evaluate(n => window.xem.stage.flyTo({ x: n.x, y: -n.z, dist: 500, pitch: 50, ms: 10 }), tba);
+    await settle(page, 10); await idle(page); await settle(page, 6);
+    await page.waitForFunction(m => !!window.xem.lo3d.tamLo(m), tba.ma, { timeout: 240_000 });
+    await page.evaluate(() => { for (const e of document.querySelectorAll('.xm-nhan:not(.is-an)')) if (e.textContent === 'Trạm biến áp 110 kV số 1') { e.click(); return; } throw new Error('không thấy ghim'); });
+    await page.waitForFunction(m => window.xem.cauNoi.get().loChon?.ma === m, tba.ma, { timeout: 60_000 });
+    check(true, `bấm ghim "${tba.ten}": loChon.ma === ${tba.ma}`);
+    await page.screenshot({ path: path.join(OUT, 'dashboard-nhan-chon.png'), timeout: 240_000 });
+
+    // chế độ Ngầm: chỉ nhãn công trình
+    await page.evaluate(() => window.xem.home()); await settle(page, 6);
+    await page.evaluate(() => window.xem.cauNoi.lenh.datCheDoNhin('ngam'));
+    await page.waitForFunction(() => window.xem.cauNoi.get().cheDoNhin === 'ngam', null, { timeout: 30_000 });
+    await settle(page, 10);
+    await choDs(() => window.xem.nhan.ds() > 0);
+    d = await dang();
+    check(d.length > 0 && d.every(x => x.loai === 'cong-trinh'), `chế độ Ngầm: ${d.length} nhãn, đều là công trình`);
+    await page.evaluate(() => window.xem.cauNoi.lenh.datCheDoNhin('3d')); await settle(page, 6);
+
+    // cửa sổ hẹp 1400 px: Dashboard ẩn, nhãn vẫn chạy
+    await page.setViewportSize({ width: 1400, height: 860 });
+    await page.waitForFunction(() => document.getElementById('hep').hidden === false, null, { timeout: 30_000 });
+    await page.evaluate(() => window.xem.home()); await settle(page, 10);
+    await choDs(() => window.xem.nhan.ds() > 0);
+    check(await page.evaluate(() => document.getElementById('dashboard').hidden === true && window.xem.nhan.ds() >= 10), `cửa sổ 1400 px (Dashboard ẩn): ${await page.evaluate(() => window.xem.nhan.ds())} nhãn`);
+    await page.close();
+
+    // bản dựng cũ không có nhan.json (máy chủ trả 404 như bản ≤ v40): chạy như trước, không lỗi, không toast
+    page = await moTrang(`${base}/`, {
+      viewport: VIEW_NGAM, boQuaLoi: /404/,
+      truoc: p => p.route('**/nhan.json', r => r.fulfill({ status: 404, contentType: 'application/json', body: '{"loi":"khong-co"}' })),
+    });
+    await idle(page); await settle(page, 10);
+    check(await page.evaluate(() => window.xem.error === null && window.xem.nhan.ds() === 0 && !document.querySelector('.xm-nhan-lop') && document.getElementById('toast').hidden), 'không có nhan.json (404): trang chạy, không nhãn, không toast');
     await page.close();
   }
 } catch (e) {

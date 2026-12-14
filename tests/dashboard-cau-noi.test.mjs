@@ -41,7 +41,7 @@ test('trạng thái mặc định và init', () => {
   assert.equal(t.soDoDuoc, true);
   assert.equal(t.loChon, null);
   assert.equal(t.lopLo, true);
-  assert.deepEqual(t.lopBat, { lo: true, nha: true });
+  assert.deepEqual(t.lopBat, { lo: true, nha: true, nhan: true });
   assert.equal(t.thongBao, null);
   assert.equal(taoCauNoi({ phanHe: 'dat-dai', rong: true }).get().phanHe, 'dat-dai');
 });

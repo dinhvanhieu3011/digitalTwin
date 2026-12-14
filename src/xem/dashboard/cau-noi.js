@@ -6,7 +6,7 @@ const MAC_DINH = () => ({
   rong: false,
   loChon: null, // { ma, hang } — hang: hàng thuộc tính của tile lô
   lopLo: true,  // false khi khoá xem không có quyền lớp lô
-  lopBat: { lo: true, nha: true },
+  lopBat: { lo: true, nha: true, nhan: true },
   ten: '',
   phu: '',
   thongBao: null,

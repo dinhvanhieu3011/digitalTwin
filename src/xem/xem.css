@@ -87,3 +87,18 @@ button { cursor: pointer; }
 @media (max-width: 460px) {
   .xm-hour { display: none; }
 }
+
+/* Nhãn nổi (nhan.js): chấm 9 px viền tối trên que 12 px, chữ Inter 12 px nền tối mờ. Gốc phần tử = điểm neo (tâm chấm); JS chỉ đổi transform. */
+.xm-nhan-lop { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 8; }
+.xm-nhan { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; pointer-events: none; }
+.xm-nhan.is-an { display: none; }
+.xm-nhan__cham { position: absolute; left: -4.5px; top: -4.5px; width: 9px; height: 9px; box-sizing: border-box; border-radius: 50%; background: var(--mau, #8c939c); border: 1.5px solid rgba(13, 15, 18, 0.9); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55); }
+.xm-nhan__que { position: absolute; left: -0.5px; top: -16px; width: 1px; height: 12px; background: rgba(255, 255, 255, 0.7); }
+.xm-nhan__ten {
+  position: absolute; left: 0; bottom: 16px; transform: translateX(-50%); max-width: 220px; padding: 2px 7px; border-radius: 6px; box-sizing: border-box;
+  background: rgba(16, 18, 21, 0.78); color: #ecebe7; font: 500 12px/18px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); pointer-events: auto; cursor: pointer; user-select: none;
+}
+.xm-nhan__cham { pointer-events: auto; cursor: pointer; }
+.xm-nhan__ten:hover { background: rgba(30, 34, 40, 0.92); }
+.xm-nhan--lo .xm-nhan__ten { font-size: 11px; color: #d4d8de; background: rgba(16, 18, 21, 0.62); }

@@ -21,6 +21,7 @@ import { sceneFromGoc, sceneFromEcef, enuToEcefMatrix, heightOf, placeGroup } fr
 import { makeMats, adoptScene, boDangKyCay, ganMoiTruong, openMask } from './adopt.js';
 import { featureOf, boundaryEdges, featureTriangles } from './features.js';
 import { taoLo3d, bayToi } from './lo-3d.js';
+import { chonNhanHien, taoLopNhan } from './nhan.js';
 import { phanLoaiNha } from './nha.js';
 import { bboxOfVung, areaRingOf, radiusOf } from './vung.js';
 import { taoCauNoi } from './dashboard/cau-noi.js';
@@ -67,8 +68,9 @@ const duAnMau = layDuLieu('du-an');
 const cauNoi = taoCauNoi({ phanHe: docPhanHe(location.search), rong: duRong(innerWidth), ten: duAnMau.ten, phu: duAnMau.phu });
 xem.cauNoi = cauNoi;
 let dashboardSanSang = false, dashboardMo = false;
-const LOP_BAT_HET = Object.freeze({ lo: true, nha: true });
+const LOP_BAT_HET = Object.freeze({ lo: true, nha: true, nhan: true });
 const lopYeuCau = { ...cauNoi.get().lopBat }, lopDaAp = { nha: true };
+let lopNhan = null, nhanDs = [], nhanKhoa = null; // lớp nhãn (nhan.js): rỗng khi bản dựng cũ không có nhan.json
 const dashboardHien = t => t.rong; // Dashboard đang hiện = cửa sổ đủ rộng
 function apDungCheDo() {
   const hien = dashboardHien(cauNoi.get());
@@ -289,6 +291,7 @@ function apDungLop() {
     lopDaAp.nha = w.nha;
     xem.tiles['tat-ca'].forEachLoadedModel(sc => apDungNha(sc, w.nha));
   }
+  if (lopNhan) { lopNhan.hien(w.nhan); nhanKhoa = null; }
 }
 cauNoi.dangKyLenh({
   batLop(ten, bat) {
@@ -586,6 +589,39 @@ function tick(dt) {
     t.update();
   }
 }
+// ---------------- nhãn nổi ----------------
+// Bản dựng cũ (≤ v40) không có nhan.json: 404 / hỏng → im lặng, trang chạy như trước. Mỗi khung chỉ so ma trận camera (32 số); đổi
+// thì mới chiếu + chọn nhãn + ghi transform (camera đứng yên → không làm gì).
+const _vNhan = new THREE.Vector3();
+const chieuNhan = (x, y, z) => _vNhan.set(x, y, z).project(stage.camera);
+function capNhatNhan() {
+  if (!lopNhan || !stage || !lopHieuLuc().nhan) return;
+  const cam = stage.camera, w = host.clientWidth, h = host.clientHeight, cd = cheDoHieuLuc(cauNoi.get());
+  cam.updateMatrixWorld();
+  const khoa = [cam.type, w, h, cd, ...cam.matrixWorld.elements, ...cam.projectionMatrix.elements].join();
+  if (khoa === nhanKhoa) return;
+  nhanKhoa = khoa;
+  lopNhan.capNhat(chonNhanHien(nhanDs, { chieu: chieuNhan, kichThuoc: { w, h }, viTriCamera: cam.position, cheDo: cd }));
+}
+async function napNhan() {
+  let j;
+  try { j = await getJson(`${base}/nhan.json`); } catch { return; }
+  const ds = Array.isArray(j?.nhan) ? j.nhan.filter(n => n && typeof n.id === 'string' && typeof n.ten === 'string' && [n.x, n.y, n.z].every(Number.isFinite)) : [];
+  if (!ds.length) return;
+  nhanDs = ds;
+  lopNhan = taoLopNhan({ host, nhan: ds, onBam: bamNhan });
+  apDungLop();
+}
+async function bamNhan(n) {
+  if (n.loai === 'cong-trinh' || n.loai === 'lo') {
+    await cauNoi.lenh.bayToiLo(n.ma);
+    cauNoi.lenh.chonLo(n.ma);
+  } else {
+    stage.flyTo({ x: n.x, y: -n.z, dist: 600, pitch: 45 });
+  }
+}
+xem.nhan = { ds: () => lopNhan?.soHien() ?? 0, tat: () => !lopHieuLuc().nhan };
+
 function onFrame(dt) {
   imagery?.update();
   if (pending.building && xem.firstBuildingFrame == null) {
@@ -593,6 +629,7 @@ function onFrame(dt) {
     pending.building = false;
     afterFirstFrame();
   }
+  capNhatNhan();
   lineAcc += dt;
   if (lineAcc > 0.5 && meta) {
     lineAcc = 0;
@@ -669,6 +706,7 @@ async function load() {
   bindPicking();
   $('status').hidden = true;
   xem.ready = true;
+  napNhan(); // không chờ: nhãn hiện khi nhan.json về
   dashboardSanSang = true; // React dựng SAU stage + lệnh nạp tat-ca: không chặn khung hình đầu
   apDungCheDo();
 }
