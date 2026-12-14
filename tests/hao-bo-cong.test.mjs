@@ -174,3 +174,42 @@ test('noiKenhLienTiep: chuỗi ba viên → một viên; mục khác đường g
   assert.equal(out.find(o => o.loai === 'noi').soKhe, 2);
   assert.deepEqual(noiKenhLienTiep(k, tim, []), out);
 });
+
+// ---- ghép tim quy hoạch nối đuôi nhau (spec 7.9 điểm 4e) ----
+const TIM_DUOI = [[[0, 0], [100, 0]], [[101, 0], [250, 0]]];
+
+test('noiKenhLienTiep: hai tim nối đuôi (cách 1 m, không ngã giao) → hai viên thuốc nối thành một, điểm nối trong', () => {
+  const a = kenhVien('A', 10, 90), b = kenhVien('B', 110, 240);
+  const out = noiKenhLienTiep([a, b], TIM_DUOI, []);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].soKhe, 1);
+  const ps = [{ rings: out[0].vien }];
+  for (const [x, y] of [[100, 0], [100, 9], [101, -9], [50, 0], [200, 0]]) assert.ok(inAny(ps, x, y), `(${x}, ${y}) trong`);
+  assert.ok(!inAny(ps, 11, 9), 'đầu ngoài trái tròn');
+  assert.ok(!inAny(ps, 239, -9), 'đầu ngoài phải tròn');
+  // thứ tự / hướng tim không đổi kết quả
+  const dao = [[[250, 0], [101, 0]], [[100, 0], [0, 0]]];
+  assert.equal(noiKenhLienTiep([a, b], dao, []).length, 1);
+});
+
+test('noiKenhLienTiep: tim nối đuôi nhưng điểm nối nằm trong ngã giao → không nối', () => {
+  const a = kenhVien('A', 10, 90), b = kenhVien('B', 110, 240);
+  assert.equal(noiKenhLienTiep([a, b], TIM_DUOI, [{ ring: vongTron(100, 0, 15) }]).length, 2);
+  assert.equal(noiKenhLienTiep([a, b], TIM_DUOI, [{ ring: vongTron(100, 16, 15) }]).length, 2, 'cách ≤ 2 m vẫn tính');
+});
+
+test('noiKenhLienTiep: hai tim gặp nhau góc 90° → không ghép tim, không nối', () => {
+  const tim = [[[0, 0], [100, 0]], [[101, 0], [101, 150]]];
+  const a = kenhVien('A', 10, 90), b = { ...kenhVien('B', 110, 240), vien: [[[101, 20], [111, 20], [111, 140], [101, 140]]], rings: [[[[101, 20], [111, 20], [111, 140], [101, 140]]]] };
+  assert.equal(noiKenhLienTiep([a, b], tim, []).length, 2);
+});
+
+test('vienThuocKenh: lô thò quá đầu tim → đầu ngoài cùng vẫn nửa tròn, không vuông', () => {
+  const lo = [[[[10, -10], [130, -10], [130, 10], [10, 10]]]];
+  const v = vienThuocKenh(lo, [[[0, 0], [100, 0]]]);
+  assert.ok(v, 'có viên thuốc');
+  const ps = [{ rings: v }];
+  assert.ok(!inAny(ps, 11, 9) && !inAny(ps, 11, -9), 'đầu trái tròn');
+  let xmax = -Infinity; for (const [x] of v[0]) xmax = Math.max(xmax, x);
+  assert.ok(!inAny(ps, xmax - 1, 9) && !inAny(ps, xmax - 1, -9), `đầu phải (xmax ${xmax}) tròn`);
+});

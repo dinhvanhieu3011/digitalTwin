@@ -305,6 +305,72 @@ function daiBienDoi(line, st, dung) {
   return ring.every(p => Number.isFinite(p[0]) && Number.isFinite(p[1])) ? ring : null;
 }
 
+export const KHE_GHEP_TIM = 8;       // m: hai đầu mút tim cách nhau không quá mức này mới ghép
+export const GOC_GHEP_TIM = 35;      // độ: tiếp tuyến hai đầu lệch tối đa
+export const LE_NGA_GIAO_GHEP = 2;   // m: điểm nối cách mặt ngã giao ≤ mức này → không ghép
+
+/** Điểm (x, y) trong hoặc cách vành ≤ le? */
+function ganNgaGiao(vanh, x, y, le) {
+  for (const r of vanh) {
+    const [x0, y0, x1, y1] = hopBbox(r);
+    if (x < x0 - le || x > x1 + le || y < y0 - le || y > y1 + le) continue;
+    let trong = false;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const [ax, ay] = r[j], [bx, by] = r[i];
+      if ((ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) trong = !trong;
+      const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+      const t = l2 > MIN_SEG ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) : 0;
+      if (Math.hypot(x - ax - t * dx, y - ay - t * dy) <= le) return true;
+    }
+    if (trong) return true;
+  }
+  return false;
+}
+
+/** Hướng đơn vị ra ngoài tại một đầu polyline (cuoi: đầu cuối?) — đoạn không suy biến đầu tiên tính từ đầu đó; null nếu suy biến. */
+function huongDau(line, cuoi) {
+  const n = line.length;
+  for (let k = 0; k + 1 < n; k++) {
+    const a = cuoi ? line[n - 1 - k] : line[k], b = cuoi ? line[n - 2 - k] : line[k + 1];
+    const dx = a[0] - b[0], dy = a[1] - b[1], L = Math.hypot(dx, dy);
+    if (L > MIN_SEG) return [dx / L, dy / L];
+  }
+  return null;
+}
+
+/**
+ * Ghép các tim quy hoạch nối đuôi nhau thành một polyline (spec 7.9 điểm 4e): hai đầu mút cách ≤ kheToiDa, tiếp tuyến lệch ≤ gocToiDa
+ * và điểm nối không trong / cách ≤ leNgaGiao mặt ngã giao nào. Lặp tới khi không ghép thêm được; tất định (thứ tự đầu vào, cặp gần nhất trước).
+ * @returns [[x, y]…][] — tim đã ghép (tim không ghép giữ nguyên, không đổi thứ tự trừ chỗ hai tim hợp lại: tại vị trí tim đầu)
+ */
+export function ghepTim(timLines, junctionRings, { kheToiDa = KHE_GHEP_TIM, gocToiDa = GOC_GHEP_TIM, leNgaGiao = LE_NGA_GIAO_GHEP } = {}) {
+  let ls = [];
+  for (const t of timLines || []) if (Array.isArray(t) && t.length >= 2) ls.push(t);
+  const vanh = vanhNgaGiao(junctionRings);
+  const cosMin = Math.cos((gocToiDa * Math.PI) / 180);
+  for (let vong = 0; vong < 1000; vong++) {
+    let best = null;
+    for (let i = 0; i < ls.length; i++) for (let j = i + 1; j < ls.length; j++) {
+      for (const ci of [true, false]) for (const cj of [false, true]) { // ci: nối bằng đầu cuối của i; cj: bằng đầu cuối của j
+        const A = ls[i], B = ls[j];
+        const pa = ci ? A[A.length - 1] : A[0], pb = cj ? B[B.length - 1] : B[0];
+        const d = Math.hypot(pa[0] - pb[0], pa[1] - pb[1]);
+        if (!(d <= kheToiDa) || (best && d >= best.d - 1e-9)) continue;
+        const ua = huongDau(A, ci), ub = huongDau(B, cj);
+        if (!ua || !ub || -(ua[0] * ub[0] + ua[1] * ub[1]) < cosMin - 1e-9) continue;
+        if (ganNgaGiao(vanh, (pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, leNgaGiao)) continue;
+        best = { d, i, j, ci, cj };
+      }
+    }
+    if (!best) break;
+    const A = ls[best.i], B = ls[best.j];
+    const a = best.ci ? A : A.slice().reverse(), b = best.cj ? B.slice().reverse() : B;
+    const hop = [...a, ...b];
+    ls = ls.flatMap((t, k) => (k === best.i ? [hop] : k === best.j ? [] : [t]));
+  }
+  return ls;
+}
+
 /**
  * Nối các viên thuốc kênh giữa liên tiếp trên cùng một tim đường nhánh (spec 7.9 điểm 4e): hai viên lệch tâm ngang ≤ lechToiDa,
  * cách nhau khe dọc tim < kheToiDa và khe KHÔNG có mặt ngã giao (nới 2 m) → MỘT viên liên tục (chỉ hai đầu ngoài cùng bo tròn;
@@ -316,7 +382,7 @@ function daiBienDoi(line, st, dung) {
 export function noiKenhLienTiep(kenh, timLines, junctionRings, { kheToiDa = KHE_NOI_TOI_DA, lechToiDa = LECH_NOI_TOI_DA } = {}) {
   if (!Array.isArray(kenh)) return [];
   const lines = [];
-  for (const t of timLines || []) if (Array.isArray(t) && t.length >= 2) lines.push({ t, st: polyStations(t) });
+  for (const t of ghepTim(timLines, junctionRings)) lines.push({ t, st: polyStations(t) });
   const vanh = vanhNgaGiao(junctionRings);
   // mỗi viên thuốc → { i, L (tim gần nhất), s0, s1, lo, hi }
   const ds = [];
