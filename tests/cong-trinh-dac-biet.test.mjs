@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { makeEllipsoidProjection } from '../src/saban/proj.js';
 import { CONG_NANG, NGUON, lapBangCongTrinh, docBangCongTrinh } from '../server/tiles/cong-trinh-dac-biet.mjs';
 
 const run = promisify(execFile);
@@ -88,25 +89,71 @@ test('lapBangCongTrinh: mọi congNang ∈ CONG_NANG, mọi nguon ∈ NGUON', ()
   }
 });
 
-test('lapBangCongTrinh: diem — Trục chính ở trung điểm theo chiều dài tim 0; Cổng chính ở đầu mút nằm trong ranh', () => {
-  const { diem } = lapBangCongTrinh(canh());
+// khoảng cách mét giữa hai điểm lon/lat (cùng phép chiếu cục bộ với bộ lập)
+const PR = makeEllipsoidProjection(21, 106.8);
+const met = (p, [lon, lat]) => { const [a, b] = PR.toXY(p.lon, p.lat), [c, d] = PR.toXY(lon, lat); return Math.hypot(a - c, b - d); };
+const dat = (c, coords, type = 'LineString') => { c.nen.duong.features[0].geometry = { type, coordinates: coords }; return lapBangCongTrinh(c).diem; };
+const lay = (diem, loai) => diem.find(d => d.loai === loai);
+
+test('lapBangCongTrinh: diem — tim cắt ranh ở cả hai phía: Cổng chính ở giao điểm gần đầu mút gần ranh hơn, Trục chính ở trung điểm đoạn trong ranh', () => {
+  // ranh lon 106.80–106.82; tim 106.785 → 106.84 (cả hai đầu ngoài ranh), đầu 106.785 gần ranh hơn
+  const diem = dat(canh(), [[106.785, 20.99], [106.80, 20.99], [106.83, 20.99], [106.84, 20.99]]);
   assert.equal(diem.length, 2);
-  const truc = diem.find(d => d.loai === 'truc'), cong = diem.find(d => d.loai === 'cong');
+  const truc = lay(diem, 'truc'), cong = lay(diem, 'cong');
   assert.equal(truc.ten, 'Trục chính');
   assert.equal(cong.ten, 'Cổng chính');
-  // tim 0: 106.78→106.819 ngang; trung điểm theo chiều dài = 106.7995
-  assert.ok(Math.abs(truc.lon - 106.7995) < 1e-6, `truc.lon ${truc.lon}`);
-  assert.ok(Math.abs(truc.lat - 20.99) < 1e-9);
-  // đầu mút 106.78 ngoài ranh; 106.819 trong ranh
-  assert.deepEqual([cong.lon, cong.lat], [106.819, 20.99]);
+  assert.ok(met(cong, [106.80, 20.99]) < 0.5, `cong ${cong.lon},${cong.lat}`);
+  assert.ok(met(truc, [106.81, 20.99]) < 0.5, `truc ${truc.lon},${truc.lat}`);
+  // đảo chiều tim: đầu 106.785 vẫn gần ranh hơn → cổng vẫn ở 106.80
+  const dao = dat(canh(), [[106.84, 20.99], [106.83, 20.99], [106.80, 20.99], [106.785, 20.99]]);
+  assert.ok(met(lay(dao, 'cong'), [106.80, 20.99]) < 0.5);
+  assert.ok(met(lay(dao, 'truc'), [106.81, 20.99]) < 0.5);
+  // đầu mút gần ranh hơn là đầu 106.84 → cổng ở giao điểm phía Đông 106.82
+  const dong = dat(canh(), [[106.78, 20.99], [106.80, 20.99], [106.81, 20.99], [106.825, 20.99]]);
+  assert.ok(met(lay(dong, 'cong'), [106.82, 20.99]) < 0.5, 'đầu Đông (0,005°) gần ranh hơn đầu Tây (0,02°)');
 });
 
-test('lapBangCongTrinh: tim MultiLineString và hai đầu mút trong ranh → chọn đầu gần cạnh ranh hơn', () => {
-  const c = canh();
-  c.nen.duong.features[0].geometry = { type: 'MultiLineString', coordinates: [[[106.803, 20.99], [106.81, 20.99], [106.8195, 20.99]]] };
-  const { diem } = lapBangCongTrinh(c);
-  const cong = diem.find(d => d.loai === 'cong');
+test('lapBangCongTrinh: diem — một đầu mút trong ranh: Cổng chính ở giao điểm duy nhất, Trục chính ở trung điểm đoạn trong ranh', () => {
+  const diem = dat(canh(), [[106.78, 20.99], [106.80, 20.99], [106.819, 20.99]]);
+  assert.ok(met(lay(diem, 'cong'), [106.80, 20.99]) < 0.5);
+  assert.ok(met(lay(diem, 'truc'), [106.8095, 20.99]) < 0.5);
+});
+
+test('lapBangCongTrinh: diem — tim vào–ra–vào ranh: Trục chính ở đoạn trong dài nhất; MultiLineString như LineString', () => {
+  // ranh lat tới 21.00. Tim vào ranh ở 106.80, đi tới 106.803, lên ra ngoài (lat 21.01), sang 106.805, xuống lại vào ranh, chạy tới 106.819
+  const coords = [[106.78, 20.9995], [106.803, 20.9995], [106.803, 21.01], [106.805, 21.01], [106.805, 20.9995], [106.819, 20.9995]];
+  const diem = dat(canh(), coords);
+  // đoạn trong dài nhất: từ giao điểm (106.805, 21.00) xuống (106.805, 20.9995) rồi ngang tới 106.819
+  const [x0, y0] = PR.toXY(106.805, 21.0), [x1, y1] = PR.toXY(106.805, 20.9995), [x2] = PR.toXY(106.819, 20.9995);
+  const xuong = Math.hypot(x1 - x0, y1 - y0), ngang = x2 - x1, nua = (xuong + ngang) / 2;
+  const mong = PR.toLL(x1 + (nua - xuong), y1);
+  assert.ok(met(lay(diem, 'truc'), mong) < 0.5, `truc ${lay(diem, 'truc').lon}, mong ${mong}`);
+  assert.deepEqual(dat(canh(), [coords], 'MultiLineString'), diem);
+});
+
+test('lapBangCongTrinh: diem — tim nằm gọn trong ranh (không giao điểm): Cổng chính ở đầu mút gần cạnh ranh nhất, Trục chính ở trung điểm tim', () => {
+  const diem = dat(canh(), [[106.803, 20.99], [106.81, 20.99], [106.8195, 20.99]]);
+  const cong = lay(diem, 'cong');
   assert.deepEqual([cong.lon, cong.lat], [106.8195, 20.99]);
+  assert.ok(met(lay(diem, 'truc'), [106.81125, 20.99]) < 0.5);
+});
+
+test('lapBangCongTrinh: diem — tim chạy trong khe giữa các mảnh ranh (không cắt ranh thô, như dữ liệu thật): dùng bao lồi của ranh', () => {
+  const c = canh();
+  // hai mảnh ranh lon 106.80–106.805 và 106.815–106.82, lat 20.98–21.00; khe 106.805–106.815
+  const hv = (a, b) => [[a, 20.98], [b, 20.98], [b, 21.00], [a, 21.00], [a, 20.98]];
+  c.nen.ranh = { type: 'MultiPolygon', coordinates: [[hv(106.80, 106.805)], [hv(106.815, 106.82)]] };
+  // tim dọc theo lon 106.81 (giữa khe) từ lat 20.97 tới 21.01: không chạm mảnh ranh nào, nhưng bao lồi (106.80–106.82 × 20.98–21.00) cắt nó
+  const diem = dat(c, [[106.81, 20.97], [106.81, 21.01]]);
+  assert.ok(met(lay(diem, 'cong'), [106.81, 20.98]) < 0.5, `cong ${lay(diem, 'cong').lon},${lay(diem, 'cong').lat}`);
+  assert.ok(met(lay(diem, 'truc'), [106.81, 20.99]) < 0.5, `truc ${lay(diem, 'truc').lon},${lay(diem, 'truc').lat}`);
+});
+
+test('lapBangCongTrinh: diem — không có ranh: chỉ Trục chính (trung điểm cả tim)', () => {
+  const c = canh(); delete c.nen.ranh;
+  const diem = dat(c, [[106.80, 20.99], [106.82, 20.99]]);
+  assert.deepEqual(diem.map(d => d.loai), ['truc']);
+  assert.ok(met(diem[0], [106.81, 20.99]) < 0.5);
 });
 
 test('lapBangCongTrinh: thiếu tim / ranh → diem rỗng, không lỗi', () => {
@@ -123,6 +170,10 @@ test('docBangCongTrinh: không có tệp → null; có thì trả đúng; hỏng
   const bang = { ghiChu: 'x', ...lapBangCongTrinh(canh()) };
   await fs.writeFile(f, JSON.stringify(bang));
   assert.deepEqual(await docBangCongTrinh(root, 'mau'), bang);
+  await fs.rm(f);
+  await fs.mkdir(f);
+  await assert.rejects(docBangCongTrinh(root, 'mau'), /cong-trinh-dac-biet\.json/, 'lỗi đọc khác ENOENT nêu tên tệp');
+  await fs.rmdir(f);
   for (const xau of ['{hỏng', '[]', '{"congTrinh":{},"diem":[]}',
     JSON.stringify({ congTrinh: [{ ma: 'A', ten: 'a', congNang: 'la', moHinh: null, nguon: 'minh-hoa' }], diem: [] }),
     JSON.stringify({ congTrinh: [{ ma: 'A', ten: 'a', congNang: 'khac', moHinh: null, nguon: 'sai' }], diem: [] }),

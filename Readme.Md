@@ -234,7 +234,9 @@ node scripts/dot-2/lap-cong-trinh-dac-biet.mjs --du-an songkhoai --ghi-de   # si
 | HT-07 | Hồ điều hoà + cụm xử lý nước (hiện trạng) | `ho-dieu-hoa` | `mh-74048ac2` | `hien-trang` |
 | HT-08 | Trạm biến áp 110 kV số 1 | `dien` | `mh-33905995` | `minh-hoa` |
 
-Hai điểm nền: Trục chính (trung điểm tim 0 theo chiều dài), Cổng chính (đầu mút tim 0 gần cạnh ranh nhất).
+Hai điểm nền: Cổng chính = chỗ tim 0 cắt `nen.ranh`, phía đầu mút gần ranh hơn; Trục chính = trung điểm theo chiều dài của đoạn tim 0 nằm trong ranh
+(nhiều đoạn → đoạn dài nhất). Ở dữ liệu `songkhoai` tim 0 chạy trong khe ~20 m giữa 4 mảnh ranh nên không cắt ranh thô: bộ lập dùng bao lồi của ranh
+(Cổng chính 106.796764, 20.988509; Trục chính 106.824218, 20.974861). Lệch thì sửa tay `diem` trong tệp.
 
 ## Tiến độ
 
