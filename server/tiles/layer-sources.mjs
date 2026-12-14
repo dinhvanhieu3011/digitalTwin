@@ -17,7 +17,7 @@ import { buildSurveyedLotRoads } from '../../src/saban/duong-noi-bo-mesh.js';
 import { manhThietKe, giaoThongMesh, duongTai, thongKeManh, kenhGiuaDuong } from './layer-giao-thong.mjs';
 import { lotToLocal } from '../../src/saban/lots.js';
 import { pointInRing, pointInPolygon, ensureCCW } from '../../src/geo.js';
-import { vienThuocKenh } from '../../src/saban/hao-bo-cong.js';
+import { vienThuocKenh, noiKenhLienTiep } from '../../src/saban/hao-bo-cong.js';
 import { safeOp } from '../../src/saban/flat.js';
 import { themCayUocTinh, locCayDen, BAN_KINH_BU } from './layer-cay-den-ifc.mjs';
 import { clipToRing, flattenOverlaps } from './clip.mjs';
@@ -407,7 +407,7 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
   const M = engineBuildings ? M0 : { ...M0, buildings: [], solar: [], parked: [] };
   const { areaRing, proj } = M;
   // có IFC thiết kế (spec 7.9): vỉa hè / dải bê tông tự sinh của roadnet không vẽ — hè lấy từ IFC
-  let osm = M.osm, kenhGiua = [];
+  let osm = M.osm, kenhGiua = [], kenhNoi = 0, kenhSo = { kenhGiua: 0, kenhGiuaCxcd: 0, kenhBoCong: 0 };
   if (giaoThong) {
     osm = { ...M.osm, greens: M.osm.greens.filter(g => g.nguon !== 'roadnet') };
     // kênh giữa hai đường một chiều (spec 7.9 điểm 4b): lô Songsuoi ≥ 50 % dưới mặt đường IFC chưa khoét — khoét khỏi mặt đường,
@@ -416,6 +416,11 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
     // mỗi kênh bo nửa tròn hai đầu (spec 7.9 điểm 4d): k.vien = [vành viên thuốc] trong lô (null → giữ nguyên lô); phần lô ngoài viên thuốc không có nước, mặt đường lấp
     const timLines = timDuongXY(canh.nen?.duong, proj);
     for (const k of kenhGiua) k.vien = vienThuocKenh(k.rings, timLines);
+    // nối viên thuốc liên tiếp trên cùng đường nhánh khi khe < 120 m và không có ngã giao trong khe (spec 7.9 điểm 4e): một hào liền
+    const soLoGoc = kenhGiua.length, soCxcdGoc = kenhGiua.filter(k => k.loai === 'cxcd').length, soBoCongGoc = kenhGiua.filter(k => k.vien).length;
+    kenhGiua = noiKenhLienTiep(kenhGiua, timLines, M.osm.junctions || []);
+    kenhNoi = kenhGiua.reduce((a, k) => a + (k.soKhe || 0), 0);
+    kenhSo = { kenhGiua: soLoGoc, kenhGiuaCxcd: soCxcdGoc, kenhBoCong: soBoCongGoc };
     // hành lang hào trục chính (M.gonHao): kênh vắt mép hào không được thò nước / khoét ra ngoài hào — phần đó là mặt đường; k.vung = đa giác kênh sau khi trừ
     for (const k of kenhGiua) k.vung = truGonKhoiDaGiac(k.vien ? [k.vien] : k.rings, M.gonHao);
     const nuocAn = new Set(canh.duAn?.hienTrang?.nuocAn || []);
@@ -426,11 +431,13 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
       waterAreas = truNuocNgoaiVien(waterAreas, k);
     }
     // lô kênh ẩn: thêm nước. Lô cây xanh chuyên dụng (loai 'cxcd') không có nước sẵn → luôn thêm, trừ phần chồng lên viên thuốc / lô kênh (nước hợp lại, không hai lớp)
-    const dangMo = k => k.loai === 'cxcd' || nuocAn.has('lo:' + k.ma);
-    const kenhThat = kenhGiua.filter(k => k.loai !== 'cxcd').flatMap(polyKenh);
-    const them = kenhGiua.filter(dangMo).flatMap(k => (k.loai === 'cxcd' ? truDaGiac(polyKenh(k), kenhThat) : polyKenh(k)).map(rs => ({ rings: [ensureCCW(rs[0]), ...rs.slice(1)] })));
+    // hào nối (loai 'noi', điểm 4e): khe + thành viên ẩn / cxcd chưa có nước → thêm phần chưa có trong waterAreas (lô kênh hiện đã có nước)
+    const dangMo = k => k.loai === 'cxcd' || k.loai === 'noi' || nuocAn.has('lo:' + k.ma);
+    const kenhThat = kenhGiua.filter(k => k.loai !== 'cxcd' && k.loai !== 'noi').flatMap(polyKenh);
+    const coNuoc = waterAreas.filter(w => !w.pool && w.rings?.[0]?.length >= 3).map(w => w.rings);
+    const them = kenhGiua.filter(dangMo).flatMap(k => (k.loai === 'noi' ? truDaGiac(polyKenh(k), coNuoc) : k.loai === 'cxcd' ? truDaGiac(polyKenh(k), kenhThat) : polyKenh(k)).map(rs => ({ rings: [ensureCCW(rs[0]), ...rs.slice(1)] })));
     // nước thắng: mảng xanh của lô cây xanh chuyên dụng (planLandUse: 'wood' landuse) bỏ phần viên thuốc hào
-    const hoCxcd = kenhGiua.filter(k => k.loai === 'cxcd').flatMap(polyKenh);
+    const hoCxcd = kenhGiua.filter(k => k.loai === 'cxcd' || (k.loai === 'noi' && k.thanhVien.some(t => t.loai === 'cxcd'))).flatMap(polyKenh);
     const greens = hoCxcd.length ? osm.greens.flatMap(g => (g.landuse ? truDaGiac([g.rings], hoCxcd).map(rings => ({ ...g, rings })) : [g])) : osm.greens;
     osm = { ...osm, greens, waterAreas: them.length ? waterAreas.concat(them) : waterAreas };
   }
@@ -475,7 +482,7 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
   let duongTaiFn = null, khoetLoi = 0, thongKeGt = null;
   if (giaoThong) {
     const r = manhThietKe(giaoThong.fc, proj, giaoThong.caoDoGoc, { khoet: [...M.daiGiua.nuoc, ...M.daiGiua.co, ...kenhGiua.flatMap(polyKenh)] });
-    thongKeGt = { ...thongKeManh(r.manh), kenhGiua: kenhGiua.length, kenhGiuaCxcd: kenhGiua.filter(k => k.loai === 'cxcd').length, kenhBoCong: kenhGiua.filter(k => k.vien).length };
+    thongKeGt = { ...thongKeManh(r.manh), ...kenhSo, kenhNoi };
     khoetLoi = r.stats.khoetLoi;
     duongTaiFn = duongTai(r.manh);
     const mesh = giaoThongMesh(r.manh, areaRing);

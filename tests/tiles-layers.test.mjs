@@ -1046,3 +1046,29 @@ test('kênh giữa: lô cxcd chồng lô kênh → nước hợp lại, không h
   assert.equal(so(505, 550), 1, 'chỗ lô kênh ẩn chồng lô cxcd: đúng một lớp nước');
   assert.equal(so(517, 550), 1, 'phần cxcd ngoài lô kênh có nước');
 });
+
+// ---- nối viên thuốc liên tiếp (spec 7.9 điểm 4e): khe giữa hai lô kênh liên tiếp không có ngã giao → hào liền ----
+test('kênh giữa: hai lô kênh liên tiếp cách 40 m trên cùng đường nhánh, không ngã giao → một hào liền (khe là nước, không mặt đường)', async () => {
+  const canh = await canhMau();
+  const { proj } = engineSources(canh);
+  const ln = (pts) => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.map(([x, y]) => proj.toLL(x, y)) } });
+  const lo = (ma, y0, y1) => ({
+    id: 'lo-' + ma, ma, chiTieu: { phanLop: 'DAT_KHAC_Songsuoi_HT', loaiDat: 'Sông, kênh' },
+    geom: { type: 'Polygon', coordinates: [[[500, y0], [512, y0], [512, y1], [500, y1], [500, y0]].map(([a, b]) => proj.toLL(a, b))] },
+  });
+  canh.lo.push(lo('K-1', 500, 600), lo('K-2', 640, 740));
+  canh.duAn.hienTrang = { ...(canh.duAn.hienTrang || {}), nuocAn: ['lo:K-1', 'lo:K-2'] };
+  canh.nen = { ...canh.nen, duong: { type: 'FeatureCollection', features: [ln([[506, 400], [506, 900]])] } };
+  const phu = gtPhu(canh, 480, 480, 540, 760);
+  const r = engineSources(canh, { giaoThong: phu });
+  assert.equal(r.thongKeGiaoThong.kenhNoi, 1);
+  assert.deepEqual(r.kenhGiua.map(k => k.ma), ['K-1+K-2']);
+  assert.equal(r.thongKeGiaoThong.kenhGiua, 2, 'kenhGiua đếm lô gốc');
+  const nuoc = r.osm.waterAreas.filter(w => !w.pool && w.rings?.[0]?.length >= 3);
+  const trongNuoc = (x, y) => nuoc.some(w => pointInPolygon(x, y, w.rings));
+  assert.equal(r.duongTai(506, 620), false, 'điểm giữa khe không còn mặt đường');
+  assert.equal(trongNuoc(506, 620), true, 'điểm giữa khe là nước');
+  assert.equal(trongNuoc(506, 550) && trongNuoc(506, 700), true);
+  assert.equal(trongNuoc(501, 500.5), false, 'đầu ngoài cùng vẫn bo tròn');
+  assert.equal(r.duongTai(501, 500.5), true);
+});

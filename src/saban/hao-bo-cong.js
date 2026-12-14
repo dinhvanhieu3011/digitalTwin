@@ -232,3 +232,164 @@ export function truGonKhoiNuoc(areas, gon) {
   }
   return out;
 }
+
+export const KHE_NOI_TOI_DA = 120; // m: khe dọc tim giữa hai viên thuốc liên tiếp còn nối được (không có ngã giao trong khe)
+export const LECH_NOI_TOI_DA = 6;  // m: lệch tâm ngang tối đa giữa hai viên thuốc cùng đường
+
+/** Các vành (không đóng) của mặt ngã giao, từ { ring, rings } / vành trần. */
+function vanhNgaGiao(junctionRings) {
+  const out = [];
+  const laVanh = r => Array.isArray(r) && r.length >= 3 && Array.isArray(r[0]) && typeof r[0][0] === 'number';
+  for (const j of junctionRings || []) {
+    if (laVanh(j)) { out.push(j); continue; }
+    const rs = Array.isArray(j?.rings) && j.rings.length ? j.rings : [j?.ring];
+    for (const r of rs) if (laVanh(r)) out.push(r);
+  }
+  return out;
+}
+
+const hopBbox = r => {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of r) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return [x0, y0, x1, y1];
+};
+
+/** Có mặt ngã giao nào chạm dải (vành không đóng)? Lỗi hình học → coi là có (không nối). */
+function daiChamNgaGiao(dai, vanh) {
+  try {
+    const [a0, b0, a1, b1] = hopBbox(dai);
+    const strip = [[dongV(dai)]];
+    for (const r of vanh) {
+      const [x0, y0, x1, y1] = hopBbox(r);
+      if (x0 > a1 || x1 < a0 || y0 > b1 || y1 < b0) continue;
+      const g = safeOp('intersection', strip, [[dongV(r)]]);
+      if (g.some(poly => Math.abs(ringArea(poly[0])) > 0.01)) return true;
+    }
+    return false;
+  } catch { return true; }
+}
+
+/** Dải bề rộng đổi dần dọc tim (không có đầu tròn): dung = [{ s, c, r }] (trạm, lệch tâm, bán kính) tăng dần theo s → vành không đóng, hoặc null. */
+function daiBienDoi(line, st, dung) {
+  const q = offsetLine(line, 1);
+  const nv = line.map((p, i) => [q[i][0] - p[0], q[i][1] - p[1]]);
+  const at = s => {
+    for (let i = 0; i + 1 < line.length; i++) {
+      if (s <= st[i + 1] || i + 2 === line.length) {
+        const L = st[i + 1] - st[i];
+        const t = L > MIN_SEG ? Math.max(0, Math.min(1, (s - st[i]) / L)) : 0;
+        return { p: [line[i][0] + (line[i + 1][0] - line[i][0]) * t, line[i][1] + (line[i + 1][1] - line[i][1]) * t], n: [nv[i][0] + (nv[i + 1][0] - nv[i][0]) * t, nv[i][1] + (nv[i + 1][1] - nv[i][1]) * t] };
+      }
+    }
+    return { p: line[line.length - 1], n: nv[nv.length - 1] };
+  };
+  const s0 = dung[0].s, s1 = dung[dung.length - 1].s;
+  if (!(s1 - s0 > 1e-3)) return null;
+  const tram = [s0, s1];
+  for (let i = 0; i < line.length; i++) if (st[i] > s0 + 1e-6 && st[i] < s1 - 1e-6) tram.push(st[i]);
+  tram.sort((a, b) => a - b);
+  const noiSuy = (s, k) => {
+    if (s <= dung[0].s) return dung[0][k];
+    for (let i = 0; i + 1 < dung.length; i++) {
+      if (s <= dung[i + 1].s) { const L = dung[i + 1].s - dung[i].s; const t = L > MIN_SEG ? (s - dung[i].s) / L : 0; return dung[i][k] + (dung[i + 1][k] - dung[i][k]) * t; }
+    }
+    return dung[dung.length - 1][k];
+  };
+  const phai = [], trai = [];
+  for (const s of tram) {
+    const { p, n } = at(s), c = noiSuy(s, 'c'), r = noiSuy(s, 'r');
+    phai.push([p[0] + (c - r) * n[0], p[1] + (c - r) * n[1]]);
+    trai.push([p[0] + (c + r) * n[0], p[1] + (c + r) * n[1]]);
+  }
+  const ring = [...phai, ...trai.reverse()];
+  return ring.every(p => Number.isFinite(p[0]) && Number.isFinite(p[1])) ? ring : null;
+}
+
+/**
+ * Nối các viên thuốc kênh giữa liên tiếp trên cùng một tim đường nhánh (spec 7.9 điểm 4e): hai viên lệch tâm ngang ≤ lechToiDa,
+ * cách nhau khe dọc tim < kheToiDa và khe KHÔNG có mặt ngã giao (nới 2 m) → MỘT viên liên tục (chỉ hai đầu ngoài cùng bo tròn;
+ * bề rộng nội suy tuyến tính trong khe). Khe có ngã giao giữ hai đầu tròn.
+ * @param kenh [{ ma, loai, rings, vien }] (như kenhGiua của layer-sources; mục không có vien giữ nguyên)
+ * @param timLines [[[x, y]…]…] tim đường (mét cục bộ);  @param junctionRings [{ ring, rings }…] hoặc vành trần
+ * @returns kenh' — nhóm nối được thay bằng một mục { ma: 'a+b…', loai: 'noi', rings (hợp lô gốc + khe), vien: [vành], soKhe, thanhVien: [{ ma, loai }] } tại chỗ mục đầu của nhóm; mục khác giữ nguyên
+ */
+export function noiKenhLienTiep(kenh, timLines, junctionRings, { kheToiDa = KHE_NOI_TOI_DA, lechToiDa = LECH_NOI_TOI_DA } = {}) {
+  if (!Array.isArray(kenh)) return [];
+  const lines = [];
+  for (const t of timLines || []) if (Array.isArray(t) && t.length >= 2) lines.push({ t, st: polyStations(t) });
+  const vanh = vanhNgaGiao(junctionRings);
+  // mỗi viên thuốc → { i, L (tim gần nhất), s0, s1, lo, hi }
+  const ds = [];
+  kenh.forEach((k, i) => {
+    try {
+      const ring = k?.vien?.[0];
+      if (!ring || ring.length < 3 || !lines.length) return;
+      const c = ringCentroid(ring);
+      let best = null;
+      for (const L of lines) { const d = project(L.t, L.st, c[0], c[1]).d; if (d <= KC_TIM_TOI_DA && (!best || d < best.d)) best = { d, L }; }
+      if (!best) return;
+      let s0 = Infinity, s1 = -Infinity, lo = Infinity, hi = -Infinity;
+      for (const q of ring) {
+        const s = project(best.L.t, best.L.st, q[0], q[1]).s, l = lechCoDau(best.L.t, q[0], q[1]).s;
+        if (s < s0) s0 = s; if (s > s1) s1 = s; if (l < lo) lo = l; if (l > hi) hi = l;
+      }
+      if (![s0, s1, lo, hi].every(Number.isFinite) || hi - lo < 1e-3) return;
+      ds.push({ i, L: best.L, s0, s1, lo, hi });
+    } catch { /* bỏ viên hỏng */ }
+  });
+  const chuoi = [];
+  for (const L of lines) {
+    const nhom = ds.filter(d => d.L === L).sort((a, b) => a.s0 - b.s0 || a.i - b.i);
+    let cur = null;
+    for (const d of nhom) {
+      if (cur) {
+        const p = cur[cur.length - 1];
+        const khe = d.s0 - Math.max(...cur.map(e => e.s1));
+        let noi = Math.abs((d.lo + d.hi) / 2 - (p.lo + p.hi) / 2) <= lechToiDa && khe < kheToiDa;
+        if (noi) {
+          const sa = Math.max(0, Math.min(d.s0, Math.max(...cur.map(e => e.s1))) - 2), sb = Math.min(L.st[L.st.length - 1], Math.max(d.s0, Math.max(...cur.map(e => e.s1))) + 2);
+          const lo = Math.min(d.lo, p.lo) - 2, hi = Math.max(d.hi, p.hi) + 2;
+          const sub = subLine(L.t, L.st, sa, Math.max(sb, sa + 1e-3));
+          const dai = [...offsetLine(sub, lo), ...offsetLine(sub, hi).reverse()];
+          noi = !daiChamNgaGiao(dai, vanh);
+        }
+        if (noi) { cur.push(d); continue; }
+        if (cur.length > 1) chuoi.push(cur);
+      }
+      cur = [d];
+    }
+    if (cur && cur.length > 1) chuoi.push(cur);
+  }
+  const thay = new Map(); // chỉ số mục đầu của nhóm (theo thứ tự đầu vào) → mục nối
+  const bo = new Set();
+  for (const nhom of chuoi) {
+    try {
+      const L = nhom[0].L;
+      const lots = nhom.flatMap(d => kenh[d.i].rings || []).map(p => p.map(dongV));
+      const thanh = nhom.map(d => [dongV(kenh[d.i].vien[0])]);
+      const cau = [];
+      for (let m = 0; m + 1 < nhom.length; m++) {
+        const A = nhom[m], B = nhom[m + 1];
+        const rA = (A.hi - A.lo) / 2, rB = (B.hi - B.lo) / 2;
+        const sA = Math.max(A.s0, A.s1 - rA), sB = Math.min(B.s1, B.s0 + rB);
+        const dai = daiBienDoi(L.t, L.st, [{ s: Math.min(sA, sB - 1e-3), c: (A.hi + A.lo) / 2, r: rA }, { s: sB, c: (B.hi + B.lo) / 2, r: rB }]);
+        if (dai) cau.push([dongV(ensureCCW(dai))]);
+      }
+      const hopVien = unionAll([...thanh, ...cau]);
+      let lon = null, dt = 0;
+      for (const poly of hopVien) { const ar = Math.abs(ringArea(poly[0])); if (ar > dt) { lon = poly; dt = ar; } }
+      if (!lon || hopVien.length !== 1) continue;
+      const ring = ensureCCW(lon[0].slice(0, -1));
+      const hop = unionAll([...lots, [dongV(ring)]]);
+      const rings = hop.map(poly => poly.map(r => r.slice(0, -1))).filter(poly => poly[0]?.length >= 3);
+      if (!rings.length) continue;
+      const idx = nhom.map(d => d.i);
+      const dau = Math.min(...idx);
+      thay.set(dau, { ma: nhom.map(d => kenh[d.i].ma).join('+'), loai: 'noi', rings, vien: [ring], soKhe: nhom.length - 1, thanhVien: nhom.map(d => ({ ma: kenh[d.i].ma, loai: kenh[d.i].loai })) });
+      for (const i of idx) bo.add(i);
+    } catch { /* giữ nguyên nhóm hỏng */ }
+  }
+  const out = [];
+  kenh.forEach((k, i) => { if (thay.has(i)) out.push(thay.get(i)); else if (!bo.has(i)) out.push(k); });
+  return out;
+}

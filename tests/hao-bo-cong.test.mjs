@@ -1,7 +1,7 @@
 // Hào nước: đầu mút luôn bo nửa tròn (src/saban/hao-bo-cong.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { boCongHao, vienThuocKenh } from '../src/saban/hao-bo-cong.js';
+import { boCongHao, vienThuocKenh, noiKenhLienTiep } from '../src/saban/hao-bo-cong.js';
 import { ringArea, pointInPolygon } from '../src/geo.js';
 
 const rect = (x0, y0, x1, y1) => ({ rings: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]] });
@@ -110,4 +110,67 @@ test('vienThuocKenh: không tim trong 60 m / lô ngắn hơn bề rộng / dữ 
   assert.equal(vienThuocKenh(lo, []), null);
   assert.equal(vienThuocKenh([], [[[0, 0], [10, 0]]]), null);
   assert.equal(vienThuocKenh(null, null), null);
+});
+
+// ---- nối viên thuốc liên tiếp trên cùng một đường nhánh: noiKenhLienTiep (spec 7.9 điểm 4e) ----
+const TIM_K = [[[-50, 0], [400, 0]]];
+/** Mục kenhGiua giả: viên thuốc rộng 2r dọc trục x, từ x0 tới x1, tâm lệch y = yc. */
+function kenhVien(ma, x0, x1, yc = 0, r = 10, loai = 'kenh') {
+  const rg = boCongHao([rect(x0, yc - r, x1, yc + r)], [{ pts: [[x0 - 30, yc], [x1 + 30, yc]], lech: [-r, r] }]);
+  const vien = rg.pieces[0].rings[0];
+  return { ma, loai, rings: [[[[x0, yc - r], [x1, yc - r], [x1, yc + r], [x0, yc + r]]]], vien: [vien] };
+}
+const vongTron = (cx, cy, r, n = 24) => Array.from({ length: n }, (_, i) => [cx + r * Math.cos((2 * Math.PI * i) / n), cy + r * Math.sin((2 * Math.PI * i) / n)]);
+
+test('noiKenhLienTiep: hai viên thuốc cùng tim cách 40 m, không ngã giao → một viên liên tục, đầu ngoài vẫn tròn', () => {
+  const a = kenhVien('K-A', 0, 100), b = kenhVien('CXCD-B', 140, 300);
+  const out = noiKenhLienTiep([a, b], TIM_K, []);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].ma, 'K-A+CXCD-B');
+  assert.equal(out[0].loai, 'noi');
+  assert.equal(out[0].soKhe, 1);
+  const ps = [{ rings: out[0].vien }];
+  for (const [x, y] of [[120, 0], [100, 9], [140, 9], [50, 0], [250, 0]]) assert.ok(inAny(ps, x, y), `(${x}, ${y}) trong`);
+  assert.ok(!inAny(ps, 1, 9), 'đầu trái tròn');
+  assert.ok(!inAny(ps, 299, -9), 'đầu phải tròn');
+  assert.ok(!inAny(ps, 120, 12), 'không phình ra ngoài bề rộng');
+  assert.ok(ringArea(out[0].vien[0]) > 0, 'CCW');
+  assert.ok(out[0].rings.some(p => pointInPolygon(120, 0, p)), 'rings gồm cả khe');
+});
+
+test('noiKenhLienTiep: bề rộng khác nhau → khe thu dần, không rộng hơn viên rộng', () => {
+  const out = noiKenhLienTiep([kenhVien('A', 0, 100, 0, 10), kenhVien('B', 140, 300, 0, 6)], TIM_K, []);
+  assert.equal(out.length, 1);
+  const ps = [{ rings: out[0].vien }];
+  assert.ok(inAny(ps, 120, 0));
+  assert.ok(!inAny(ps, 120, 9), 'giữa khe hẹp hơn đầu rộng');
+  assert.ok(!inAny(ps, 200, 8), 'viên hẹp giữ nguyên');
+});
+
+test('noiKenhLienTiep: có mặt ngã giao trong khe → không nối (xe qua được ở ngã giao)', () => {
+  const a = kenhVien('K-A', 0, 100), b = kenhVien('K-B', 140, 300);
+  for (const dang of [[{ ring: vongTron(120, 0, 20) }], [{ rings: [vongTron(120, 0, 20)] }], [vongTron(120, 0, 20)]]) {
+    const out = noiKenhLienTiep([a, b], TIM_K, dang);
+    assert.equal(out.length, 2);
+    assert.deepEqual(out.map(k => k.ma), ['K-A', 'K-B']);
+  }
+  // ngã giao xa khe → vẫn nối
+  assert.equal(noiKenhLienTiep([a, b], TIM_K, [{ ring: vongTron(120, 80, 20) }]).length, 1);
+});
+
+test('noiKenhLienTiep: khe ≥ 120 m / lệch ngang 10 m → không nối; đầu vào hỏng không ném', () => {
+  assert.equal(noiKenhLienTiep([kenhVien('A', 0, 100), kenhVien('B', 250, 400)], TIM_K, []).length, 2);
+  assert.equal(noiKenhLienTiep([kenhVien('A', 0, 100), kenhVien('B', 140, 300, 10)], [[[-50, 0], [400, 0]], [[-50, 10], [400, 10]]], []).length, 2);
+  const x = { ma: 'X', loai: 'kenh', rings: [], vien: null };
+  assert.deepEqual(noiKenhLienTiep([x, x], TIM_K, []), [x, x]);
+  assert.deepEqual(noiKenhLienTiep(null, null, null), []);
+});
+
+test('noiKenhLienTiep: chuỗi ba viên → một viên; mục khác đường giữ nguyên thứ tự; tất định', () => {
+  const k = [kenhVien('C', 200, 300), kenhVien('Z', 0, 100, 60), kenhVien('A', 0, 100), kenhVien('B', 130, 170)];
+  const tim = [[[-50, 0], [400, 0]], [[-50, 60], [400, 60]]];
+  const out = noiKenhLienTiep(k, tim, []);
+  assert.deepEqual(out.map(o => o.ma), ['A+B+C', 'Z'], 'nối thay tại chỗ mục đầu (C, chỉ số 0)');
+  assert.equal(out.find(o => o.loai === 'noi').soKhe, 2);
+  assert.deepEqual(noiKenhLienTiep(k, tim, []), out);
 });
