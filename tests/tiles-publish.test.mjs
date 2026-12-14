@@ -226,6 +226,20 @@ test('(c) validate báo lỗi → con trỏ giữ nguyên, không .tmp-*, nhật
   assert.ok(!Number.isNaN(Date.parse(line.thoiGian)));
 });
 
+test('(c2) cong-trinh-dac-biet.json hỏng → { loi } nêu tên tệp, con trỏ giữ nguyên, không .tmp-*', async () => {
+  const root = await makeProject({ ct: false });
+  await buildProject({ engineBuildings: true, dataRoot: root, duAn: 'mau', validate: ok });
+  const before = await fs.readFile(path.join(tilesDir(root), 'hien-hanh.json'), 'utf8');
+  await fs.writeFile(path.join(root, 'du-an', 'mau', 'cong-trinh-dac-biet.json'), '{ không phải JSON');
+  const r = await buildProject({ engineBuildings: true, dataRoot: root, duAn: 'mau', validate: ok });
+  assert.match(r.loi, /cong-trinh-dac-biet\.json/);
+  assert.equal(r.rev, undefined);
+  assert.equal(await fs.readFile(path.join(tilesDir(root), 'hien-hanh.json'), 'utf8'), before);
+  assert.deepEqual((await ls(tilesDir(root))).filter(n => n.startsWith('.tmp') || n === 'v2'), []);
+  const line = (await logLines(root)).at(-1);
+  assert.match(line.loi, /cong-trinh-dac-biet\.json/);
+});
+
 test('(d) .tmp-9 còn sót từ trước bị dọn', async () => {
   const root = await makeProject({ ct: false });
   await fs.mkdir(path.join(tilesDir(root), '.tmp-9', 'nha'), { recursive: true });

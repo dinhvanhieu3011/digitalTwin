@@ -587,13 +587,57 @@ try {
     await choDs(() => window.xem.nhan.ds() > 0);
     check(await page.evaluate(() => !window.xem.nhan.tat()), `bật lại: ${await page.evaluate(() => window.xem.nhan.ds())} nhãn`);
 
-    // bấm ghim công trình → chọn lô
+    // lớp nhãn không bắt chuột: cuộn / kéo bắt đầu trên ghim vẫn tới canvas, kéo không chọn
+    const tamPin = ten => page.evaluate(t => {
+      for (const e of document.querySelectorAll('.xm-nhan:not(.is-an) .xm-nhan__ten')) if (e.textContent === t) { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+      return null;
+    }, ten);
+    const kc = () => page.evaluate(() => { const st = window.xem.stage; return st.camera.position.distanceTo(st.controls.target); });
+    await page.evaluate(() => window.xem.home()); await settle(page, 8);
+    await choDs(() => window.xem.nhan.ds() > 0);
+    check(await page.evaluate(() => getComputedStyle(document.querySelector('.xm-nhan-lop')).pointerEvents === 'none' && [...document.querySelectorAll('.xm-nhan__ten, .xm-nhan__cham')].every(e => getComputedStyle(e).pointerEvents === 'none')), 'lớp nhãn và mọi phần tử con: pointer-events: none');
+    const pinCong = await tamPin('Cổng chính');
+    check(!!pinCong, `toàn cảnh: thấy ghim "Cổng chính" ở (${Math.round(pinCong?.x)}, ${Math.round(pinCong?.y)})`);
+    const d0 = await kc();
+    await page.mouse.move(pinCong.x, pinCong.y);
+    await page.mouse.wheel(0, -600);
+    await page.waitForFunction(v => { const st = window.xem.stage; return Math.abs(st.camera.position.distanceTo(st.controls.target) - v) > 1; }, d0, { timeout: 30_000 });
+    check((await kc()) < d0, `cuộn bánh xe trên ghim: khoảng cách camera ${Math.round(d0)} → ${Math.round(await kc())} m (zoom vào)`);
+    await page.evaluate(() => window.xem.home()); await settle(page, 8);
+    await choDs(() => window.xem.nhan.ds() > 0);
+    const pinK = await tamPin('Cổng chính');
+    const t0k = await camTarget(page);
+    await page.mouse.move(pinK.x, pinK.y); await page.mouse.down(); await page.mouse.move(pinK.x + 40, pinK.y + 10, { steps: 4 }); await page.mouse.move(pinK.x + 120, pinK.y + 30, { steps: 6 }); await page.mouse.up();
+    await settle(page, 6);
+    const t1k = await camTarget(page);
+    check(Math.hypot(t1k[0] - t0k[0], t1k[2] - t0k[2]) > 5, `kéo bắt đầu trên ghim: camera dịch ${Math.round(Math.hypot(t1k[0] - t0k[0], t1k[2] - t0k[2]))} m (kéo tới canvas)`);
+    check(await page.evaluate(() => !window.xem.cauNoi.get().loChon && !window.xem.picked), 'kéo bắt đầu trên ghim: không chọn gì');
+
+    // bấm ghim "Cổng chính" từ xa → bay tới điểm của nhãn (nhánh flyTo)
+    await page.evaluate(() => window.xem.home()); await settle(page, 8);
+    await choDs(() => window.xem.nhan.ds() > 0);
+    const gong = dsNhan.find(n => n.loai === 'cong');
+    const pinC = await tamPin('Cổng chính');
+    const tC0 = await camTarget(page);
+    check(Math.hypot(tC0[0] - gong.x, tC0[2] - gong.z) > 500, `toàn cảnh: camera cách Cổng chính ${Math.round(Math.hypot(tC0[0] - gong.x, tC0[2] - gong.z))} m (> 500)`);
+    await page.mouse.click(pinC.x, pinC.y);
+    await page.waitForFunction(g => { const t = window.xem.stage.controls.target; return Math.hypot(t.x - g.x, t.z - g.z) < 60; }, gong, { timeout: 60_000 });
+    check(true, 'bấm ghim "Cổng chính" (chuột thật): camera bay tới điểm của nhãn (< 60 m)');
+
+    // bấm ghim công trình từ xa → bay tới lô, chọn lô, sang Đất đai
     await page.evaluate(n => window.xem.stage.flyTo({ x: n.x, y: -n.z, dist: 500, pitch: 50, ms: 10 }), tba);
     await settle(page, 10); await idle(page); await settle(page, 6);
     await page.waitForFunction(m => !!window.xem.lo3d.tamLo(m), tba.ma, { timeout: 240_000 });
-    await page.evaluate(() => { for (const e of document.querySelectorAll('.xm-nhan:not(.is-an)')) if (e.textContent === 'Trạm biến áp 110 kV số 1') { e.click(); return; } throw new Error('không thấy ghim'); });
+    await page.evaluate(n => window.xem.stage.flyTo({ x: n.x + 600, y: -n.z, dist: 1800, pitch: 50, ms: 10 }), tba); // lùi xa, ghim lệch khỏi tâm
+    await settle(page, 12);
+    await page.waitForFunction(() => [...document.querySelectorAll('.xm-nhan:not(.is-an) .xm-nhan__ten')].some(e => e.textContent === 'Trạm biến áp 110 kV số 1'), null, { timeout: 60_000, polling: 300 });
+    const pinT = await tamPin('Trạm biến áp 110 kV số 1');
+    const tT0 = await camTarget(page);
+    check(Math.hypot(tT0[0] - tba.x, tT0[2] - tba.z) > 500, `lùi xa: camera cách ${tba.ten} ${Math.round(Math.hypot(tT0[0] - tba.x, tT0[2] - tba.z))} m (> 500)`);
+    await page.mouse.click(pinT.x, pinT.y);
     await page.waitForFunction(m => window.xem.cauNoi.get().loChon?.ma === m, tba.ma, { timeout: 60_000 });
-    check(await page.evaluate(() => window.xem.cauNoi.get().phanHe === 'dat-dai'), `bấm ghim "${tba.ten}": loChon.ma === ${tba.ma}, phanHe = dat-dai`);
+    await page.waitForFunction(g => { const t = window.xem.stage.controls.target; return Math.hypot(t.x - g.x, t.z - g.z) < 60; }, tba, { timeout: 60_000 });
+    check(await page.evaluate(() => window.xem.cauNoi.get().phanHe === 'dat-dai'), `bấm ghim "${tba.ten}" từ xa: loChon.ma === ${tba.ma}, phanHe = dat-dai, camera tới điểm nhãn (< 60 m)`);
     await page.screenshot({ path: path.join(OUT, 'dashboard-nhan-chon.png'), timeout: 240_000 });
 
     // chế độ Ngầm: chỉ nhãn công trình (SwiftShader vẽ 15 lớp ngầm ở 2520 px rất chậm → hạ về cỡ H–N)

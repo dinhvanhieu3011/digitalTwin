@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chonNhanHien, uocRongNhan, MAU_CONG_NANG } from '../src/xem/nhan.js';
+import { chonNhanHien, nhanTaiDiem, uocRongNhan, MAU_CONG_NANG } from '../src/xem/nhan.js';
 
 // Camera giả ở gốc nhìn theo −z: x_ndc = x / 500, y_ndc = y / 500 (y cảnh lên = lên màn hình), z_ndc = 0 nếu z < 0 (trước mặt), 1.5 nếu z ≥ 0 (sau lưng).
 const chieu = (x, y, z) => ({ x: x / 500, y: y / 500, z: z < 0 ? 0.5 : 1.5 });
@@ -133,4 +133,16 @@ test('MAU_CONG_NANG có màu cho mọi công năng và loại riêng', () => {
   for (const k of ['xlnt', 'dien', 'cap-nuoc', 'ho-dieu-hoa', 'dieu-hanh', 'dich-vu', 'the-thao', 'khac', 'truc', 'cong', 'lo']) {
     assert.match(MAU_CONG_NANG[k], /^#[0-9a-f]{6}$/i, k);
   }
+});
+
+test('nhanTaiDiem: trúng hộp chữ và chấm neo, trượt ngoài → null, trả theo id', () => {
+  const kq = chonNhanHien([cT('a', 0, 0, -10, 'cong-trinh', 100)], mo()); // neo (500, 500), hộp l 450..550, t 462..500
+  assert.deepEqual(kq[0].hop, { l: 450, r: 550, t: 462, b: 500 });
+  assert.equal(nhanTaiDiem(kq, 500, 480)?.id, 'a'); // giữa chữ
+  assert.equal(nhanTaiDiem(kq, 451, 463)?.id, 'a'); // sát góc
+  assert.equal(nhanTaiDiem(kq, 500, 503)?.id, 'a'); // chấm neo dưới hộp chữ
+  assert.equal(nhanTaiDiem(kq, 500, 520), null);
+  assert.equal(nhanTaiDiem(kq, 440, 480), null);
+  assert.equal(nhanTaiDiem([], 500, 480), null);
+  assert.equal(nhanTaiDiem(null, 500, 480), null);
 });

@@ -88,7 +88,7 @@ button { cursor: pointer; }
   .xm-hour { display: none; }
 }
 
-/* Nhãn nổi (nhan.js): chấm 9 px viền tối trên que 12 px, chữ Inter 12 px nền tối mờ. Gốc phần tử = điểm neo (tâm chấm); JS chỉ đổi transform. */
+/* Nhãn nổi (nhan.js): chấm 9 px viền tối trên que 12 px, chữ Inter 12 px nền tối mờ. Gốc phần tử = điểm neo (tâm chấm); JS chỉ đổi transform. Cả lớp pointer-events: none (cuộn / chụm / kéo tới canvas). */
 .xm-nhan-lop { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 8; }
 .xm-nhan { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; pointer-events: none; }
 .xm-nhan.is-an { display: none; }
@@ -97,8 +97,7 @@ button { cursor: pointer; }
 .xm-nhan__ten {
   position: absolute; left: 0; bottom: 16px; transform: translateX(-50%); max-width: 320px; padding: 2px 7px; border-radius: 6px; box-sizing: border-box;
   background: rgba(16, 18, 21, 0.78); color: #ecebe7; font: 500 12px/18px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); pointer-events: auto; cursor: pointer; user-select: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); user-select: none;
 }
-.xm-nhan__cham { pointer-events: auto; cursor: pointer; }
-.xm-nhan__ten:hover { background: rgba(30, 34, 40, 0.92); }
+.xm-nhan.is-tro .xm-nhan__ten { background: rgba(30, 34, 40, 0.92); } /* rê chuột trúng nhãn (main.js đặt lớp, CSS không bắt chuột) */
 .xm-nhan--lo .xm-nhan__ten { font-size: 11px; color: #d4d8de; background: rgba(16, 18, 21, 0.62); }

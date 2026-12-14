@@ -42,7 +42,7 @@ const giao = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
  * Bỏ: chiếu z ≥ 1 (sau camera / quá xa) hoặc |x|, |y| > 1; nhãn `lo` xa ≥ `gan` m; Ngầm / Mặt cắt chỉ giữ công trình;
  * nhãn mà CẢ hộp (rộng `n.rong`, mặc định `ocChu.w`; từ neo − 16 − 22 tới neo) không nằm trọn trong khung hoặc chạm ô chắn.
  * Chồng hộp → giữ ưu tiên cao (công trình > trục / cổng > lô), cùng ưu tiên giữ nhãn gần camera hơn; hoà thì theo id (tất định).
- * → [{ id, sx, sy }] theo thứ tự ưu tiên; (sx, sy) = điểm neo (chấm) trên màn hình, px.
+ * → [{ id, sx, sy, hop }] theo thứ tự ưu tiên; (sx, sy) = điểm neo (chấm) trên màn hình, px; hop = hộp chữ { l, t, r, b }.
  */
 export function chonNhanHien(nhan, { chieu, kichThuoc, viTriCamera, gan = 800, cheDo = '3d', ocChu = { w: 120, h: CAO_NHAN }, chan = [] }) {
   if (!Array.isArray(nhan) || !nhan.length) return [];
@@ -64,14 +64,31 @@ export function chonNhanHien(nhan, { chieu, kichThuoc, viTriCamera, gan = 800, c
   ung.sort((a, b) => a.uu - b.uu || a.kc - b.kc || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const giu = [];
   for (const u of ung) if (!giu.some(g => giao(g.hop, u.hop))) giu.push(u);
-  return giu.map(({ id, sx, sy }) => ({ id, sx, sy }));
+  return giu.map(({ id, sx, sy, hop }) => ({ id, sx, sy, hop }));
+}
+
+/** Bán kính vùng bấm quanh chấm neo (px). */
+export const BAN_KINH_CHAM = 8;
+
+/**
+ * Nhãn nằm dưới điểm (x, y) (px, cùng hệ với `chonNhanHien`): trong hộp chữ hoặc cách chấm neo ≤ 8 px. Lớp nhãn `pointer-events: none`
+ * (cuộn / kéo / chụm luôn tới canvas), nên bấm được kiểm ở đây. `dsHien` = kết quả chonNhanHien (đã theo thứ tự ưu tiên) → phần tử đầu trúng, hoặc null.
+ */
+export function nhanTaiDiem(dsHien, x, y) {
+  if (!Array.isArray(dsHien)) return null;
+  for (const h of dsHien) {
+    const o = h.hop;
+    if (o && x >= o.l && x <= o.r && y >= o.t && y <= o.b) return h;
+    if (Math.hypot(x - h.sx, y - h.sy) <= BAN_KINH_CHAM) return h;
+  }
+  return null;
 }
 
 /**
- * Lớp DOM: một `div.xm-nhan` mỗi nhãn (dựng một lần, tái dùng), chỉ đổi `transform` / lớp `is-an`.
- * onBam(nhan) khi bấm ghim. capNhat(dsHien) nhận kết quả chonNhanHien; hien(false) ẩn cả lớp; huy() gỡ khỏi DOM.
+ * Lớp DOM: một `div.xm-nhan` mỗi nhãn (dựng một lần, tái dùng), chỉ đổi `transform` / lớp `is-an`. Cả lớp `pointer-events: none`
+ * (cuộn, chụm, kéo đều tới canvas); bấm nhãn do main.js kiểm bằng `nhanTaiDiem`. capNhat(dsHien) nhận kết quả chonNhanHien; hien(false) ẩn cả lớp; huy() gỡ khỏi DOM.
  */
-export function taoLopNhan({ host, nhan, onBam }) {
+export function taoLopNhan({ host, nhan }) {
   const doc = host.ownerDocument;
   const lop = doc.createElement('div');
   lop.className = 'xm-nhan-lop';
@@ -93,13 +110,12 @@ export function taoLopNhan({ host, nhan, onBam }) {
     const cham = doc.createElement('i');
     cham.className = 'xm-nhan__cham';
     el.append(ten, que, cham);
-    el.addEventListener('click', e => { e.stopPropagation(); onBam?.(n); });
     frag.appendChild(el);
     phanTu.set(n.id, { el, x: NaN, y: NaN, hien: false });
   }
   lop.appendChild(frag);
   host.appendChild(lop);
-  let bat = true, soHien = 0;
+  let bat = true, soHien = 0, troId = null;
   const an = p => { if (p.hien) { p.hien = false; p.el.classList.add('is-an'); } };
   return {
     capNhat(dsHien) {
@@ -120,7 +136,14 @@ export function taoLopNhan({ host, nhan, onBam }) {
     hien(b) {
       bat = !!b;
       lop.hidden = !bat;
-      if (!bat) { for (const p of phanTu.values()) an(p); soHien = 0; }
+      if (!bat) { for (const p of phanTu.values()) an(p); soHien = 0; this.tro(null); }
+    },
+    /** Rê chuột: tô sáng hộp chữ của nhãn `id` (null = bỏ). Chỉ đổi lớp khi đổi nhãn. */
+    tro(id) {
+      if (id === troId) return;
+      if (troId != null) phanTu.get(troId)?.el.classList.remove('is-tro');
+      troId = id ?? null;
+      if (troId != null) phanTu.get(troId)?.el.classList.add('is-tro');
     },
     soHien: () => soHien,
     huy() { lop.remove(); phanTu.clear(); soHien = 0; },

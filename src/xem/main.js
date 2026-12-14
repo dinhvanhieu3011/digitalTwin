@@ -21,7 +21,7 @@ import { sceneFromGoc, sceneFromEcef, enuToEcefMatrix, heightOf, placeGroup } fr
 import { makeMats, adoptScene, boDangKyCay, ganMoiTruong, openMask } from './adopt.js';
 import { featureOf, boundaryEdges, featureTriangles } from './features.js';
 import { taoLo3d, bayToi } from './lo-3d.js';
-import { chonNhanHien, taoLopNhan, uocRongNhan } from './nhan.js';
+import { chonNhanHien, nhanTaiDiem, taoLopNhan, uocRongNhan } from './nhan.js';
 import { phanLoaiNha } from './nha.js';
 import { bboxOfVung, areaRingOf, radiusOf } from './vung.js';
 import { taoCauNoi } from './dashboard/cau-noi.js';
@@ -70,7 +70,7 @@ xem.cauNoi = cauNoi;
 let dashboardSanSang = false, dashboardMo = false;
 const LOP_BAT_HET = Object.freeze({ lo: true, nha: true, nhan: true });
 const lopYeuCau = { ...cauNoi.get().lopBat }, lopDaAp = { nha: true };
-let lopNhan = null, nhanDs = [], nhanKhoa = null; // lớp nhãn (nhan.js): rỗng khi bản dựng cũ không có nhan.json
+let lopNhan = null, nhanDs = [], nhanKhoa = null, nhanHienCuoi = []; // lớp nhãn (nhan.js): rỗng khi bản dựng cũ không có nhan.json; nhanHienCuoi = kết quả chonNhanHien gần nhất (kèm hộp chữ) để kiểm bấm / rê
 const dashboardHien = t => t.rong; // Dashboard đang hiện = cửa sổ đủ rộng
 function apDungCheDo() {
   const hien = dashboardHien(cauNoi.get());
@@ -291,7 +291,7 @@ function apDungLop() {
     lopDaAp.nha = w.nha;
     xem.tiles['tat-ca'].forEachLoadedModel(sc => apDungNha(sc, w.nha));
   }
-  if (lopNhan) { lopNhan.hien(w.nhan); nhanKhoa = null; }
+  if (lopNhan) { lopNhan.hien(w.nhan); nhanKhoa = null; if (!w.nhan) nhanHienCuoi = []; }
 }
 cauNoi.dangKyLenh({
   batLop(ten, bat) {
@@ -563,8 +563,27 @@ function bindPicking() {
     const d = down;
     down = null;
     if (!d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 4) return;
+    // lớp nhãn không bắt chuột (cuộn / chụm / kéo tới canvas) → bấm nhãn kiểm ở đây, trước khi bắn tia
+    const nh = nhanDuoiChuot(e.clientX, e.clientY);
+    if (nh) { bamNhan(nhanDs.find(n => n.id === nh.id)).catch(() => {}); return; }
     pick(e.clientX, e.clientY);
   });
+  let troCho = 0;
+  cv.addEventListener('pointermove', e => { // rê: con trỏ tay + tô sáng nhãn (rẻ: duyệt vài chục hộp, tối đa một lần mỗi khung)
+    if (!lopNhan || e.buttons || troCho) return;
+    troCho = requestAnimationFrame(() => {
+      troCho = 0;
+      const nh = nhanDuoiChuot(e.clientX, e.clientY);
+      lopNhan?.tro(nh?.id ?? null);
+      cv.style.cursor = nh ? 'pointer' : '';
+    });
+  });
+  cv.addEventListener('pointerleave', () => { lopNhan?.tro(null); cv.style.cursor = ''; });
+}
+function nhanDuoiChuot(clientX, clientY) {
+  if (!lopNhan || !lopHieuLuc().nhan || !nhanHienCuoi.length) return null;
+  const g = host.getBoundingClientRect();
+  return nhanTaiDiem(nhanHienCuoi, clientX - g.left, clientY - g.top);
 }
 function boChon() {
   xem.picked = null;
@@ -598,16 +617,16 @@ const chieuNhan = (x, y, z) => _vNhan.set(x, y, z).project(stage.camera);
 let nhanChan = [], nhanChanKhoa = '', nhanHen = 0;
 function doOChan() {
   nhanHen = 0;
-  const dash = $('dashboard');
-  let ds = [];
-  if (dash && !dash.hidden) {
-    const goc = host.getBoundingClientRect();
-    for (const e of dash.querySelectorAll('.db-khung > *')) {
-      const r = e.getBoundingClientRect();
-      if (r.width < 1 || r.height < 1) continue;
-      ds.push({ l: Math.round(r.left - goc.left), t: Math.round(r.top - goc.top), r: Math.round(r.right - goc.left), b: Math.round(r.bottom - goc.top) });
-    }
-  }
+  const dash = $('dashboard'), hep = $('hep');
+  const ds = [];
+  const goc = host.getBoundingClientRect();
+  const them = e => {
+    const r = e.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return;
+    ds.push({ l: Math.round(r.left - goc.left), t: Math.round(r.top - goc.top), r: Math.round(r.right - goc.left), b: Math.round(r.bottom - goc.top) });
+  };
+  if (dash && !dash.hidden) for (const e of dash.querySelectorAll('.db-khung > *')) them(e);
+  if (hep && !hep.hidden) them(hep); // cửa sổ hẹp: băng "cần màn hình rộng" cũng che nhãn
   const khoa = JSON.stringify(ds);
   if (khoa === nhanChanKhoa) return;
   nhanChanKhoa = khoa; nhanChan = ds; nhanKhoa = null;
@@ -620,7 +639,8 @@ function capNhatNhan() {
   const khoa = [cam.type, w, h, cd, ...cam.matrixWorld.elements, ...cam.projectionMatrix.elements].join();
   if (khoa === nhanKhoa) return;
   nhanKhoa = khoa;
-  lopNhan.capNhat(chonNhanHien(nhanDs, { chieu: chieuNhan, kichThuoc: { w, h }, viTriCamera: cam.position, cheDo: cd, chan: nhanChan }));
+  nhanHienCuoi = chonNhanHien(nhanDs, { chieu: chieuNhan, kichThuoc: { w, h }, viTriCamera: cam.position, cheDo: cd, chan: nhanChan });
+  lopNhan.capNhat(nhanHienCuoi);
 }
 function doChuNhan() {
   try {
@@ -637,20 +657,34 @@ async function napNhan() {
   if (!ds.length) return;
   const doChu = doChuNhan();
   nhanDs = ds.map(n => ({ ...n, rong: uocRongNhan(n, doChu) }));
-  lopNhan = taoLopNhan({ host, nhan: nhanDs, onBam: bamNhan });
+  lopNhan = taoLopNhan({ host, nhan: nhanDs });
+  // font Inter nạp xong mới đo đúng: đo lại bề rộng hộp chữ, buộc chọn lại nhãn ở khung kế
+  document.fonts?.ready?.then(() => {
+    const d2 = doChuNhan();
+    if (!d2) return;
+    for (const n of nhanDs) n.rong = uocRongNhan(n, d2);
+    nhanKhoa = null;
+  }).catch(() => {});
   window.addEventListener('resize', henDoOChan);
   cauNoi.subscribe(henDoOChan);
   new MutationObserver(henDoOChan).observe($('dashboard'), { childList: true, subtree: true });
   doOChan();
   apDungLop();
 }
+/**
+ * Bấm nhãn. Công trình / lô: bay tới lô rồi chọn lô + sang Đất đai (như bấm lô trên cảnh). Mặt cắt (cảnh không chọn lô) và lớp lô hỏng
+ * (`lopLo === false`, không có tâm lô): chỉ bay tới điểm nhãn. Trục / cổng: bay tới điểm nhãn.
+ */
 async function bamNhan(n) {
-  if (n.loai === 'cong-trinh' || n.loai === 'lo') {
-    await cauNoi.lenh.bayToiLo(n.ma);
+  if (!n) return;
+  const t = cauNoi.get();
+  const chiBay = cheDoHieuLuc(t) === 'mat-cat' || t.lopLo === false;
+  if ((n.loai === 'cong-trinh' || n.loai === 'lo') && !chiBay) {
+    await cauNoi.lenh.bayToiLo(n.ma); // lô chưa nạp xong: bayToi toast, vẫn chọn lô
     cauNoi.lenh.chonLo(n.ma);
-    cauNoi.set({ phanHe: 'dat-dai', doiTuongChon: null }); // như bấm lô trên cảnh: bảng thông tin lô hiện
+    cauNoi.set({ phanHe: 'dat-dai', doiTuongChon: null }); // bảng thông tin lô hiện
   } else {
-    stage.flyTo({ x: n.x, y: -n.z, dist: 600, pitch: 45 });
+    await stage.flyTo({ x: n.x, y: -n.z, dist: 600, pitch: 45 });
   }
 }
 xem.nhan = { ds: () => lopNhan?.soHien() ?? 0, tat: () => !lopHieuLuc().nhan };

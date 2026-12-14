@@ -191,8 +191,8 @@ Từ v28 công tắc **Quy hoạch mặc định bật** (ở 3D cũng tải l�
 | Về 3D sau khi rời Ngầm (bóng bật lại) | 2.221 | 1,46 triệu | 27,1 (26,6) | 17,4 |
 
 Nhãn nổi (v42, đo 2026-12-14, `fps3.mjs`: xen kẽ bật / tắt, đảo thứ tự mỗi lượt, trung vị; kiểm `xem.nhan.tat()` và số nhãn hiện sau mỗi lần đổi công tắc):
-toàn cảnh **bật 26,8, tắt 26,9 khung/giây → tụt 0,4 %**; bay gần dãy lô CN-L **bật 11,8, tắt 11,3 → −4,4 %** (bật không chậm hơn: ở góc nặng này khung hình ~11 fps dao động ±2, lớn hơn mọi chênh do nhãn).
-Yêu cầu ≤ 5 % (spec 7.10 điểm 2) đạt ở cả hai góc. Nhãn là phần tử DOM, chỉ đổi `transform` khi ma trận camera đổi, nên không thêm lệnh vẽ.
+toàn cảnh **bật 26,8, tắt 26,9 khung/giây → tụt 0,4 %**; bay gần dãy lô CN-L **bật 11,8, tắt 11,3 → −4,4 %** (trong nhiễu đo ±2 fps: ở góc nặng này khung hình ~11 fps dao động lớn hơn mọi chênh do nhãn, nên con số này không chứng tỏ nhãn làm nhanh hơn).
+Yêu cầu ≤ 5 % (spec 7.10 điểm 2): toàn cảnh đạt (0,4 %); góc gần lô nằm trong nhiễu đo, không phân biệt được với 0. Nhãn là phần tử DOM, chỉ đổi `transform` khi ma trận camera đổi, nên không thêm lệnh vẽ.
 Cùng đợt đo (toàn cảnh): Quy hoạch tắt 27,1, bóng tắt 36,0, nhà tắt 27,7.
 
 Đọc số: GPU tích hợp ở 2520×1080 chưa đạt 30 khung/giây ở 3D mặc định (bóng đổ chiếm gần 1/3 thời gian khung hình); Ngầm 7 mạng 34,3, Ngầm + Quy hoạch (nay là mặc định) 26,7.
@@ -251,7 +251,7 @@ Hai điểm nền: Cổng chính = chỗ tim 0 cắt `nen.ranh`, phía đầu m�
 
 Từ tile **v42** trang xem có lớp nhãn (`src/xem/nhan.js`, dữ liệu `nhan.json` cạnh `meta.json`, 102 nhãn: 12 công trình đặc biệt + Trục chính + Cổng chính + 88 lô công nghiệp):
 chấm màu theo công năng và hộp chữ nổi trên cảnh. Nhãn công trình / trục / cổng hiện ở mọi khoảng cách (chồng thì công trình thắng), nhãn lô công nghiệp chỉ hiện khi camera cách < 800 m;
-ở chế độ Ngầm và Mặt cắt chỉ có nhãn công trình. Bấm nhãn bay tới điểm đó. Công tắc **Nhãn** trong "Lớp hiển thị", mặc định bật. Bản dựng cũ (≤ v40) không có `nhan.json`: trang chạy như trước, chỉ không có nhãn.
+ở chế độ Ngầm và Mặt cắt chỉ có nhãn công trình. Bấm nhãn công trình / lô: bay tới lô, chọn lô và chuyển sang phân hệ Đất đai (như bấm lô trên cảnh); riêng Mặt cắt (cảnh không chọn lô) và khi lớp lô hỏng chỉ bay tới điểm nhãn; Trục chính / Cổng chính bay tới điểm đó. Lớp nhãn không bắt chuột (cuộn, chụm, kéo trên nhãn vẫn điều khiển camera; bấm nhãn kiểm theo toạ độ ở sự kiện thả chuột, kéo quá 4 px không tính là bấm). Công tắc **Nhãn** trong "Lớp hiển thị", mặc định bật. Bản dựng cũ (≤ v40) không có `nhan.json`: trang chạy như trước, chỉ không có nhãn.
 
 So ảnh cảnh dựng với ảnh vệ tinh (spec 7.10 điểm 3), cần `dist/`, `data/` và Internet (nền vệ tinh Esri tải trực tiếp; ngoại tuyến thì ảnh vệ tinh trống):
 

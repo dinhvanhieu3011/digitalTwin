@@ -3,63 +3,68 @@ import { chromium } from 'playwright';
 import { createServer } from '../../server/index.mjs';
 const s = createServer({ dataRoot: 'data', distRoot: 'dist', log: () => {} });
 await new Promise(r => s.listen(0, '127.0.0.1', r));
-const b = await chromium.launch({ headless: false, args: ['--ignore-gpu-blocklist', '--window-size=2560,1200', '--disable-frame-rate-limit', '--disable-gpu-vsync'] });
-const page = await b.newPage({ viewport: { width: 2520, height: 1080 }, deviceScaleFactor: 1 });
-page.setDefaultTimeout(180000);
-await page.goto(`http://127.0.0.1:${s.address().port}/`);
-await page.waitForFunction(() => window.xem?.ready === true || window.xem?.error);
-await page.waitForFunction(() => { const x = window.xem; for (const t of Object.values(x.tiles)) if (t && (t.loadProgress < 1 || t.stats.downloading + t.stats.parsing + t.stats.queued > 0 || !t.root)) return false; return !!x.tiles.lo; }, null, { timeout: 300000, polling: 500 });
-await page.waitForTimeout(2500);
-const LO_GAN = { x: 100, y: -350, dist: 600, pitch: 70 }; // quanh lô CN-L-08…13 (dãy lô gần trục chính): ở đây hiện nhiều nhãn lô nhất (6 nhãn; chồng hộp / ô chắn giới hạn số nhãn)
-const r = await page.evaluate(async lo => {
-  const x = window.xem, st = x.stage, rd = st.renderer;
-  const byLop = {}, byMat = {};
-  x.tiles['tat-ca'].forEachLoadedModel((sc, tile) => {
-    const uri = String(tile?.content?.uri || tile?.__basePath || '');
-    let vis = true; for (let o = sc; o; o = o.parent) if (o.visible === false) { vis = false; break; }
-    sc.traverse(o => {
-      if (!(o.isMesh || o.isInstancedMesh)) return;
-      const g = o.geometry, tri = Math.round((g.index ? g.index.count : g.attributes.position?.count || 0) / 3 * (o.isInstancedMesh ? o.count : 1));
-      const m = Array.isArray(o.material) ? 'multi' : (o.material?.name || '(không tên)');
-      const k = (sc.parent ? 'hiện' : 'đệm') + '|' + (m.length > 18 ? 'glb-riêng' : m);
-      (byMat[k] ??= [0, 0]); byMat[k][0]++; byMat[k][1] += tri;
+let b;
+try {
+  b = await chromium.launch({ headless: false, args: ['--ignore-gpu-blocklist', '--window-size=2560,1200', '--disable-frame-rate-limit', '--disable-gpu-vsync'] });
+  const page = await b.newPage({ viewport: { width: 2520, height: 1080 }, deviceScaleFactor: 1 });
+  page.setDefaultTimeout(180000);
+  await page.goto(`http://127.0.0.1:${s.address().port}/`);
+  await page.waitForFunction(() => window.xem?.ready === true || window.xem?.error);
+  await page.waitForFunction(() => { const x = window.xem; for (const t of Object.values(x.tiles)) if (t && (t.loadProgress < 1 || t.stats.downloading + t.stats.parsing + t.stats.queued > 0 || !t.root)) return false; return !!x.tiles.lo; }, null, { timeout: 300000, polling: 500 });
+  await page.waitForTimeout(2500);
+  const LO_GAN = { x: 100, y: -350, dist: 600, pitch: 70 }; // quanh lô CN-L-08…13 (dãy lô gần trục chính): ở đây hiện nhiều nhãn lô nhất (chồng hộp / ô chắn giới hạn số nhãn; số thật in ở soNhanHien)
+  const r = await page.evaluate(async lo => {
+    const x = window.xem, st = x.stage, rd = st.renderer;
+    const byLop = {}, byMat = {};
+    x.tiles['tat-ca'].forEachLoadedModel((sc, tile) => {
+      const uri = String(tile?.content?.uri || tile?.__basePath || '');
+      let vis = true; for (let o = sc; o; o = o.parent) if (o.visible === false) { vis = false; break; }
+      sc.traverse(o => {
+        if (!(o.isMesh || o.isInstancedMesh)) return;
+        const g = o.geometry, tri = Math.round((g.index ? g.index.count : g.attributes.position?.count || 0) / 3 * (o.isInstancedMesh ? o.count : 1));
+        const m = Array.isArray(o.material) ? 'multi' : (o.material?.name || '(không tên)');
+        const k = (sc.parent ? 'hiện' : 'đệm') + '|' + (m.length > 18 ? 'glb-riêng' : m);
+        (byMat[k] ??= [0, 0]); byMat[k][0]++; byMat[k][1] += tri;
+      });
     });
-  });
-  const fps = async () => { const ts = []; let last = performance.now(); const t0 = last; await new Promise(res => { const f = () => { const n = performance.now(); ts.push(n - last); last = n; n - t0 < 3000 ? requestAnimationFrame(f) : res(); }; requestAnimationFrame(f); }); ts.shift(); return +(1000 / (ts.reduce((a, b) => a + b, 0) / ts.length)).toFixed(1); };
-  const out = { calls: rd.info.render.calls, tri: rd.info.render.triangles };
-  window.__x = setInterval(() => st.rotate(0.6), 16);
-  out.fps_macDinh = await fps();   // Quy hoạch mặc định BẬT (qh-thiet-bi cũng tải ở 3D)
-  const cho = ms => new Promise(q => setTimeout(q, ms));
-  // Nhãn (spec 7.10 điểm 2): xen kẽ bật / tắt 3 lượt để loại nhiễu; tụt ≤ 5 % so với tắt nhãn. Bật = mặc định (lớp 'nhan' bật).
-  // Hai góc: toàn cảnh (ít nhãn: công trình + trục + cổng) và bay gần dãy lô CN-L (600 m, nghiêng 70°: nhiều nhãn lô nhất). Có kiểm công tắc thật sự đổi trạng thái.
-  const rong = async () => { for (let i = 0; i < 600; i++) { if (Object.values(x.tiles).every(t => !t || (t.loadProgress >= 1 && t.stats.downloading + t.stats.parsing + t.stats.queued === 0))) return; await cho(500); } };
-  const trungVi = a => [...a].sort((p, q) => p - q)[Math.floor(a.length / 2)];
-  const doNhan = async (luot = 3) => {
-    const bat = [], tat = []; let nhanHien = 0;
-    for (let i = 0; i < luot; i++) {
-      for (const k of i % 2 === 0 ? [false, true] : [true, false]) { // đảo thứ tự mỗi lượt để loại độ lệch do thứ tự
-        x.cauNoi.lenh.batLop('nhan', k); await cho(800);
-        if (x.nhan.tat() === k || (k ? x.nhan.ds() === 0 : x.nhan.ds() !== 0)) throw new Error(`${k ? 'bật' : 'tắt'} nhãn không có tác dụng`);
-        if (k) nhanHien = x.nhan.ds();
-        (k ? bat : tat).push(await fps());
+    const fps = async () => { const ts = []; let last = performance.now(); const t0 = last; await new Promise(res => { const f = () => { const n = performance.now(); ts.push(n - last); last = n; n - t0 < 3000 ? requestAnimationFrame(f) : res(); }; requestAnimationFrame(f); }); ts.shift(); return +(1000 / (ts.reduce((a, b) => a + b, 0) / ts.length)).toFixed(1); };
+    const out = { calls: rd.info.render.calls, tri: rd.info.render.triangles };
+    window.__x = setInterval(() => st.rotate(0.6), 16);
+    out.fps_macDinh = await fps();   // Quy hoạch mặc định BẬT (qh-thiet-bi cũng tải ở 3D)
+    const cho = ms => new Promise(q => setTimeout(q, ms));
+    // Nhãn (spec 7.10 điểm 2): xen kẽ bật / tắt 3 lượt để loại nhiễu; tụt ≤ 5 % so với tắt nhãn. Bật = mặc định (lớp 'nhan' bật).
+    // Hai góc: toàn cảnh (ít nhãn: công trình + trục + cổng) và bay gần dãy lô CN-L (600 m, nghiêng 70°: nhiều nhãn lô nhất). Có kiểm công tắc thật sự đổi trạng thái.
+    const rong = async () => { for (let i = 0; i < 600; i++) { if (Object.values(x.tiles).every(t => !t || (t.loadProgress >= 1 && t.stats.downloading + t.stats.parsing + t.stats.queued === 0))) return; await cho(500); } };
+    const trungVi = a => [...a].sort((p, q) => p - q)[Math.floor(a.length / 2)];
+    const doNhan = async (luot = 3) => {
+      const bat = [], tat = []; let nhanHien = 0;
+      for (let i = 0; i < luot; i++) {
+        for (const k of i % 2 === 0 ? [false, true] : [true, false]) { // đảo thứ tự mỗi lượt để loại độ lệch do thứ tự
+          x.cauNoi.lenh.batLop('nhan', k); await cho(800);
+          if (x.nhan.tat() === k || (k ? x.nhan.ds() === 0 : x.nhan.ds() !== 0)) throw new Error(`${k ? 'bật' : 'tắt'} nhãn không có tác dụng`);
+          if (k) nhanHien = x.nhan.ds();
+          (k ? bat : tat).push(await fps());
+        }
       }
-    }
-    const b = trungVi(bat), t = trungVi(tat);
-    return { soNhanHien: nhanHien, bat, tat, fps_batNhan: b, fps_tatNhan: t, tutPhanTram: +((1 - b / t) * 100).toFixed(1) };
-  };
-  out.nhan_toanCanh = await doNhan();
-  st.flyTo({ ...lo, ms: 10 }); await cho(1500); await rong(); await cho(4000);
-  out.nhan_ganLo = await doNhan(6);
-  x.home(); await cho(1500); await rong(); await cho(1500);
-  x.cauNoi.set({ quyHoach: false }); await cho(1500); await rong(); await cho(1500);
-  out.fps_tatQuyHoach = await fps(); out.calls_tatQuyHoach = rd.info.render.calls;
-  x.cauNoi.set({ quyHoach: true }); await cho(1500); await rong(); await cho(1500);
-  rd.shadowMap.enabled = false; st.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); });
-  await new Promise(q => setTimeout(q, 800)); out.fps_tatBong = await fps(); out.calls_tatBong = rd.info.render.calls;
-  rd.shadowMap.enabled = true; st.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); });
-  x.cauNoi.lenh.batLop('nha', false); await new Promise(q => setTimeout(q, 800)); out.fps_tatNha = await fps(); out.calls_tatNha = rd.info.render.calls;
-  clearInterval(window.__x);
-  return { out, byMat: Object.fromEntries(Object.entries(byMat).sort((a, b) => b[1][0] - a[1][0]).slice(0, 14)) };
-}, LO_GAN);
-console.log(JSON.stringify(r.out)); for (const [k, v] of Object.entries(r.byMat)) console.log(' ', k.padEnd(28), 'mesh', String(v[0]).padStart(6), 'tam giác', v[1]);
-await b.close(); s.close();
+      const b = trungVi(bat), t = trungVi(tat);
+      return { soNhanHien: nhanHien, bat, tat, fps_batNhan: b, fps_tatNhan: t, tutPhanTram: +((1 - b / t) * 100).toFixed(1) };
+    };
+    out.nhan_toanCanh = await doNhan();
+    st.flyTo({ ...lo, ms: 10 }); await cho(1500); await rong(); await cho(4000);
+    out.nhan_ganLo = await doNhan(6);
+    x.home(); await cho(1500); await rong(); await cho(1500);
+    x.cauNoi.set({ quyHoach: false }); await cho(1500); await rong(); await cho(1500);
+    out.fps_tatQuyHoach = await fps(); out.calls_tatQuyHoach = rd.info.render.calls;
+    x.cauNoi.set({ quyHoach: true }); await cho(1500); await rong(); await cho(1500);
+    rd.shadowMap.enabled = false; st.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); });
+    await new Promise(q => setTimeout(q, 800)); out.fps_tatBong = await fps(); out.calls_tatBong = rd.info.render.calls;
+    rd.shadowMap.enabled = true; st.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; }); });
+    x.cauNoi.lenh.batLop('nha', false); await new Promise(q => setTimeout(q, 800)); out.fps_tatNha = await fps(); out.calls_tatNha = rd.info.render.calls;
+    clearInterval(window.__x);
+    return { out, byMat: Object.fromEntries(Object.entries(byMat).sort((a, b) => b[1][0] - a[1][0]).slice(0, 14)) };
+  }, LO_GAN);
+  console.log(JSON.stringify(r.out)); for (const [k, v] of Object.entries(r.byMat)) console.log(' ', k.padEnd(28), 'mesh', String(v[0]).padStart(6), 'tam giác', v[1]);
+} finally {
+  await b?.close();
+  await new Promise(r => s.close(r));
+}
