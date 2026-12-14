@@ -1,4 +1,4 @@
-// Đo fps / lệnh vẽ / tam giác trên GPU thật (Chromium có cửa sổ, 2520×1080, camera xoay). Chạy từ gốc dự án: node scripts/do-hieu-nang/fps3.mjs (3D: mặc định (có Quy hoạch) / tắt Quy hoạch / tắt bóng / tắt nhà). Cần dist/ và data/ có sẵn.
+// Đo fps / lệnh vẽ / tam giác trên GPU thật (Chromium có cửa sổ, 2520×1080, camera xoay). Chạy từ gốc dự án: node scripts/do-hieu-nang/fps3.mjs (3D: mặc định (có Quy hoạch) / tắt nhãn (3 lượt xen kẽ bật-tắt, lấy trung vị) / tắt Quy hoạch / tắt bóng / tắt nhà). Cần dist/ và data/ có sẵn.
 import { chromium } from 'playwright';
 import { createServer } from '../../server/index.mjs';
 const s = createServer({ dataRoot: 'data', distRoot: 'dist', log: () => {} });
@@ -29,6 +29,15 @@ const r = await page.evaluate(async () => {
   window.__x = setInterval(() => st.rotate(0.6), 16);
   out.fps_macDinh = await fps();   // Quy hoạch mặc định BẬT (qh-thiet-bi cũng tải ở 3D)
   const cho = ms => new Promise(q => setTimeout(q, ms));
+  // Nhãn (spec 7.10 điểm 2): xen kẽ bật / tắt 3 lượt để loại nhiễu; tụt ≤ 5 % so với tắt nhãn. Bật = mặc định (lớp 'nhan' bật).
+  const trungVi = a => [...a].sort((p, q) => p - q)[Math.floor(a.length / 2)];
+  const cobat = [out.fps_macDinh], cotat = [];
+  for (let i = 0; i < 3; i++) {
+    x.cauNoi.lenh.batLop('nhan', false); await cho(800); cotat.push(await fps());
+    x.cauNoi.lenh.batLop('nhan', true); await cho(800); if (i < 2) cobat.push(await fps());
+  }
+  out.nhan = { soNhanHien: x.nhan.ds(), bat: cobat, tat: cotat, fps_batNhan: trungVi(cobat), fps_tatNhan: trungVi(cotat) };
+  out.nhan.tutPhanTram = +((1 - out.nhan.fps_batNhan / out.nhan.fps_tatNhan) * 100).toFixed(1);
   const rong = async () => { for (let i = 0; i < 600; i++) { if (Object.values(x.tiles).every(t => !t || (t.loadProgress >= 1 && t.stats.downloading + t.stats.parsing + t.stats.queued === 0))) return; await cho(500); } };
   x.cauNoi.set({ quyHoach: false }); await cho(1500); await rong(); await cho(1500);
   out.fps_tatQuyHoach = await fps(); out.calls_tatQuyHoach = rd.info.render.calls;

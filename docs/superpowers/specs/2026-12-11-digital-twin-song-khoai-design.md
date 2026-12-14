@@ -361,6 +361,8 @@ Mỗi đợt kết thúc bằng một bản chạy được và trình cho chủ
 
 Đợt 1 là đợt rủi ro nhất (chất lượng IFC chưa kiểm), nên làm ngay sau khung. **Đã xong** (tile v26, e2e H–N qua; từ đợt sửa giao thông dưới đây, bản hiện hành là v28; số đo hiệu năng và giới hạn ở `Readme.Md`).
 
+Đợt 2 rút gọn (mục 7.10) **đã xong 2026-12-14**: tile **v42** có bảng công trình đặc biệt và nhãn nổi (102 nhãn, tụt khung hình/giây 0,4 % so với tắt nhãn), ảnh so cảnh dựng với ảnh vệ tinh ở 6 vị trí (`node scripts/so-anh/chup.mjs`, chờ chủ dự án duyệt); khoanh lại nhà xưởng theo ảnh để đợt sau.
+
 Đợt sửa giao thông theo thiết kế (mục 7.9) **đã xong 2026-12-13**: tile **v28**, mặt đường + hè theo `02_GiaoThong.ifc`, cây / bụi / đèn IFC bỏ trong nước và trên đường, bỏ xe chạy, sửa lệch toạ độ IFC 0,54 % (hệ cục bộ Python = hệ ellipsoid của cảnh); `scripts/do-giao-thong/kiem.mjs` đạt.
 
 ## 10. Ràng buộc

@@ -179,12 +179,17 @@ Từ v28 công tắc **Quy hoạch mặc định bật** (ở 3D cũng tải l�
 |---|---:|---:|---:|---:|
 | 3D toàn cảnh, mặc định (Quy hoạch bật) | 2.370 | 1,54 triệu | 26,1 (25,5–26,7) | 17,5 |
 | 3D, tắt Quy hoạch | 2.230 | — | 28,6 | — |
+| 3D, **bật nhãn** (v42, 9 nhãn trong khung ở toàn cảnh) | — | — | 26,1 (3 lượt: 25,3 / 26,1 / 26,1) | — |
+| 3D, **tắt nhãn** (v42) | — | — | 26,2 (3 lượt: 26,2 / 26,2 / 26,6) | — |
 | 3D, tắt bóng đổ | 1.385–1.468 | — | 37,6–39,1 (38,9) | — |
 | 3D, tắt lớp Nhà xưởng | 1.475–1.489 | — | 28,8–30,6 (29,5) | — |
 | **Ngầm**, 7 mạng đã làm, tắt Quy hoạch (bóng tắt) | 1.102 | 1,10 triệu | **34,3** (34,7) | 26,2 |
 | **Ngầm + Quy hoạch** (mặc định), 15 lớp (bóng tắt) | 1.576 | 1,47 triệu | **26,7** (27,6) | 20,9 |
 | Ngầm + Quy hoạch, ép bật bóng (so sánh) | 2.627 | 2,48 triệu | 18,1 (21,3) | 14,6 |
 | Về 3D sau khi rời Ngầm (bóng bật lại) | 2.221 | 1,46 triệu | 27,1 (26,6) | 17,4 |
+
+Nhãn nổi (v42, đo 2026-12-14, `fps3.mjs` xen kẽ bật / tắt 3 lượt, lấy trung vị): **bật 26,1, tắt 26,2 khung/giây → tụt 0,4 %** (yêu cầu ≤ 5 %, spec 7.10 điểm 2). Nhãn là phần tử DOM,
+chỉ đổi `transform` khi ma trận camera đổi, nên không thêm lệnh vẽ. Cùng đợt đo: Quy hoạch tắt 26,5, bóng tắt 37,5, nhà tắt 28,6.
 
 Đọc số: GPU tích hợp ở 2520×1080 chưa đạt 30 khung/giây ở 3D mặc định (bóng đổ chiếm gần 1/3 thời gian khung hình); Ngầm 7 mạng 34,3, Ngầm + Quy hoạch (nay là mặc định) 26,7.
 Đợt sửa giao thông gần như không đổi hiệu năng: số tam giác giảm (bỏ vỉa hè tự sinh và gần 4.200 cây, bụi, đèn trong nước / trên đường; mặt đường IFC thêm 14.448 tam giác),
@@ -238,6 +243,21 @@ Hai điểm nền: Cổng chính = chỗ tim 0 cắt `nen.ranh`, phía đầu m�
 (nhiều đoạn → đoạn dài nhất). Ở dữ liệu `songkhoai` tim 0 chạy trong khe ~20 m giữa 4 mảnh ranh nên không cắt ranh thô: bộ lập dùng bao lồi của ranh
 (Cổng chính 106.796764, 20.988509; Trục chính 106.824218, 20.974861). Lệch thì sửa tay `diem` trong tệp.
 
+## Nhãn nổi và so ảnh vệ tinh
+
+Từ tile **v42** trang xem có lớp nhãn (`src/xem/nhan.js`, dữ liệu `nhan.json` cạnh `meta.json`, 102 nhãn: 12 công trình đặc biệt + Trục chính + Cổng chính + 88 lô công nghiệp):
+chấm màu theo công năng và hộp chữ nổi trên cảnh. Nhãn công trình / trục / cổng hiện ở mọi khoảng cách (chồng thì công trình thắng), nhãn lô công nghiệp chỉ hiện khi camera cách < 800 m;
+ở chế độ Ngầm và Mặt cắt chỉ có nhãn công trình. Bấm nhãn bay tới điểm đó. Công tắc **Nhãn** trong "Lớp hiển thị", mặc định bật. Bản dựng cũ (≤ v40) không có `nhan.json`: trang chạy như trước, chỉ không có nhãn.
+
+So ảnh cảnh dựng với ảnh vệ tinh (spec 7.10 điểm 3), cần `dist/`, `data/` và Internet (nền vệ tinh Esri tải trực tiếp; ngoại tuyến thì ảnh vệ tinh trống):
+
+```bash
+node scripts/so-anh/chup.mjs     # → tests/out/so-anh.html + 12 ảnh tests/out/so-anh-<k>-{canh,ve-tinh}.png (không vào git)
+```
+
+6 vị trí: toàn cảnh, Cổng chính (toạ độ `diem` của bảng công trình đặc biệt), cụm XLNT HT-04, trạm biến áp HT-08, trục chính đoạn giữa, khu xưởng CN-L-12. Mỗi vị trí hai ảnh: cảnh đầy đủ (kèm nhãn) và chỉ nền vệ tinh
+(mọi lớp tile và nhãn ẩn). Mở `tests/out/so-anh.html` để xem từng hàng hai ảnh cạnh nhau.
+
 ## Tiến độ
 
 | Đợt | Nội dung | Trạng thái |
@@ -245,7 +265,7 @@ Hai điểm nền: Cổng chính = chỗ tim 0 cắt `nen.ranh`, phía đầu m�
 | 0 | Khung dự án, hai màn Tổng quan và Đất đai trên tile v18 | Xong |
 | 1 | IFC → 7 mạng ngầm, cao độ mặt đất, cây và đèn theo IFC, bốn chế độ nhìn 2D / 3D / Ngầm / Mặt cắt | **Xong** (tile v26, e2e A–N) |
 | 1b | Giao thông theo IFC thiết kế (mặt đường, hè; hào + dải cỏ giữa khoét), cây / bụi / đèn bỏ trong nước và trên đường, bỏ xe chạy, sửa lệch toạ độ IFC 0,54 % | **Xong** (tile v28) |
-| 2 | Nhà xưởng và công trình đặc biệt khoanh lại theo ảnh vệ tinh | Chưa làm |
+| 2 (rút gọn) | Bảng công trình đặc biệt, nhãn nổi, so ảnh vệ tinh 6 vị trí (khoanh lại nhà xưởng chưa làm) | **Xong** (tile v42) |
 | 3 | Cấp điện, Cấp nước, Thoát nước, Xử lý nước thải | Chưa làm |
 | 4 | Khách hàng, Môi trường, An ninh, Giao thông, Tài sản | Chưa làm |
 | 5 | Kịch bản demo, số liệu "trực tiếp", hiệu năng | Chưa làm |
