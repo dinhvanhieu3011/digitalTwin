@@ -150,7 +150,7 @@ Cờ của bộ dựng (`server/tiles/worker.mjs`):
 | `--du-an <mã>` | Dự án trong `data/du-an/` (bắt buộc) |
 | `--giu <n>` | Số bản tile giữ lại (mặc định 3; dữ liệu thật dùng `--giu 30`) |
 | `--data <thư mục>` | Thư mục dữ liệu (mặc định `data`, hoặc `SABAN_DATA`) |
-| `--khong-xuong-mau` | Tắt 60 xưởng mẫu tự điền |
+| `--khong-xuong-mau` | Tắt xưởng mẫu tự điền (`nguon: demo-tu-dong`; dữ liệu `songkhoai` 80: 63 cũ + 17 lô lấp; `hien-trang-lo.json` cũng bỏ các lô đó) |
 | `--khong-cay-uoc-tinh` | Tắt cây ước tính dọc đường (chỉ còn cây IFC) |
 | `--khong-bien-the-mai` | Tắt biến thể màu mái |
 
@@ -183,6 +183,8 @@ Từ v28 công tắc **Quy hoạch mặc định bật** (ở 3D cũng tải l�
 | 3D, **tắt nhãn**, toàn cảnh (v42) | — | — | 26,9 (26,8 / 26,9 / 26,9) | — |
 | 3D, **bật nhãn**, bay gần dãy lô CN-L (600 m, nghiêng 70°, 5 nhãn hiện) | — | — | 11,8 (6 lượt: 10,7–13,7) | — |
 | 3D, **tắt nhãn**, cùng góc | — | — | 11,3 (6 lượt: 9,3–13,6) | — |
+| 3D toàn cảnh, mặc định (**v43**, +17 công trình lấp lô) | — | — | **24,2** (nhãn bật 24,9 / tắt 25,0; v42: 26,1 / 26,8 → −7–8 %) | — |
+| 3D, bay gần dãy lô CN-L (v43) | — | — | **11,1** (v42: 11,8) | — |
 | 3D, tắt bóng đổ | 1.385–1.468 | — | 37,6–39,1 (38,9) | — |
 | 3D, tắt lớp Nhà xưởng | 1.475–1.489 | — | 28,8–30,6 (29,5) | — |
 | **Ngầm**, 7 mạng đã làm, tắt Quy hoạch (bóng tắt) | 1.102 | 1,10 triệu | **34,3** (34,7) | 26,2 |
@@ -194,6 +196,9 @@ Nhãn nổi (v42, đo 2026-12-14, `fps3.mjs`: xen kẽ bật / tắt, đảo th�
 toàn cảnh **bật 26,8, tắt 26,9 khung/giây → tụt 0,4 %**; bay gần dãy lô CN-L **bật 11,8, tắt 11,3 → −4,4 %** (trong nhiễu đo ±2 fps: ở góc nặng này khung hình ~11 fps dao động lớn hơn mọi chênh do nhãn, nên con số này không chứng tỏ nhãn làm nhanh hơn).
 Yêu cầu ≤ 5 % (spec 7.10 điểm 2): toàn cảnh đạt (0,4 %); góc gần lô nằm trong nhiễu đo, không phân biệt được với 0. Nhãn là phần tử DOM, chỉ đổi `transform` khi ma trận camera đổi, nên không thêm lệnh vẽ.
 Cùng đợt đo (toàn cảnh): Quy hoạch tắt 27,1, bóng tắt 36,0, nhà tắt 27,7.
+
+**v43 (lấp 17 lô, 2026-12-14):** lớp `cong-trinh` nặng thêm 12,5 → 15,9 MB trên đĩa (17 GLB khớp lô, nhiều texture lặp); tổng GLB nạp ~445 MB trong trần bộ nhớ đệm chung 0,7 GB (còn ~255 MB dự trữ). Chỉ lớp `lo` có bộ nhớ đệm riêng và cảnh báo khi bị từ chối; các lớp khác (kể cả `cong-trinh`) dùng bộ nhớ đệm chung **không có chốt chặn** — thêm công trình nữa thì phải đo lại `stats.refused`.
+**Việc phải làm trước buổi demo:** đo lại trên M1 Pro (đoạn mã dưới; mục tiêu ≥ 50 khung/giây); nếu thấp thì cắt / chia sẻ texture lặp trong GLB khớp lô (~90 MB).
 
 Đọc số: GPU tích hợp ở 2520×1080 chưa đạt 30 khung/giây ở 3D mặc định (bóng đổ chiếm gần 1/3 thời gian khung hình); Ngầm 7 mạng 34,3, Ngầm + Quy hoạch (nay là mặc định) 26,7.
 Đợt sửa giao thông gần như không đổi hiệu năng: số tam giác giảm (bỏ vỉa hè tự sinh và gần 4.200 cây, bụi, đèn trong nước / trên đường; mặt đường IFC thêm 14.448 tam giác),
@@ -249,7 +254,7 @@ Hai điểm nền: Cổng chính = chỗ tim 0 cắt `nen.ranh`, phía đầu m�
 
 ## Lấp lô xây dựng trống
 
-Từ tile **v43** 17 lô xây dựng trước đây trống (CN-L-01/03/04, CN-M-03/07, CN-S-09…12, CN-XL-01…04, HT-03, HT-05, CC-02, CC-03) có công trình 3D minh hoạ khớp lô (spec 7.11, `scripts/lap-lo/lap-lo-trong.mjs`). Thẻ "Thông tin lô đất" của các lô này có nhóm **Hiện trạng**: "Công trình: minh hoạ theo quy hoạch", "Mặt bằng: đã san lấp | chưa giải phóng mặt bằng". Dữ liệu: `hien-trang-lo.json` cạnh `meta.json` (`{ <mã lô>: 'da-san-lap' | 'chua-gpmb' }`, publish ghi từ `thuocTinh.hienTrang` của chỗ đặt); bản dựng cũ không có tệp → thẻ lô như trước. Bảng công trình đặc biệt có cột `hienTrang` tuỳ chọn; thêm cho dòng đã có mà không đụng tên chủ dự án sửa: `node scripts/dot-2/lap-cong-trinh-dac-biet.mjs --du-an songkhoai --cap-nhat-hien-trang`.
+Từ tile **v43** 17 lô xây dựng trước đây trống (CN-L-01/03/04, CN-M-03/07, CN-S-09…12, CN-XL-01…04, HT-03, HT-05, CC-02, CC-03) có công trình 3D minh hoạ khớp lô (spec 7.11, `scripts/lap-lo/lap-lo-trong.mjs`). Thẻ "Thông tin lô đất" của các lô này có nhóm **Hiện trạng**: "Công trình: minh hoạ theo quy hoạch", "Mặt bằng: đã san lấp | chưa giải phóng mặt bằng". Dữ liệu: `hien-trang-lo.json` cạnh `meta.json` (`{ <mã lô>: 'da-san-lap' | 'chua-gpmb' }`, publish ghi từ `thuocTinh.hienTrang` của các chỗ đặt lớp công trình **thật sự dựng** — `--khong-xuong-mau`, `cho-dat`, thiếu mẫu thì lô không có mục); bản dựng cũ không có tệp → thẻ lô như trước. Bảng công trình đặc biệt có cột `hienTrang` tuỳ chọn; thêm `hienTrang` và điền `moHinh` (đang null) cho dòng đã có mà không đụng tên chủ dự án sửa, không đổi gì thì không ghi lại: `node scripts/dot-2/lap-cong-trinh-dac-biet.mjs --du-an songkhoai --cap-nhat-hien-trang`.
 
 Bộ nhớ đệm tile (3d-tiles-renderer, trần mặc định 0,4 GB dùng chung mọi lớp): từ v43 tile dùng ~445 MB nên `src/xem/main.js` nâng trần các lớp chung lên 0,7 GB và cho lớp `lo` bộ nhớ đệm riêng (không bị lớp khác chiếm chỗ). Ô nào bị từ chối vì đầy được đếm ở `xem.tiles.<lớp>.stats.refused` (> 0 = đang thiếu bộ nhớ đệm; riêng lớp lô, không có lô nào nạp mà `refused > 0` thì console in `lớp lô: … LRU từ chối`). Kiểm: `Object.values(xem.tiles).map(t => t?.stats.refused)` và `xem.tiles['tat-ca'].lruCache.cachedBytes`; e2e phần B kiểm lớp lô nạp được và `refused === 0`.
 

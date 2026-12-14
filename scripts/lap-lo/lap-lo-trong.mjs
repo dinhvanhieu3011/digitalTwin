@@ -65,7 +65,7 @@ async function main() {
   const kh = keHoachLapLo({ duAn: canh.duAn, lo: canh.lo, congTrinh: canh.congTrinh }, canh.thuVien);
   console.log(`Dự án ${duAn}: ${canh.lo.length} lô, ${canh.congTrinh.length} chỗ đặt (rev ${canh.revCongTrinh}), ${canh.thuVien.length} mẫu (rev ${canh.revThuVien}).`);
   console.log(`Kế hoạch: ${kh.length} lô trống${chayThu ? ' (chạy thử — không ghi)' : ''}.`);
-  for (const k of kh) console.log(`  ${k.ma.padEnd(9)} ${k.hienTrang || '—'.padEnd(9)} ${k.tries.join(' → ')}`);
+  for (const k of kh) console.log(`  ${k.ma.padEnd(9)} ${k.hienTrang || '—'.padEnd(9)} ${k.lyDo ? `BỎ — ${k.lyDo}` : k.tries.join(' → ')}`);
   if (!kh.length) return;
 
   const proj = makeEllipsoidProjection(canh.duAn.goc.lat, canh.duAn.goc.lon);
@@ -79,6 +79,7 @@ async function main() {
   const ngayNhap = new Date().toISOString();
   const ketQua = [], glb = [], bang = [];
   for (const job of kh) {
+    if (job.lyDo) { bang.push({ ma: job.ma, hienTrang: job.hienTrang, bo: job.lyDo }); continue; }
     const ll = lotToLocal(lotById.get(job.loId), proj);
     if (!ll?.rings.length) { bang.push({ ma: job.ma, hienTrang: job.hienTrang, bo: 'lô rỗng' }); continue; }
     const f = await khop(job, ll, roads, canh.thuVien, docMau);
@@ -112,11 +113,22 @@ async function main() {
     try { await fs.access(abs); console.log(`  bản lưu đã có, giữ nguyên: ${dst}`); } catch { await fs.copyFile(path.resolve(data, rel), abs); console.log(`  đã lưu ${dst}`); }
   };
   const relCt = `du-an/${duAn}/cong-trinh.json`, relTv = 'mo-hinh/thu-vien.json';
+  // rev đọc lúc đầu (khớp mất ~ vài phút): ai đó (máy chủ, người dùng) sửa trong lúc chạy thì dừng, không ghi đè
+  const revNay = async rel => { const d = await store.readJsonSafe(rel); return Number.isFinite(d?.rev) ? d.rev : 0; };
+  const [rc, rt] = [await revNay(relCt), await revNay(relTv)];
+  if (rc !== canh.revCongTrinh || rt !== canh.revThuVien) {
+    console.error(`DỪNG: dữ liệu đổi trong lúc chạy (cong-trinh rev ${canh.revCongTrinh} → ${rc}, thu-vien rev ${canh.revThuVien} → ${rt}). Chưa ghi gì; chạy lại.`);
+    process.exit(1);
+  }
   await bakOf(relCt); await bakOf(relTv);
   const moi = ganVaoDuLieu({ congTrinh: { rev: canh.revCongTrinh, ct: canh.congTrinh }, thuVien: { rev: canh.revThuVien, mh: canh.thuVien } }, ketQua);
   for (const g of glb) await store.writeBytes(`mo-hinh/${g.sha}.glb`, g.buf);
   await store.writeJson(relTv, moi.thuVien);
   await store.writeJson(relCt, moi.congTrinh);
+  // nhật ký dự án (cùng dạng ct.loat của máy chủ): một dòng liệt kê id chỗ đặt đã thêm
+  const idCu = new Set(canh.congTrinh.map(c => c.id));
+  const themId = moi.congTrinh.ct.filter(c => !idCu.has(c.id)).map(c => c.id);
+  await store.appendLog(duAn, { lenh: 'ct.loat', du_lieu: { them: themId, nguon: 'scripts/lap-lo/lap-lo-trong.mjs', rev: moi.congTrinh.rev } });
   console.log(`Đã ghi: ${moi.congTrinh.ct.length - canh.congTrinh.length} chỗ đặt (rev ${moi.congTrinh.rev}), ${moi.thuVien.mh.length - canh.thuVien.length} mẫu (rev ${moi.thuVien.rev}), ${glb.length} GLB.`);
 }
 

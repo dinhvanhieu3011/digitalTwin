@@ -252,8 +252,20 @@ test('CLI --cap-nhat-hien-trang: chỉ thêm hienTrang cho dòng có chỗ đặ
   await fs.writeFile(f, JSON.stringify(cu));
   await run(process.execPath, [cli, '--du-an', 'mau', '--data', root, '--cap-nhat-hien-trang']);
   const sau = JSON.parse(await fs.readFile(f, 'utf8'));
-  assert.deepEqual(sau.congTrinh[0], { ...cu.congTrinh[0], hienTrang: 'chua-gpmb' });
+  // HT-03: moHinh null + lô nay có chỗ đặt → điền moHinh của chỗ đặt; tên chủ dự án sửa giữ nguyên
+  assert.deepEqual(sau.congTrinh[0], { ...cu.congTrinh[0], moHinh: 'mh-y', hienTrang: 'chua-gpmb' });
   assert.deepEqual(sau.congTrinh[1], cu.congTrinh[1]);
   assert.equal(sau.ghiChu, 'x');
   assert.equal(sau.congTrinh.length, 2);
+  // chạy lại: không có gì đổi → không ghi lại tệp
+  const m0 = (await fs.stat(f)).mtimeMs;
+  await new Promise(r => setTimeout(r, 30));
+  const out = await run(process.execPath, [cli, '--du-an', 'mau', '--data', root, '--cap-nhat-hien-trang']);
+  assert.match(out.stdout, /không có gì đổi/);
+  assert.equal((await fs.stat(f)).mtimeMs, m0);
+  // tệp sai cấu trúc → thoát mã 2, không ghi
+  const hong = JSON.stringify({ congTrinh: [{ ma: 'HT-03', ten: 'x', congNang: 'la', moHinh: null, nguon: 'minh-hoa' }], diem: [] });
+  await fs.writeFile(f, hong);
+  await assert.rejects(run(process.execPath, [cli, '--du-an', 'mau', '--data', root, '--cap-nhat-hien-trang']), e => e.code === 2 && /congNang/.test(e.stderr));
+  assert.equal(await fs.readFile(f, 'utf8'), hong);
 });

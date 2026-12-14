@@ -271,10 +271,6 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
     const dsNhan = lapNhan({ lo: canh.lo, bang: bangCt, proj, caoDoLo });
     await fs.writeFile(path.join(tmp, 'nhan.json'), JSON.stringify({ phienBan: 1, nhan: dsNhan }));
     log(`nhãn: ${dsNhan.length}`);
-    // hiện trạng mặt bằng của lô được lấp bằng công trình minh hoạ (spec 7.11): { <mã lô>: 'da-san-lap' | 'chua-gpmb' } cho thẻ lô
-    const hienTrangLo = hienTrangTheoLo(canh.congTrinh);
-    await fs.writeFile(path.join(tmp, 'hien-trang-lo.json'), JSON.stringify(hienTrangLo));
-    log(`hiện trạng lô: ${Object.keys(hienTrangLo).length}`);
     let boQua = 0;
     const readModel = async file => {
       try { return await store.readBytes(`mo-hinh/${file}`); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
@@ -284,6 +280,11 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
       log: m => { if (String(m).startsWith(SKIP_PREFIX)) boQua++; log(m); },
     });
     if (ct) layers['cong-trinh'] = ct;
+    // hiện trạng mặt bằng của lô được lấp bằng công trình minh hoạ (spec 7.11): { <mã lô>: 'da-san-lap' | 'chua-gpmb' } cho thẻ lô.
+    // Chỉ tính chỗ đặt lớp công trình thật sự dựng (không phải 'cho-dat', không bị --khong-xuong-mau, không thiếu mẫu): thẻ không được nói có nhà khi cảnh không có.
+    const hienTrangLo = hienTrangTheoLo(ct?.daDung ?? []);
+    await fs.writeFile(path.join(tmp, 'hien-trang-lo.json'), JSON.stringify(hienTrangLo));
+    log(`hiện trạng lô: ${Object.keys(hienTrangLo).length}`);
     let haTang = null;
     if (haTangDoc) {
       const ht = await buildHaTangLayers(haTangDoc, { outDir: tmp, caoDoGoc });

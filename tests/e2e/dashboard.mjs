@@ -123,6 +123,7 @@ try {
     const timDuoc = await page.waitForFunction(m => !!window.xem.lo3d.tim(m), maLap, { timeout: 240_000 }).then(() => true, () => false);
     check(timDuoc, `lô lấp ${maLap} (hien-trang-lo.json) chọn được trong lớp lô`);
   }
+  const bangHt = maLap ? await page.evaluate(() => fetch('/3d/songkhoai/hien-trang-lo.json').then(x => x.json())) : {};
   await settle(page);
   const chuB = await chu(page);
   for (const c of CAM) check(!chuB.includes(c), `Đất đai: không chứa "${c}"`);
@@ -139,6 +140,28 @@ try {
   await settle(page);
   check((await chu(page)).includes(`Lô ${ma}`), `bảng Thông tin lô hiện "Lô ${ma}"`);
   check(new URL(page.url()).searchParams.get('phan-he') === 'dat-dai', 'địa chỉ giữ ?phan-he=dat-dai');
+  // thẻ lô: lô được lấp có nhóm "Hiện trạng" (theo hien-trang-lo.json); lô không được lấp không có
+  if (maLap) {
+    const nhan = { 'da-san-lap': 'đã san lấp', 'chua-gpmb': 'chưa giải phóng mặt bằng' }[bangHt[maLap]];
+    await page.evaluate(m => window.xem.cauNoi.lenh.chonLo(m), maLap);
+    await page.waitForFunction(m => window.xem.cauNoi.get().loChon?.ma === m, maLap, { timeout: 30_000 });
+    await settle(page);
+    const chuLap = await page.evaluate(() => document.querySelector('.db-li')?.textContent ?? ''); // textContent: không bị text-transform của CSS
+    check(chuLap.includes(`Lô ${maLap}`) && chuLap.includes('Hiện trạng') && chuLap.includes(nhan), `thẻ lô lấp ${maLap}: nhóm "Hiện trạng" + "${nhan}"`);
+    const khac = await page.evaluate(b => ['CN-S-01', 'CN-M-01', 'HT-01'].find(m => !(m in b) && window.xem.lo3d.tim(m)) ?? null, bangHt);
+    check(!!khac, 'có lô không được lấp để so (CN-S-01 / CN-M-01 / HT-01)');
+    if (khac) {
+      await page.evaluate(m => window.xem.cauNoi.lenh.chonLo(m), khac);
+      await page.waitForFunction(m => window.xem.cauNoi.get().loChon?.ma === m, khac, { timeout: 30_000 });
+      await settle(page);
+      const chuKhac = await page.evaluate(() => document.querySelector('.db-li')?.textContent ?? '');
+      check(chuKhac.includes(`Lô ${khac}`) && !chuKhac.includes('Hiện trạng') && !chuKhac.includes('chưa giải phóng mặt bằng'), `thẻ lô ${khac} (không lấp): không có nhóm "Hiện trạng"`);
+    }
+    // trả lô đang chọn về lô của thẻ (phần E kiểm lô chọn còn nguyên sau khi đổi cỡ cửa sổ)
+    await page.evaluate(m => window.xem.cauNoi.lenh.chonLo(m), ma);
+    await page.waitForFunction(m => window.xem.cauNoi.get().loChon?.ma === m, ma, { timeout: 30_000 });
+    await settle(page);
+  }
   await page.screenshot({ path: path.join(OUT, 'dashboard-dat-dai.png'), timeout: 240_000 });
 
   // ---------- E. đổi cỡ cửa sổ qua ngưỡng 1600 px ----------

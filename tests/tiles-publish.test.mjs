@@ -106,6 +106,29 @@ test('hien-trang-lo.json: { <mã lô>: hienTrang } từ chỗ đặt có thuocTi
   assert.deepEqual(await readJson(path.join(r.dir, 'hien-trang-lo.json')), { 'CN-L-03': 'da-san-lap', 'CN-XL-01': 'chua-gpmb' });
 });
 
+test('hien-trang-lo.json: chỉ lô có chỗ đặt thật sự được dựng (xuongMau: false, cho-dat, thiếu mẫu → không có)', async () => {
+  const root = await makeProject({ ct: false });
+  const dir = path.join(root, 'du-an', 'mau');
+  const duAn = await readJson(path.join(dir, 'du-an.json'));
+  const ct = (id, lo, extra = {}, tt = {}) => ({ id, moHinh: 'mh-1', lon: duAn.goc.lon, lat: duAn.goc.lat, z: 0, xoay: 0, tiLe: 1, trangThai: 'da-dat', thuocTinh: { lo, hienTrang: 'da-san-lap', ...tt }, ...extra });
+  await fs.writeFile(path.join(dir, 'cong-trinh.json'), JSON.stringify({ rev: 1, ct: [
+    ct('a', 'CN-L-03', {}, { nguon: 'demo-tu-dong' }), ct('b', 'CN-L-04', { trangThai: 'cho-dat' }), ct('c', 'CN-M-03', { moHinh: 'mh-mat' }), ct('d', 'CN-M-07'),
+  ] }));
+  const logs = [];
+  const r = await buildProject({ engineBuildings: true, dataRoot: root, duAn: 'mau', validate: ok, log: m => logs.push(m) });
+  assert.equal(r.loi, undefined, r.loi);
+  assert.deepEqual(await readJson(path.join(r.dir, 'hien-trang-lo.json')), { 'CN-L-03': 'da-san-lap', 'CN-M-07': 'da-san-lap' });
+  assert.ok(logs.includes('hiện trạng lô: 2'));
+  const r2 = await buildProject({ engineBuildings: true, dataRoot: root, duAn: 'mau', validate: ok, xuongMau: false });
+  assert.equal(r2.loi, undefined, r2.loi);
+  assert.deepEqual(await readJson(path.join(r2.dir, 'hien-trang-lo.json')), { 'CN-M-07': 'da-san-lap' });
+  // không chỗ đặt nào dựng được → {}
+  await fs.writeFile(path.join(dir, 'cong-trinh.json'), JSON.stringify({ rev: 2, ct: [ct('a', 'CN-L-03', {}, { nguon: 'demo-tu-dong' })] }));
+  const r3 = await buildProject({ engineBuildings: true, dataRoot: root, duAn: 'mau', validate: ok, xuongMau: false });
+  assert.equal(r3.loi, undefined, r3.loi);
+  assert.deepEqual(await readJson(path.join(r3.dir, 'hien-trang-lo.json')), {});
+});
+
 test('(a) dựng thành công: v1/, con trỏ, meta đủ trường, tat-ca đúng các lớp có mặt', async () => {
   const root = await makeProject();
   const logs = [];

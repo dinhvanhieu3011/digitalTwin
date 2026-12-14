@@ -61,6 +61,18 @@ test('mẫu thiếu trong thư viện bị bỏ khỏi tries', () => {
   assert.deepEqual(kh.find(k => k.ma === 'CN-XL-01').tries, ['Xưởng mẫu L', 'Xưởng mẫu M', 'Xưởng mẫu S']);
 });
 
+test('lô không có mẫu nào trong thư viện: trả về kèm lyDo, không bỏ im lặng', () => {
+  const kh = keHoachLapLo(canh, tv.filter(a => a.ten !== 'Trạm bơm nước thô'));
+  assert.equal(kh.length, 17);
+  const ht03 = kh.find(k => k.ma === 'HT-03');
+  assert.deepEqual(ht03.tries, []);
+  assert.match(ht03.lyDo, /^thiếu mẫu/);
+  assert.match(ht03.lyDo, /Trạm bơm nước thô/);
+  assert.equal(ht03.hienTrang, 'chua-gpmb');
+  assert.ok(!('quyTac' in ht03));
+  assert.ok(kh.filter(k => k.ma !== 'HT-03').every(k => !k.lyDo && k.tries.length));
+});
+
 const ketQuaOf = k => ({
   ma: k.ma, loId: k.loId, quyTac: k.quyTac, hienTrang: k.hienTrang, mauGoc: 'Xưởng mẫu S (100×150 m)', anh: 'anh0.png',
   sha: createHash('sha256').update(k.ma).digest('hex'), bytes: 1000, bbox: { x: 2, y: 3, z: 4, min: [-1, -3, -2], max: [1, 0, 2] },

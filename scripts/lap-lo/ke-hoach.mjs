@@ -1,5 +1,5 @@
 // Kế hoạch lấp lô xây dựng trống (hàm thuần — không đọc/ghi tệp). CLI: lap-lo-trong.mjs.
-//   keHoachLapLo(canh, thuVien, { hienTrang }) → [{ ma, loId, tries, hienTrang, quyTac }]
+//   keHoachLapLo(canh, thuVien, { hienTrang }) → [{ ma, loId, tries, hienTrang, quyTac }]; lô không có mẫu nào trong thư viện: { ma, loId, tries: [], hienTrang, lyDo } (không quyTac)
 //   ganVaoDuLieu({ congTrinh, thuVien }, ketQua) → { congTrinh', thuVien' } (chỉ thêm; không đụng mục cũ)
 import { createHash } from 'node:crypto';
 import { factoryClassesFor, FACTORY_TEMPLATES, assetByName, fittedName } from './fit-template-lib.mjs';
@@ -36,8 +36,10 @@ export function keHoachLapLo(canh, thuVien, { hienTrang = HIEN_TRANG } = {}) {
     const ma = String(l.ma ?? '');
     const ten = MAU_DAC_BIET[ma] ? [MAU_DAC_BIET[ma]] : factoryClassesFor(ma).map(c => FACTORY_TEMPLATES[c]);
     const tries = ten.filter(t => assetByName(thuVien, t));
-    if (!tries.length) continue;
-    out.push({ ma, loId: l.id, tries, ...(hienTrang[ma] ? { hienTrang: hienTrang[ma] } : {}), quyTac: quyTacOf(ma, tries[0]) });
+    const ht = hienTrang[ma] ? { hienTrang: hienTrang[ma] } : {};
+    // không có mẫu nào trong thư viện: vẫn trả về (tries rỗng + lyDo) để CLI báo, không bỏ lô im lặng
+    if (!tries.length) { out.push({ ma, loId: l.id, tries: [], ...ht, lyDo: `thiếu mẫu trong thư viện: ${ten.join(', ') || 'không có mẫu nào cho lô này'}` }); continue; }
+    out.push({ ma, loId: l.id, tries, ...ht, quyTac: quyTacOf(ma, tries[0]) });
   }
   return out.sort((a, b) => (a.ma < b.ma ? -1 : a.ma > b.ma ? 1 : 0));
 }

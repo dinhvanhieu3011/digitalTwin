@@ -477,7 +477,7 @@ async function encodeLeaf(units, { bienThe = true } = {}) {
  * chỗ đặt, theo thứ tự `canh.congTrinh`. Mỗi tệp mẫu chỉ đọc một lần.
  * `caoDoLo` (Map<mã lô, yCanh>, tuỳ chọn): chỗ đặt thuộc lô có trong bảng luôn đặt ở z + yCanh (z là độ lệch so với mặt lô).
  * Thuộc tính mỗi chỗ đặt (STRING): ma_cho_dat, ma_mo_hinh, ten_mo_hinh, loai (loaiOf của mẫu).
- * → LayerInfo { dir, bytes, files, box, tiles } | null (không chỗ đặt hợp lệ; không tạo thư mục).
+ * → LayerInfo { dir, bytes, files, box, tiles, daDung } | null (không chỗ đặt hợp lệ; không tạo thư mục). daDung = các chỗ đặt đã dựng thật (nguồn của hien-trang-lo.json).
  * Một lá vượt MAX_LEAF_BYTES → ném lỗi nêu mã chỗ đặt (lá chỉ một chỗ: chính mẫu đó quá lớn).
  * `bienTheMai` (mặc định true): mái `roof_white` nhận một trong MAU_MAI.length màu theo băm mã chỗ đặt (task 10); false → như cũ.
  * `xuongMau` (mặc định true): false → bỏ chỗ đặt `thuocTinh.nguon === 'demo-tu-dong'` (60 xưởng mẫu tự điền).
@@ -549,8 +549,9 @@ export async function buildCongTrinhLayer(canh, { proj, readModel, outDir, log =
     }
     return r;
   };
-  return writeLayer([source], {
+  const info = await writeLayer([source], {
     bounds: { min: [x0, y0], max: [x1, y1] }, dir: path.join(outDir, 'cong-trinh'),
     refine: 'REPLACE', coarseSize: 2 * LEAF_SIZE, encode,
   });
+  return { ...info, daDung: units.map(u => u.ct) };
 }
