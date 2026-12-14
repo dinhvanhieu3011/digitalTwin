@@ -327,9 +327,23 @@ function timDuongXY(duong, proj) {
 }
 
 /** Các đa giác (mỗi cái [vành ngoài, lỗ…]) của kênh: viên thuốc nếu có, không thì cả lô. */
-const polyKenh = k => (k.vien ? [k.vien] : k.rings);
+const polyKenh = k => k.vung ?? (k.vien ? [k.vien] : k.rings);
 
 const dongVanh = r => (r.length && r[0][0] === r[r.length - 1][0] && r[0][1] === r[r.length - 1][1] ? r : [...r, r[0]]);
+
+/** Trừ gonHao (MultiPolygon polygon-clipping, vành đóng) khỏi các đa giác `polys` ([[vành ngoài, lỗ…]…], vành mở) — chỉ các mảnh gon có bbox giao; → cùng dạng, vành mở. */
+function truGonKhoiDaGiac(polys, gon) {
+  if (!gon?.length) return polys;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of polys) for (const [x, y] of p[0]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const gan = gon.filter(poly => {
+    let a0 = Infinity, b0 = Infinity, a1 = -Infinity, b1 = -Infinity;
+    for (const [x, y] of poly[0]) { if (x < a0) a0 = x; if (x > a1) a1 = x; if (y < b0) b0 = y; if (y > b1) b1 = y; }
+    return a0 <= x1 && a1 >= x0 && b0 <= y1 && b1 >= y0;
+  });
+  if (!gan.length) return polys;
+  return safeOp('difference', polys.map(p => p.map(dongVanh)), gan).map(poly => poly.map(r => r.slice(0, -1))).filter(poly => poly[0]?.length >= 3);
+}
 
 /** Trừ phần lô kênh ngoài viên thuốc (k.rings − k.vien) khỏi các vùng nước có bbox giao lô; giữ mọi khoá khác của mục nước. */
 function truNuocNgoaiVien(waterAreas, k) {
@@ -391,6 +405,8 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
     // mỗi kênh bo nửa tròn hai đầu (spec 7.9 điểm 4d): k.vien = [vành viên thuốc] trong lô (null → giữ nguyên lô); phần lô ngoài viên thuốc không có nước, mặt đường lấp
     const timLines = timDuongXY(canh.nen?.duong, proj);
     for (const k of kenhGiua) k.vien = vienThuocKenh(k.rings, timLines);
+    // hành lang hào trục chính (M.gonHao): kênh vắt mép hào không được thò nước / khoét ra ngoài hào — phần đó là mặt đường; k.vung = đa giác kênh sau khi trừ
+    for (const k of kenhGiua) k.vung = truGonKhoiDaGiac(k.vien ? [k.vien] : k.rings, M.gonHao);
     const nuocAn = new Set(canh.duAn?.hienTrang?.nuocAn || []);
     // lô kênh đang hiện: nước theo đúng đa giác lô (planLandUse) → trừ phần lô ngoài viên thuốc
     let waterAreas = osm.waterAreas;

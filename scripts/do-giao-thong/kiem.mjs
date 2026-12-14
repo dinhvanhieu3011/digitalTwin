@@ -4,6 +4,7 @@
 //  (b) tổng diện tích tam giác mesh 'Đường thiết kế' có trọng tâm trong M.daiGiua.nuoc ∪ kênh giữa đường < 1 m²;
 //  (d) không có điểm nước (osm.waterAreas mà bộ dựng truyền cho composeStatic) nằm trong lô kênh giữa đường mà ngoài viên thuốc k.vien (lưới 1 m;
 //      bỏ điểm trong hào trục chính M.daiGiua.nuoc — hào chồng lên lô là nước hợp lệ — và điểm cách mép lô < 0,5 m, nơi mảnh nước của lô kề chạm mép);
+//  (e) không có điểm nước (osm.waterAreas bộ dựng truyền cho composeStatic) nằm trong M.gonHao (hành lang ±12 m quanh hào trục chính trừ hào; lưới 1 m);
 //  (c) meta.giaoThong.khoetLoi === 0 trong meta.json của bản tile hiện hành.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -61,6 +62,19 @@ for (const k of r.kenhGiua) {
   }
 }
 
+// (e)
+let eThua = 0, eMau = 0;
+for (const poly of M.gonHao ?? []) {
+  const rings = poly.map(rg => rg.slice(0, -1));
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of rings[0]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  for (let x = Math.ceil(x0) + 0.5; x < x1; x++) for (let y = Math.ceil(y0) + 0.5; y < y1; y++) {
+    if (!pointInPolygon(x, y, rings)) continue;
+    eMau++;
+    if (trong(nuocThuc, x, y)) eThua++;
+  }
+}
+
 // (b)
 const hao = [...M.daiGiua.nuoc.filter(rings => rings?.[0]?.length).map(vung), ...kenh];
 const duong = (r.sources['duong-nuoc'] ?? []).find(s => s.name === 'Đường thiết kế');
@@ -84,11 +98,13 @@ console.log(`bản tile hiện hành: v${rev}`);
 console.log(`(a) đơn vị cay-den trong nước: ${trongNuoc} / ${tongCayDen} (${nuoc.length} vùng nước)`);
 console.log(`kênh giữa đường: ${r.kenhGiua.length} lô (${r.kenhGiua.map(k => k.ma).join(', ')}), bo tròn ${r.kenhGiua.filter(k => k.vien).length}`);
 console.log(`(d) điểm nước ngoài viên thuốc trong lô kênh: ${thua} / ${mauKenh} điểm mẫu 1 m`);
+console.log(`(e) điểm nước trong gonHao (${(M.gonHao ?? []).length} mảnh): ${eThua} / ${eMau} điểm mẫu 1 m`);
 console.log(`(b) diện tích tam giác 'Đường thiết kế' trọng tâm trong hào: ${dtTrongHao.toFixed(3)} m² / ${soTamGiac} tam giác (${hao.length} hào + kênh giữa)`);
 console.log(`(c) meta.giaoThong.khoetLoi: ${khoetLoi}`);
 const sai = [];
 if (trongNuoc !== 0) sai.push('(a)');
 if (thua !== 0) sai.push('(d)');
+if (eThua !== 0) sai.push('(e)');
 if (!duong || !(dtTrongHao < 1)) sai.push('(b)');
 if (khoetLoi !== 0) sai.push('(c)');
 if (sai.length) { console.error(`SAI: ${sai.join(' ')}`); process.exit(1); }

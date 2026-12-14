@@ -969,3 +969,32 @@ test('kênh giữa bo tròn (spec 7.9 điểm 4d): góc lô là mặt đường,
     assert.equal(trongNuoc(x0 + 5, 550), true, 'tâm lô có nước');
   }
 });
+
+test('kênh giữa vắt mép hào bo tròn: phần thò ra ngoài hào (hành lang ±12 m) là mặt đường lấp, không nước (spec 7.9 điểm 4d)', async () => {
+  const canh = await canhMau();
+  const { proj } = engineSources(canh);
+  const ln = (pts, p = {}) => ({ type: 'Feature', properties: p, geometry: { type: 'LineString', coordinates: pts.map(([x, y]) => proj.toLL(x, y)) } });
+  // trục chính tổng hợp như tests/engine-model.test.mjs: hào ±26, hộp vungBoNuoc ±40 → đầu hào bo tròn ở x ≈ 40
+  canh.nen.duong = { type: 'FeatureCollection', features: [ln([[-200, 0], [200, 0]], { logioi: 103 }), ln([[0, 0], [0, 150]], { logioi: 20 }), ln([[0, -150], [0, 0]], { logioi: 20 })] };
+  canh.nen.longDuong = { type: 'FeatureCollection', features: [1.5, 16.2, 17.2, 26, 27, 37.5].flatMap(y => [y, -y]).map(y => ln([[-210, y], [210, y]])) };
+  canh.nen.nuoc = { type: 'FeatureCollection', features: [] };
+  canh.lo = [];
+  const lo = (ma, y0, y1) => ({
+    id: 'lo-' + ma, ma, chiTieu: { phanLop: 'DAT_KHAC_Songsuoi_HT', loaiDat: 'Sông, kênh' },
+    geom: { type: 'Polygon', coordinates: [[[20, y0], [52, y0], [52, y1], [20, y1], [20, y0]].map(([a, b]) => proj.toLL(a, b))] },
+  });
+  canh.lo.push(lo('K-AN', 20, 30), lo('K-HIEN', -30, -20)); // vắt mép hào (y = ±26), thò quá đầu hào
+  canh.duAn.hienTrang = { dai: [{ tim: 0, loai: 'nuoc', lech: [-26, 26] }], vungBoNuoc: [[-40, -40, 40, 40]], nuocAn: ['lo:K-AN'] };
+  const phu = gtPhu(canh, -10, -60, 110, 60);
+  const r = engineSources(canh, { giaoThong: phu });
+  assert.deepEqual(r.kenhGiua.map(k => k.ma).sort(), ['K-AN', 'K-HIEN']);
+  const nuoc = r.osm.waterAreas.filter(w => !w.pool && w.rings?.[0]?.length >= 3);
+  const trongNuoc = (x, y) => nuoc.some(w => pointInPolygon(x, y, w.rings));
+  for (const sg of [1, -1]) {
+    for (const [x, y] of [[45, 28], [46, 22], [49, 25]]) {
+      assert.equal(trongNuoc(x, sg * y), false, `đuôi (${x}, ${sg * y}) không có nước`);
+      assert.equal(r.duongTai(x, sg * y), true, `đuôi (${x}, ${sg * y}) là mặt đường lấp`);
+    }
+  }
+  assert.equal(trongNuoc(100, 0), true, 'thân hào vẫn là nước');
+});

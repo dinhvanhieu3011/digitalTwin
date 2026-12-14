@@ -1,8 +1,8 @@
 // Hào nước giữa trục chính: mọi đầu mút luôn bo nửa hình tròn (bán kính = nửa bề rộng hào).
 // Mảnh nước của roadnet bị cắt vuông/xiên ở mặt ngã giao, hộp vungBoNuoc, đầu tim → thay bằng "viên thuốc" dọc tim lệch tâm.
 import { ensureCCW, ringCentroid, ringArea } from '../geo.js';
-import { offsetLine } from './roadnet-section.js';
-import { safeOp } from './flat.js';
+import { offsetLine, bandPieces } from './roadnet-section.js';
+import { safeOp, unionAll } from './flat.js';
 
 const MIN_SEG = 1e-6;
 
@@ -178,4 +178,57 @@ export function vienThuocKenh(lotRings, timLines, { soDoan = 12 } = {}) {
     const ring = big[0].slice(0, -1);
     return ring.length >= 3 && ring.every(q => Number.isFinite(q[0]) && Number.isFinite(q[1])) ? [ring] : null;
   } catch { return null; }
+}
+
+export const LE_HANH_LANG = 12; // m: hành lang quanh hào — ngoài mép hào mỗi bên; trong hành lang không có nước nào khác ngoài hào
+
+const dongV = r => (r.length && r[0][0] === r[r.length - 1][0] && r[0][1] === r[r.length - 1][1] ? r : [...r, r[0]]);
+const bboxMp = mp => {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const poly of mp) for (const [x, y] of poly[0]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return [x0, y0, x1, y1];
+};
+
+/**
+ * Phần hành lang quanh hào mà không phải hào: dải dọc tim từ lech lo − le tới hi + le, trừ hào cuối (đã bo tròn).
+ * @param tuyen [{ pts, lech: [lo, hi] }] như boCongHao;  @param hao [{ rings }] hào cuối
+ * @returns MultiPolygon polygon-clipping (vành đóng) — [] nếu không có tuyến / lỗi
+ */
+export function gonHaoCuaHanhLang(tuyen, hao, le = LE_HANH_LANG) {
+  try {
+    const bands = [];
+    for (const t of tuyen || []) {
+      if (!t || !Array.isArray(t.pts) || t.pts.length < 2 || !Array.isArray(t.lech)) continue;
+      const lo = Math.min(t.lech[0], t.lech[1]), hi = Math.max(t.lech[0], t.lech[1]);
+      if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi - lo <= 0) continue;
+      bands.push(...bandPieces(t.pts, lo - le, hi + le));
+    }
+    if (!bands.length) return [];
+    const corridor = unionAll(bands);
+    const haoMp = (hao || []).filter(w => w.rings?.[0]?.length >= 3).map(w => w.rings.map(dongV));
+    return haoMp.length ? safeOp('difference', corridor, haoMp) : corridor;
+  } catch { return []; }
+}
+
+/**
+ * Trừ gon khỏi các vùng nước (không đụng hồ bơi `pool`; chỉ vùng có bbox giao bbox của gon); giữ mọi khoá khác; mảnh rỗng bỏ.
+ * @param areas [{ rings, … }] (vành không đóng);  @param gon MultiPolygon polygon-clipping
+ */
+export function truGonKhoiNuoc(areas, gon) {
+  if (!gon?.length) return areas;
+  const [gx0, gy0, gx1, gy1] = bboxMp(gon);
+  const out = [];
+  for (const w of areas) {
+    const r0 = w.rings?.[0];
+    let giao = false;
+    if (!w.pool && r0?.length >= 3) {
+      let a0 = Infinity, b0 = Infinity, a1 = -Infinity, b1 = -Infinity;
+      for (const [x, y] of r0) { if (x < a0) a0 = x; if (x > a1) a1 = x; if (y < b0) b0 = y; if (y > b1) b1 = y; }
+      giao = a0 <= gx1 && a1 >= gx0 && b0 <= gy1 && b1 >= gy0;
+    }
+    if (!giao) { out.push(w); continue; }
+    const mp = safeOp('difference', [w.rings.map(dongV)], gon);
+    for (const poly of mp) if (poly[0]?.length >= 4) out.push({ ...w, rings: poly.map(r => r.slice(0, -1)) });
+  }
+  return out;
 }

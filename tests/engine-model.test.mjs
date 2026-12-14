@@ -254,3 +254,26 @@ test('linkDeadEnds: đầu cụt (mã null hoặc bậc 1) của lòng đã xây
   assert.ok(r.osmRoads[0].nodes.includes('link0'));
   assert.equal(osm[0].nodes.length, 2);
 });
+
+test('buildEngineModel: hành lang hào — nước khác thò ra ngoài đầu hào bo tròn bị gọn (gonHao); xa hành lang giữ', async () => {
+  const canh = await canhTrucHao({ vungBoNuoc: [[-40, -40, 40, 40]] });
+  const pj = makeEllipsoidProjection(canh.duAn.goc.lat, canh.duAn.goc.lon);
+  const rect = (x0, y0, x1, y1) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]].map(([x, y]) => pj.toLL(x, y))] } });
+  // dải hẹp chạy dọc mép hào (y 20–30, vắt mép 26) và thò quá đầu bo tròn; một ao xa hành lang (y 60–70 > 26 + 12)
+  canh.nen.nuoc = { type: 'FeatureCollection', features: [rect(20, 20, 52, 30), rect(100, 60, 110, 70)] };
+  const a = buildEngineModel(canh);
+  const inW = (x, y) => a.osm.waterAreas.some(w => !w.pool && pointInPolygon(x, y, w.rings));
+  assert.ok(inW(100, 0), 'tâm hào là nước');
+  assert.ok(!inW(45, 22), 'đuôi ngoài viên thuốc, trong hành lang: không nước');
+  assert.ok(!inW(45, 28), 'đuôi ngoài mép hào (vẫn trong ±12 m): không nước');
+  assert.ok(inW(105, 65), 'ao xa hành lang giữ');
+  assert.ok(a.gonHao && a.gonHao.length >= 1, 'trả gonHao');
+  const trongGon = (x, y) => a.gonHao.some(poly => pointInPolygon(x, y, poly));
+  assert.ok(trongGon(45, 22) && !trongGon(100, 0) && !trongGon(105, 65));
+  // không hienTrang.dai → không gonHao, không đổi
+  const c = await canhTrucHao({}); c.duAn.hienTrang = {};
+  c.nen.nuoc = canh.nen.nuoc;
+  const m = buildEngineModel(c);
+  assert.ok(!m.gonHao || m.gonHao.length === 0);
+  assert.ok(m.osm.waterAreas.some(w => pointInPolygon(45, 28, w.rings)), 'không dai: nước nen.nuoc giữ nguyên');
+});

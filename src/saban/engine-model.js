@@ -13,7 +13,7 @@ import { makeEllipsoidProjection } from './proj.js';
 import { makeSiteMask, polygonsXY } from './site-mask.js';
 import { buildRoadNet } from './roadnet.js';
 import { safeOp } from './flat.js';
-import { boCongHao } from './hao-bo-cong.js';
+import { boCongHao, gonHaoCuaHanhLang, truGonKhoiNuoc } from './hao-bo-cong.js';
 
 /** Đường OSM cấp quốc lộ / tỉnh lộ / huyện lộ (và nhánh nối) — luôn dựng dù nằm ngoài khu. */
 const MAJOR_OSM = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary',
@@ -227,8 +227,9 @@ export function buildEngineModel(canh, opts = {}) {
   };
   cutBoNuoc();
   // đầu hào luôn bo nửa tròn (bán kính = nửa bề rộng): thay mảnh hào bị cắt vuông/xiên bằng "viên thuốc" dọc tim — áp SAU haoLien và vungBoNuoc
-  if (net.waters.length && Array.isArray(duAn.hienTrang?.dai)) {
-    const tuyen = [];
+  const tuyenHao = [];
+  if (Array.isArray(duAn.hienTrang?.dai)) {
+    const tuyen = tuyenHao;
     for (const d of duAn.hienTrang.dai) {
       const kind = d && (d.loai ?? d.kind);
       if (kind !== 'nuoc') continue;
@@ -244,8 +245,10 @@ export function buildEngineModel(canh, opts = {}) {
         if (pts.length >= 2) tuyen.push({ pts, lech });
       }
     }
-    if (tuyen.length) { net.waters = boCongHao(net.waters, tuyen, { tranh: (duAn.hienTrang?.vungBoNuoc || []).filter(b => Array.isArray(b) && b.length === 4 && b.every(Number.isFinite)) }).pieces; cutBoNuoc(); } // viên thuốc không lấp lại chỗ vungBoNuoc khoét giữa hào (không cắt hết bề rộng)
+    if (tuyen.length && net.waters.length) { net.waters = boCongHao(net.waters, tuyen, { tranh: (duAn.hienTrang?.vungBoNuoc || []).filter(b => Array.isArray(b) && b.length === 4 && b.every(Number.isFinite)) }).pieces; cutBoNuoc(); } // viên thuốc không lấp lại chỗ vungBoNuoc khoét giữa hào (không cắt hết bề rộng)
   }
+  // hành lang hào: quanh hào (±LE_HANH_LANG m ngoài mép) không có nước nào khác ngoài hào đã bo tròn — gonHao = hành lang − hào cuối
+  const gonHao = tuyenHao.length ? gonHaoCuaHanhLang(tuyenHao, net.waters) : [];
   // đường OSM giữ theo ranh khu (nen.ranh); thiếu ranh → theo vùng dựng areaRing (OSM đã cắt theo areaRing nên gần như giữ hết)
   const ranhXY = polygonsXY(nen.ranh, proj).filter(p => p?.[0]?.length >= 3);
   const boundary = ranhXY.length ? ranhXY : [[areaRing]];
@@ -299,7 +302,7 @@ export function buildEngineModel(canh, opts = {}) {
       net.paved.map(p => ({ kind: 'paved', color: p.color, rings: p.rings, nguon: 'roadnet' })), // vỉa hè, dải phân cách bê tông (bản dựng tile bỏ khi có IFC thiết kế)
       net.greens.map(g => ({ kind: 'lawn', rings: g.rings })),                // dải phân cách cỏ, dải hiện trạng 'co'
     ),
-    waterAreas: osm0.waterAreas.concat(plan.waters.map(w => ({ rings: w.rings })), waterExtra, net.waters.map(w => ({ rings: w.rings }))),
+    waterAreas: truGonKhoiNuoc(osm0.waterAreas.concat(plan.waters.map(w => ({ rings: w.rings })), waterExtra), gonHao).concat(net.waters.map(w => ({ rings: w.rings }))),
     trees: osm0.trees.concat(plan.edgeTrees),
     barriers: osm0.barriers.concat(plan.barriers),
     roads,
@@ -316,6 +319,7 @@ export function buildEngineModel(canh, opts = {}) {
     proj, areaRing, osm, buildings: plan.buildings, solar: plan.solar, parked: plan.parked, edgeLamps: plan.edgeLamps,
     yardOk: plan.yardOk, siteOk, treeOk: (x, y) => siteOk(x, y) && keepTree(x, y), groundColor: GROUND, plan, seed, surveyedUsed, skipLots: skip, roadnet: net.stats,
     // dải giữa trục chính theo roadnet (mét cục bộ, [ngoài, lỗ…]): hào nước (sau vungBoNuoc) và dải cỏ — bản dựng tile khoét khỏi mặt đường IFC
+    gonHao, // MultiPolygon polygon-clipping (vành đóng): hành lang hào trừ hào — bản dựng tile trừ khỏi kênh giữa đường
     daiGiua: { nuoc: net.waters.map(w => w.rings), co: net.greens.map(g => g.rings) },
   };
 }

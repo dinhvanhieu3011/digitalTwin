@@ -98,7 +98,7 @@ export function offsetLine(pts, lech) {
 }
 
 /** Dải giữa hai độ lệch lo < hi dọc pts → mảng Polygon (một tứ giác mỗi đoạn, nối miter nên các mảnh khít nhau). */
-function bandPieces(pts, lo, hi) {
+export function bandPieces(pts, lo, hi) {
   const A = offsetLine(pts, lo), B = offsetLine(pts, hi), out = [];
   for (let i = 0; i + 1 < pts.length; i++) {
     const q = [A[i], A[i + 1], B[i + 1], B[i]].map(([x, y]) => [mm(x), mm(y)]);
