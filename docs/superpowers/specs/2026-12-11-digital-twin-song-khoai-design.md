@@ -391,6 +391,8 @@ Mỗi đợt kết thúc bằng một bản chạy được và trình cho chủ
 
 Đợt 2 rút gọn (mục 7.10) **đã xong 2026-12-14**: tile **v42** có bảng công trình đặc biệt và nhãn nổi (102 nhãn, tụt khung hình/giây 0,4 % so với tắt nhãn), ảnh so cảnh dựng với ảnh vệ tinh ở 6 vị trí (`node scripts/so-anh/chup.mjs`, chờ chủ dự án duyệt); khoanh lại nhà xưởng theo ảnh để đợt sau.
 
+Lấp 17 lô xây dựng trống (mục 7.11) **đã xong 2026-12-14**: tile **v43** có thêm 17 công trình minh hoạ khớp lô (8 lô đất đã san lấp, 9 lô chưa giải phóng mặt bằng); thẻ thông tin lô hiện nhóm "Hiện trạng" (đọc `<bản>/hien-trang-lo.json` do publish ghi); bảng công trình đặc biệt có cột `hienTrang` tuỳ chọn cho HT-03, HT-05, CC-02, CC-03 (tên giữ nguyên); 12 ảnh `tests/out/lap-lo-<mã>-{nghieng,xuong}.png` (`node scripts/lap-lo/chup.mjs`) chờ chủ dự án duyệt.
+
 Đợt sửa giao thông theo thiết kế (mục 7.9) **đã xong 2026-12-13**: tile **v28**, mặt đường + hè theo `02_GiaoThong.ifc`, cây / bụi / đèn IFC bỏ trong nước và trên đường, bỏ xe chạy, sửa lệch toạ độ IFC 0,54 % (hệ cục bộ Python = hệ ellipsoid của cảnh); `scripts/do-giao-thong/kiem.mjs` đạt.
 
 ## 10. Ràng buộc

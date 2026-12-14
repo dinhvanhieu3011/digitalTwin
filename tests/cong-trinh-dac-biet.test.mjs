@@ -7,7 +7,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { makeEllipsoidProjection } from '../src/saban/proj.js';
-import { CONG_NANG, NGUON, lapBangCongTrinh, docBangCongTrinh } from '../server/tiles/cong-trinh-dac-biet.mjs';
+import { CONG_NANG, NGUON, HIEN_TRANG, lapBangCongTrinh, docBangCongTrinh } from '../server/tiles/cong-trinh-dac-biet.mjs';
 
 const run = promisify(execFile);
 const TMP = [];
@@ -50,6 +50,19 @@ function canh() {
 test('hằng: CONG_NANG và NGUON đúng chữ', () => {
   assert.deepEqual(CONG_NANG, ['xlnt', 'dien', 'cap-nuoc', 'ho-dieu-hoa', 'dieu-hanh', 'dich-vu', 'the-thao', 'khac']);
   assert.deepEqual(NGUON, ['hien-trang', 'minh-hoa']);
+});
+
+test('hằng: HIEN_TRANG', () => {
+  assert.deepEqual(HIEN_TRANG, ['da-san-lap', 'chua-gpmb']);
+});
+
+test('lapBangCongTrinh: chỗ đặt có thuocTinh.hienTrang → dòng có hienTrang; không có → không có khoá', () => {
+  const c = canh();
+  c.congTrinh.push({ id: 'y', moHinh: 'mh-y', ten: 'Trạm bơm nước thô — HT-03', lon: 1, lat: 1, lo: ['lo-HT-03'], thuocTinh: { lo: 'HT-03', quyTac: 'khop-lo:HT-03', hienTrang: 'chua-gpmb' } });
+  const by = Object.fromEntries(lapBangCongTrinh(c).congTrinh.map(x => [x.ma, x]));
+  assert.equal(by['HT-03'].hienTrang, 'chua-gpmb');
+  assert.equal(by['HT-03'].ten, 'Trạm bơm nước thô');
+  assert.ok(!('hienTrang' in by['HT-01']));
 });
 
 test('lapBangCongTrinh: chỉ lô HTKT / Dichvu / CX-08; lô công nghiệp không vào; thứ tự theo mã', () => {
@@ -177,6 +190,7 @@ test('docBangCongTrinh: không có tệp → null; có thì trả đúng; hỏng
   for (const xau of ['{hỏng', '[]', '{"congTrinh":{},"diem":[]}',
     JSON.stringify({ congTrinh: [{ ma: 'A', ten: 'a', congNang: 'la', moHinh: null, nguon: 'minh-hoa' }], diem: [] }),
     JSON.stringify({ congTrinh: [{ ma: 'A', ten: 'a', congNang: 'khac', moHinh: null, nguon: 'sai' }], diem: [] }),
+    JSON.stringify({ congTrinh: [{ ma: 'A', ten: 'a', congNang: 'khac', moHinh: null, nguon: 'minh-hoa', hienTrang: 'la' }], diem: [] }),
     JSON.stringify({ congTrinh: [], diem: [{ loai: 'khac', ten: 'a', lon: 1, lat: 1 }] }),
     JSON.stringify({ congTrinh: [], diem: [{ loai: 'cong', ten: 'a', lon: 'x', lat: 1 }] })]) {
     await fs.writeFile(f, xau);
@@ -208,4 +222,38 @@ test('CLI: ghi tệp + in bảng; chạy lại không ghi đè; --ghi-de ghi đ�
   await run(process.execPath, [cli, '--du-an', 'mau', '--data', root, '--ghi-de']);
   assert.notEqual(JSON.parse(await fs.readFile(f, 'utf8')).congTrinh[0].ten, 'Sửa tay');
   assert.deepEqual((await fs.readdir(dir)).filter(n => n.includes('.tmp')), [], 'không còn tệp tạm');
+});
+
+test('docBangCongTrinh: hienTrang tuỳ chọn hợp lệ được giữ nguyên', async () => {
+  const root = await tmp();
+  const dir = path.join(root, 'du-an', 'mau');
+  await fs.mkdir(dir, { recursive: true });
+  const bang = { congTrinh: [{ ma: 'A', ten: 'a', congNang: 'khac', moHinh: null, nguon: 'minh-hoa', hienTrang: 'da-san-lap' }, { ma: 'B', ten: 'b', congNang: 'khac', moHinh: null, nguon: 'minh-hoa' }], diem: [] };
+  await fs.writeFile(path.join(dir, 'cong-trinh-dac-biet.json'), JSON.stringify(bang));
+  assert.deepEqual(await docBangCongTrinh(root, 'mau'), bang);
+});
+
+test('CLI --cap-nhat-hien-trang: chỉ thêm hienTrang cho dòng có chỗ đặt, giữ nguyên tên sửa tay, không ghi đè', async () => {
+  const root = await tmp();
+  const dir = path.join(root, 'du-an', 'mau');
+  await fs.mkdir(dir, { recursive: true });
+  const c = canh();
+  c.congTrinh.push({ id: 'y', moHinh: 'mh-y', ten: 'Trạm bơm nước thô — HT-03', lon: 1, lat: 1, lo: ['lo-HT-03'], thuocTinh: { lo: 'HT-03', quyTac: 'khop-lo:HT-03', hienTrang: 'chua-gpmb' } });
+  await fs.writeFile(path.join(dir, 'du-an.json'), JSON.stringify({ id: 'mau', ten: 'Mẫu', goc: c.duAn.goc, caoDoGoc: 0 }));
+  await fs.writeFile(path.join(dir, 'nen.json'), JSON.stringify(c.nen));
+  await fs.writeFile(path.join(dir, 'lo.json'), JSON.stringify({ lo: c.lo }));
+  await fs.writeFile(path.join(dir, 'cong-trinh.json'), JSON.stringify({ ct: c.congTrinh }));
+  const cli = path.resolve('scripts/dot-2/lap-cong-trinh-dac-biet.mjs');
+  const f = path.join(dir, 'cong-trinh-dac-biet.json');
+  const cu = { ghiChu: 'x', congTrinh: [
+    { ma: 'HT-03', ten: 'Tên chủ sửa', congNang: 'cap-nuoc', moHinh: null, nguon: 'minh-hoa' },
+    { ma: 'HT-01', ten: 'Giữ', congNang: 'xlnt', moHinh: 'mh-1', nguon: 'hien-trang' },
+  ], diem: [] };
+  await fs.writeFile(f, JSON.stringify(cu));
+  await run(process.execPath, [cli, '--du-an', 'mau', '--data', root, '--cap-nhat-hien-trang']);
+  const sau = JSON.parse(await fs.readFile(f, 'utf8'));
+  assert.deepEqual(sau.congTrinh[0], { ...cu.congTrinh[0], hienTrang: 'chua-gpmb' });
+  assert.deepEqual(sau.congTrinh[1], cu.congTrinh[1]);
+  assert.equal(sau.ghiChu, 'x');
+  assert.equal(sau.congTrinh.length, 2);
 });

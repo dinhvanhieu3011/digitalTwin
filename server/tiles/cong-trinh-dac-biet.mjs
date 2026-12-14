@@ -7,6 +7,18 @@ import { makeEllipsoidProjection } from '../../src/saban/proj.js';
 
 export const CONG_NANG = ['xlnt', 'dien', 'cap-nuoc', 'ho-dieu-hoa', 'dieu-hanh', 'dich-vu', 'the-thao', 'khac'];
 export const NGUON = ['hien-trang', 'minh-hoa'];
+/** Hiện trạng mặt bằng của lô được lấp bằng công trình minh hoạ (spec 7.11): đất đã san lấp | chưa giải phóng mặt bằng. */
+export const HIEN_TRANG = ['da-san-lap', 'chua-gpmb'];
+
+/** Chỗ đặt có `thuocTinh.hienTrang` hợp lệ → { <mã lô>: hienTrang } (ghi ra `<bản>/hien-trang-lo.json`). */
+export function hienTrangTheoLo(congTrinh) {
+  const out = {};
+  for (const c of congTrinh ?? []) {
+    const ma = c?.thuocTinh?.lo, ht = c?.thuocTinh?.hienTrang;
+    if (typeof ma === 'string' && HIEN_TRANG.includes(ht) && !(ma in out)) out[ma] = ht;
+  }
+  return out;
+}
 
 export const TEN_TEP = 'cong-trinh-dac-biet.json';
 export const GHI_CHU = 'Sinh bởi scripts/dot-2/lap-cong-trinh-dac-biet.mjs; chủ dự án sửa ten / congNang / nguon trực tiếp';
@@ -150,6 +162,7 @@ export function lapBangCongTrinh(canh) {
       dong.push({
         ma: l.ma, ten, congNang: congNangTheoTen(ten) ?? macDinh, moHinh: dat.moHinh ?? null,
         nguon: String(dat.thuocTinh.quyTac ?? '').startsWith('khoanh-tu-anh') ? 'hien-trang' : 'minh-hoa',
+        ...(HIEN_TRANG.includes(dat.thuocTinh.hienTrang) ? { hienTrang: dat.thuocTinh.hienTrang } : {}),
       });
     } else {
       const ten = l.ma === MA_SAN_BONG ? `Sân bóng ${l.ma}` : lop === PHAN_LOP_DICH_VU ? `Khu dịch vụ ${l.ma}` : `Khu hạ tầng kỹ thuật ${l.ma}`;
@@ -175,6 +188,7 @@ export async function docBangCongTrinh(dataRoot, duAn) {
     if (!CONG_NANG.includes(c.congNang)) throw sai(`congTrinh[${i}].congNang "${c.congNang}" không hợp lệ`);
     if (!NGUON.includes(c.nguon)) throw sai(`congTrinh[${i}].nguon "${c.nguon}" không hợp lệ`);
     if (c.moHinh != null && typeof c.moHinh !== 'string') throw sai(`congTrinh[${i}].moHinh phải là chuỗi hoặc null`);
+    if (c.hienTrang !== undefined && !HIEN_TRANG.includes(c.hienTrang)) throw sai(`congTrinh[${i}].hienTrang "${c.hienTrang}" không hợp lệ`);
   });
   b.diem.forEach((d, i) => {
     if (!isObj(d) || (d.loai !== 'cong' && d.loai !== 'truc') || typeof d.ten !== 'string' || !Number.isFinite(d.lon) || !Number.isFinite(d.lat)) {

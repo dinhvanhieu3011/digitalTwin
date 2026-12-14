@@ -92,6 +92,20 @@ async function resolveExternal(file, parent = I4) {
   return { ts, out };
 }
 
+test('hien-trang-lo.json: { <mã lô>: hienTrang } từ chỗ đặt có thuocTinh.hienTrang hợp lệ; không có → {}', async () => {
+  const root = await makeProject({ ct: false });
+  const dir = path.join(root, 'du-an', 'mau');
+  const r0 = await buildProject({ engineBuildings: true, dataRoot: root, duAn: 'mau', validate: ok });
+  assert.equal(r0.loi, undefined, r0.loi);
+  assert.deepEqual(await readJson(path.join(r0.dir, 'hien-trang-lo.json')), {});
+  const duAn = await readJson(path.join(dir, 'du-an.json'));
+  const ct = (id, lo, hienTrang) => ({ id, moHinh: 'mh-1', lon: duAn.goc.lon, lat: duAn.goc.lat, z: 0, xoay: 0, tiLe: 1, trangThai: 'da-dat', thuocTinh: { lo, ...(hienTrang ? { hienTrang } : {}) } });
+  await fs.writeFile(path.join(dir, 'cong-trinh.json'), JSON.stringify({ rev: 1, ct: [ct('a', 'CN-L-03', 'da-san-lap'), ct('b', 'CN-XL-01', 'chua-gpmb'), ct('c', 'CN-M-01'), ct('d', 'CN-M-02', 'la')] }));
+  const r = await buildProject({ engineBuildings: true, dataRoot: root, duAn: 'mau', validate: ok });
+  assert.equal(r.loi, undefined, r.loi);
+  assert.deepEqual(await readJson(path.join(r.dir, 'hien-trang-lo.json')), { 'CN-L-03': 'da-san-lap', 'CN-XL-01': 'chua-gpmb' });
+});
+
 test('(a) dựng thành công: v1/, con trỏ, meta đủ trường, tat-ca đúng các lớp có mặt', async () => {
   const root = await makeProject();
   const logs = [];
@@ -103,7 +117,7 @@ test('(a) dựng thành công: v1/, con trỏ, meta đủ trường, tat-ca đú
   const ptr = await readJson(path.join(tilesDir(root), 'hien-hanh.json'));
   assert.equal(ptr.rev, 1);
   assert.ok(!Number.isNaN(Date.parse(ptr.ngayDung)));
-  assert.deepEqual(await ls(r.dir), ['cay-den', 'cong-trinh', 'duong-nuoc', 'lo', 'mat-phang', 'meta.json', 'nha', 'nhan.json', 'tat-ca']);
+  assert.deepEqual(await ls(r.dir), ['cay-den', 'cong-trinh', 'duong-nuoc', 'hien-trang-lo.json', 'lo', 'mat-phang', 'meta.json', 'nha', 'nhan.json', 'tat-ca']);
   const nh = await readJson(path.join(r.dir, 'nhan.json'));
   assert.equal(nh.phienBan, 1);
   assert.ok(nh.nhan.length > 0 && nh.nhan.every(n => Number.isFinite(n.x) && Number.isFinite(n.y) && Number.isFinite(n.z)));
@@ -548,7 +562,7 @@ test('(n) hai buildProject cùng lúc trên một dự án → đúng một côn
   assert.deepEqual(lost, [{ loi: DANG_DUNG }]);
   assert.equal(won[0].rev, 1);
   assert.deepEqual(await ls(tilesDir(root)), ['hien-hanh.json', 'nhat-ky-dung.jsonl', 'v1'], 'khoá đã nhả, không .tmp-*');
-  assert.deepEqual(await ls(won[0].dir), ['cay-den', 'duong-nuoc', 'lo', 'mat-phang', 'meta.json', 'nha', 'nhan.json', 'tat-ca']);
+  assert.deepEqual(await ls(won[0].dir), ['cay-den', 'duong-nuoc', 'hien-trang-lo.json', 'lo', 'mat-phang', 'meta.json', 'nha', 'nhan.json', 'tat-ca']);
   // lần thua không ghi nhật ký
   assert.deepEqual((await logLines(root)).map(l => [l.rev, l.ok]), [[1, true]]);
 

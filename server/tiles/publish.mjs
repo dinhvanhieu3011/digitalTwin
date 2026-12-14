@@ -12,7 +12,7 @@ import { buildEngineLayers } from './layers.mjs';
 import { docGiaoThong } from './layer-giao-thong.mjs';
 import { buildCongTrinhLayer } from './layer-cong-trinh.mjs';
 import { docHaTang, MANG_BO_MON } from './ha-tang-doc.mjs';
-import { docBangCongTrinh, lapBangCongTrinh } from './cong-trinh-dac-biet.mjs';
+import { docBangCongTrinh, lapBangCongTrinh, hienTrangTheoLo } from './cong-trinh-dac-biet.mjs';
 import { lapNhan } from './nhan.mjs';
 import { buildHaTangLayers } from './layer-ha-tang.mjs';
 import { cayDenIfcSources, demCayDenIfc } from './layer-cay-den-ifc.mjs';
@@ -271,6 +271,10 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
     const dsNhan = lapNhan({ lo: canh.lo, bang: bangCt, proj, caoDoLo });
     await fs.writeFile(path.join(tmp, 'nhan.json'), JSON.stringify({ phienBan: 1, nhan: dsNhan }));
     log(`nhãn: ${dsNhan.length}`);
+    // hiện trạng mặt bằng của lô được lấp bằng công trình minh hoạ (spec 7.11): { <mã lô>: 'da-san-lap' | 'chua-gpmb' } cho thẻ lô
+    const hienTrangLo = hienTrangTheoLo(canh.congTrinh);
+    await fs.writeFile(path.join(tmp, 'hien-trang-lo.json'), JSON.stringify(hienTrangLo));
+    log(`hiện trạng lô: ${Object.keys(hienTrangLo).length}`);
     let boQua = 0;
     const readModel = async file => {
       try { return await store.readBytes(`mo-hinh/${file}`); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }

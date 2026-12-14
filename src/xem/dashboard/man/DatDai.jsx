@@ -45,7 +45,7 @@ export default function DatDai({ cauNoi }) {
         <LandMix quyDat={QUY_DAT} />
         <LandFilters loc={loc} dispatch={dispatch} />
       </Panel>
-      <LotInfo loChon={tt.loChon} lopLo={tt.lopLo} style={{ right: 16, top: 64, width: 420, height: 1000 }} />
+      <LotInfo loChon={tt.loChon} lopLo={tt.lopLo} hienTrangLo={tt.hienTrangLo} style={{ right: 16, top: 64, width: 420, height: 1000 }} />
       <LopNgam kieu="panel" lopNgam={tt.lopNgam} quyHoach={tt.quyHoach} haTang={tt.haTang} onBatLop={(ma, b) => cauNoi.lenh.batLopNgam(ma, b)} onBatQuyHoach={(b) => cauNoi.lenh.batQuyHoach(b)} style={{ left: 384, top: 156, width: 300 }} />
       {tt.cheDoNhin === 'mat-cat'
         ? <TracDoc matCat={tt.matCat} style={{ left: 384, bottom: 16, width: 1676, height: 280 }} />

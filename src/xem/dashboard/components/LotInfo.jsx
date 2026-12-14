@@ -5,8 +5,8 @@ import { dongThongTinLo } from '../dat-dai.js';
 const MAU = { tot: '#7CC4A0', cam: '#F2A93B' };
 
 /** Thông tin lô đang chọn: phần thật (3D) + phần minh họa (nếu có). `lopLo === false` → băng báo không có quyền. */
-export default function LotInfo({ loChon, lopLo = true, style, className }) {
-  const r = loChon ? dongThongTinLo(loChon.ma, loChon.hang) : null;
+export default function LotInfo({ loChon, lopLo = true, hienTrangLo, style, className }) {
+  const r = loChon ? dongThongTinLo(loChon.ma, loChon.hang, hienTrangLo?.[loChon.ma]) : null;
   return (
     <Panel tieuDe="Thông tin lô đất" style={style} className={`db-li${className ? ` ${className}` : ''}`}>
       {lopLo === false ? <div className="db-li__quyen" role="alert">Bản dựng không có lớp lô đất</div> : null}

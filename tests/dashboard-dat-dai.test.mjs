@@ -193,3 +193,24 @@ test('dongQuyDat: tổng số lô / ha khớp quy-dat.json (và KPI)', () => {
   const kpi = layDuLieu('dat-dai-kpi');
   assert.equal(q.nhom.find((g) => g.trangThai === 'trong').ha, kpi[1].giaTri);
 });
+
+test('dongThongTinLo: lô có hiện trạng → nhóm "Hiện trạng" đúng chữ; không có → như cũ', () => {
+  const hang = { loai_dat: 'Đất công nghiệp', mat_do: 60, tang_cao: 3 };
+  const san = dongThongTinLo('CN-L-03', hang, 'da-san-lap');
+  const g = san.nhom.find((x) => x.ten === 'Hiện trạng');
+  assert.ok(g, 'có nhóm Hiện trạng');
+  assert.equal(g.minhHoa, false);
+  assert.deepEqual(g.dong, [
+    { nhan: 'Công trình', gia: 'minh hoạ theo quy hoạch' },
+    { nhan: 'Mặt bằng', gia: 'đã san lấp' },
+  ]);
+  const chua = dongThongTinLo('CN-XL-01', hang, 'chua-gpmb');
+  assert.equal(chua.nhom.find((x) => x.ten === 'Hiện trạng').dong[1].gia, 'chưa giải phóng mặt bằng');
+  // không có / giá trị lạ → không đổi so với gọi hai tham số
+  for (const v of [undefined, null, '', 'la']) {
+    assert.deepEqual(dongThongTinLo(maDau, hang, v), dongThongTinLo(maDau, hang));
+    assert.ok(!dongThongTinLo(maDau, hang, v).nhom.some((x) => x.ten === 'Hiện trạng'));
+  }
+  // hang null vẫn có nhóm Hiện trạng, không undefined
+  assert.ok(dongThongTinLo('CN-L-03', null, 'da-san-lap').nhom.some((x) => x.ten === 'Hiện trạng'));
+});

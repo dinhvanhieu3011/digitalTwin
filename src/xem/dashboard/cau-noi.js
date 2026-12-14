@@ -5,6 +5,7 @@ const MAC_DINH = () => ({
   phanHe: 'tong-quan',
   rong: false,
   loChon: null, // { ma, hang } — hang: hàng thuộc tính của tile lô
+  hienTrangLo: null, // { <mã lô>: 'da-san-lap' | 'chua-gpmb' } từ <bản>/hien-trang-lo.json; null khi bản dựng cũ không có
   lopLo: true,  // false khi khoá xem không có quyền lớp lô
   lopBat: { lo: true, nha: true, nhan: true },
   ten: '',

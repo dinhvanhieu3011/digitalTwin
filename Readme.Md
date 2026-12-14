@@ -247,6 +247,14 @@ Hai điểm nền: Cổng chính = chỗ tim 0 cắt `nen.ranh`, phía đầu m�
 (nhiều đoạn → đoạn dài nhất). Ở dữ liệu `songkhoai` tim 0 chạy trong khe ~20 m giữa 4 mảnh ranh nên không cắt ranh thô: bộ lập dùng bao lồi của ranh
 (Cổng chính 106.796764, 20.988509; Trục chính 106.824218, 20.974861). Lệch thì sửa tay `diem` trong tệp.
 
+## Lấp lô xây dựng trống
+
+Từ tile **v43** 17 lô xây dựng trước đây trống (CN-L-01/03/04, CN-M-03/07, CN-S-09…12, CN-XL-01…04, HT-03, HT-05, CC-02, CC-03) có công trình 3D minh hoạ khớp lô (spec 7.11, `scripts/lap-lo/lap-lo-trong.mjs`). Thẻ "Thông tin lô đất" của các lô này có nhóm **Hiện trạng**: "Công trình: minh hoạ theo quy hoạch", "Mặt bằng: đã san lấp | chưa giải phóng mặt bằng". Dữ liệu: `hien-trang-lo.json` cạnh `meta.json` (`{ <mã lô>: 'da-san-lap' | 'chua-gpmb' }`, publish ghi từ `thuocTinh.hienTrang` của chỗ đặt); bản dựng cũ không có tệp → thẻ lô như trước. Bảng công trình đặc biệt có cột `hienTrang` tuỳ chọn; thêm cho dòng đã có mà không đụng tên chủ dự án sửa: `node scripts/dot-2/lap-cong-trinh-dac-biet.mjs --du-an songkhoai --cap-nhat-hien-trang`.
+
+```bash
+node scripts/lap-lo/chup.mjs     # → tests/out/lap-lo-<mã>-{nghieng,xuong}.png cho 6 lô (không vào git)
+```
+
 ## Nhãn nổi và so ảnh vệ tinh
 
 Từ tile **v42** trang xem có lớp nhãn (`src/xem/nhan.js`, dữ liệu `nhan.json` cạnh `meta.json`, 102 nhãn: 12 công trình đặc biệt + Trục chính + Cổng chính + 88 lô công nghiệp):

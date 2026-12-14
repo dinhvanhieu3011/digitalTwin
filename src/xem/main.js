@@ -48,6 +48,7 @@ const EDGE_Y = 0.07; // viền lô cao hơn mặt lô (0,15 m) → 0,22 m như t
 // ô 700 m → 1,8 km); mặc định 16 px nạp tới ~2,5 km, gấp đôi dữ liệu so với trang sửa thấy.
 // 2026-12-09: chủ dự án muốn thấy chi tiết ngay từ lúc vào (toàn cảnh) → 1 px: mọi ô đều nạp tới mức chi tiết nhất (cả khu nhỏ vài chục MB).
 const ERROR_TARGET = 1;
+const TRAN_DEM_BYTE = 0.7 * 2 ** 30;
 
 const xem = {
   ready: false, error: null, nen: null, duAn: null, rev: null,
@@ -180,6 +181,9 @@ function makeTiles(lop, { metadata = true } = {}) {
   // autoDispose: false — không có DRACO/KTX2 (bản 0.5.4 gọi dispose() trên loader null khi gỡ plugin)
   t.registerPlugin(new GLTFExtensionsPlugin({ meshoptDecoder: MeshoptDecoder, metadata, rtc: false, autoDispose: false }));
   t.errorTarget = ERROR_TARGET;
+  // bộ nhớ đệm LRU dùng chung mọi lớp, trần mặc định 0,4 GB: v43 (17 công trình lấp lô, ~445 MB) vượt → lớp lô nạp sau cùng bị từ chối
+  // (không viền, không chọn lô). Nâng lên 0,7 GB (còn dư ~0,25 GB so với v43).
+  t.lruCache.maxBytesSize = TRAN_DEM_BYTE;
   t.setCamera(stage.camera);
   t.setResolutionFromRenderer(stage.camera, stage.renderer);
   placeGroup(t.group, groupMatrix);
@@ -650,6 +654,13 @@ function doChuNhan() {
     return w > 0 ? t => ctx.measureText(t).width : null;
   } catch { return null; }
 }
+// hien-trang-lo.json (v43+): hiện trạng mặt bằng các lô được lấp công trình minh hoạ; bản cũ không có → im lặng
+async function napHienTrangLo() {
+  try {
+    const j = await getJson(`${base}/hien-trang-lo.json`);
+    if (j && typeof j === 'object' && !Array.isArray(j)) cauNoi.set({ hienTrangLo: j });
+  } catch { /* bản dựng cũ */ }
+}
 async function napNhan() {
   let j;
   try { j = await getJson(`${base}/nhan.json`); } catch { return; }
@@ -773,6 +784,7 @@ async function load() {
   bindPicking();
   $('status').hidden = true;
   xem.ready = true;
+  napHienTrangLo();
   napNhan(); // không chờ: nhãn hiện khi nhan.json về
   dashboardSanSang = true; // React dựng SAU stage + lệnh nạp tat-ca: không chặn khung hình đầu
   apDungCheDo();

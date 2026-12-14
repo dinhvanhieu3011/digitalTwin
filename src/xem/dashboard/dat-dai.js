@@ -36,13 +36,15 @@ export function thamSoLoc(s) {
 }
 
 const so = (v, n = 1) => (typeof v === 'number' ? fmtSo(v, n) : v == null || v === '' ? '—' : String(v));
+const MAT_BANG = { 'da-san-lap': 'đã san lấp', 'chua-gpmb': 'chưa giải phóng mặt bằng' };
 const sanSangDong = (b) => (b === true ? { gia: 'Sẵn sàng', mau: 'tot' } : b === false ? { gia: 'Cần điều chỉnh', mau: 'cam' } : { gia: '—', mau: null });
 
 /**
  * Nội dung bảng thông tin lô: { tieuDe, phu, nhom: [{ ten, minhHoa, dong: [{ nhan, gia, mau? }] }], ghiChu }.
  * Phần thật = hàng 3D (`hang`, có thể null); phần minh họa = thong-tin-lo.json (chỉ khi lô có trong đó).
+ * `hienTrang` ('da-san-lap' | 'chua-gpmb', từ <bản>/hien-trang-lo.json): lô được lấp bằng công trình minh hoạ → thêm nhóm "Hiện trạng".
  */
-export function dongThongTinLo(ma, hang) {
+export function dongThongTinLo(ma, hang, hienTrang) {
   const r = thongTinLo(ma, hang);
   const m = r.minhHoa;
   const ha = m?.ha ?? layDuLieu('lo-trong').find((l) => l.ma === ma)?.ha;
@@ -66,6 +68,12 @@ export function dongThongTinLo(ma, hang) {
     nhom.push({ ten: 'Sẵn sàng đấu nối hạ tầng', minhHoa: true, dong: [
       ['Điện', 'dien'], ['Cấp nước', 'nuoc'], ['Thoát nước thải', 'nuocThai'], ['Viễn thông', 'vienThong'],
     ].map(([nhan, k]) => ({ nhan, ...sanSangDong(m.sanSang?.[k]) })) });
+  }
+  if (Object.hasOwn(MAT_BANG, hienTrang)) {
+    nhom.push({ ten: 'Hiện trạng', minhHoa: false, dong: [
+      { nhan: 'Công trình', gia: 'minh hoạ theo quy hoạch' },
+      { nhan: 'Mặt bằng', gia: MAT_BANG[hienTrang] },
+    ] });
   }
   return { tieuDe: `Lô ${ma}`, phu, nhom, ghiChu: r.that ? null : 'Chưa nạp dữ liệu quy hoạch của lô này' };
 }
