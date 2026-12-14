@@ -103,9 +103,14 @@ test('(a) dựng thành công: v1/, con trỏ, meta đủ trường, tat-ca đú
   const ptr = await readJson(path.join(tilesDir(root), 'hien-hanh.json'));
   assert.equal(ptr.rev, 1);
   assert.ok(!Number.isNaN(Date.parse(ptr.ngayDung)));
-  assert.deepEqual(await ls(r.dir), ['cay-den', 'cong-trinh', 'duong-nuoc', 'lo', 'mat-phang', 'meta.json', 'nha', 'tat-ca']);
+  assert.deepEqual(await ls(r.dir), ['cay-den', 'cong-trinh', 'duong-nuoc', 'lo', 'mat-phang', 'meta.json', 'nha', 'nhan.json', 'tat-ca']);
+  const nh = await readJson(path.join(r.dir, 'nhan.json'));
+  assert.equal(nh.phienBan, 1);
+  assert.ok(nh.nhan.length > 0 && nh.nhan.every(n => Number.isFinite(n.x) && Number.isFinite(n.y) && Number.isFinite(n.z)));
+  assert.ok(logs.includes(`nhãn: ${nh.nhan.length}`));
 
   const meta = await readJson(path.join(r.dir, 'meta.json'));
+  assert.deepEqual(meta.nhan, { soNhan: nh.nhan.length });
   for (const k of ['rev', 'ngayDung', 'goc', 'caoDo', 'vung', 'layers', 'dauVao', 'canhBao', 'stats', 'boQua', 'thoiGianMs']) assert.ok(k in meta, `meta.${k}`);
   assert.equal(meta.rev, 1);
   assert.equal(meta.ngayDung, ptr.ngayDung);
@@ -529,7 +534,7 @@ test('(n) hai buildProject cùng lúc trên một dự án → đúng một côn
   assert.deepEqual(lost, [{ loi: DANG_DUNG }]);
   assert.equal(won[0].rev, 1);
   assert.deepEqual(await ls(tilesDir(root)), ['hien-hanh.json', 'nhat-ky-dung.jsonl', 'v1'], 'khoá đã nhả, không .tmp-*');
-  assert.deepEqual(await ls(won[0].dir), ['cay-den', 'duong-nuoc', 'lo', 'mat-phang', 'meta.json', 'nha', 'tat-ca']);
+  assert.deepEqual(await ls(won[0].dir), ['cay-den', 'duong-nuoc', 'lo', 'mat-phang', 'meta.json', 'nha', 'nhan.json', 'tat-ca']);
   // lần thua không ghi nhật ký
   assert.deepEqual((await logLines(root)).map(l => [l.rev, l.ok]), [[1, true]]);
 

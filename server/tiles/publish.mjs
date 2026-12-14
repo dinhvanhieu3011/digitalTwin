@@ -12,6 +12,8 @@ import { buildEngineLayers } from './layers.mjs';
 import { docGiaoThong } from './layer-giao-thong.mjs';
 import { buildCongTrinhLayer } from './layer-cong-trinh.mjs';
 import { docHaTang, MANG_BO_MON } from './ha-tang-doc.mjs';
+import { docBangCongTrinh, lapBangCongTrinh } from './cong-trinh-dac-biet.mjs';
+import { lapNhan } from './nhan.mjs';
 import { buildHaTangLayers } from './layer-ha-tang.mjs';
 import { cayDenIfcSources, demCayDenIfc } from './layer-cay-den-ifc.mjs';
 import { enuToEcef, ellipsoidHeight } from './georef.mjs';
@@ -264,6 +266,11 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
       log(`kênh giữa đường: ${tk.kenhGiua} lô (${tk.kenhGiuaCxcd} cây xanh chuyên dụng), bo tròn ${tk.kenhBoCong}, nối ${tk.kenhNoi} khe giữa hai viên thuốc liên tiếp`);
     }
     if (cayDenIfc) log(`cây, bụi, đèn IFC: bỏ ${cayDen.boNuoc} trong nước, ${cayDen.boDuong} trên mặt đường; cây ước tính thêm cạnh cây IFC: ${soCayUocTinh}`);
+    // nhãn nổi (đợt 2 rút gọn): <bản>/nhan.json; bảng công trình đặc biệt chủ dự án sửa tay, thiếu tệp thì lập từ cảnh
+    const bangCt = (await docBangCongTrinh(dataRoot, duAn)) ?? lapBangCongTrinh(canh);
+    const dsNhan = lapNhan({ lo: canh.lo, bang: bangCt, proj, caoDoLo });
+    await fs.writeFile(path.join(tmp, 'nhan.json'), JSON.stringify({ phienBan: 1, nhan: dsNhan }));
+    log(`nhãn: ${dsNhan.length}`);
     let boQua = 0;
     const readModel = async file => {
       try { return await store.readBytes(`mo-hinh/${file}`); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
@@ -353,6 +360,7 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
       tatCa: inTatCa,
       // cao độ IFC của mặt đất tile (y cảnh = z IFC − caoDoGoc): trang xem đổi cao độ thật ↔ cảnh (trắc dọc) mà không cần du-an.json
       ...(Number.isFinite(canh.duAn?.ifc?.caoDoGoc) ? { caoDoGoc: canh.duAn.ifc.caoDoGoc } : {}),
+      nhan: { soNhan: dsNhan.length },
       ...(haTang ? { haTang } : {}),
       ...(thongKeGiaoThong ? { giaoThong: { nguon: 'ifc-thiet-ke', manh: thongKeGiaoThong.manh, dienTich: thongKeGiaoThong.dienTich, kenhGiua: thongKeGiaoThong.kenhGiua, kenhGiuaCxcd: thongKeGiaoThong.kenhGiuaCxcd, kenhBoCong: thongKeGiaoThong.kenhBoCong, kenhNoi: thongKeGiaoThong.kenhNoi, khoetLoi: stats.khoetLoi } } : {}),
       ...(cdl ? { caoDoLo: { nguon: cdl.nguon ?? null, soLo: caoDoLo.size } } : {}),
