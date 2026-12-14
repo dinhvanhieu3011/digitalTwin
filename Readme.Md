@@ -179,8 +179,10 @@ Từ v28 công tắc **Quy hoạch mặc định bật** (ở 3D cũng tải l�
 |---|---:|---:|---:|---:|
 | 3D toàn cảnh, mặc định (Quy hoạch bật) | 2.370 | 1,54 triệu | 26,1 (25,5–26,7) | 17,5 |
 | 3D, tắt Quy hoạch | 2.230 | — | 28,6 | — |
-| 3D, **bật nhãn** (v42, 9 nhãn trong khung ở toàn cảnh) | — | — | 26,1 (3 lượt: 25,3 / 26,1 / 26,1) | — |
-| 3D, **tắt nhãn** (v42) | — | — | 26,2 (3 lượt: 26,2 / 26,2 / 26,6) | — |
+| 3D, **bật nhãn**, toàn cảnh (v42, 10 nhãn hiện) | — | — | 26,8 (6 lượt: 26,8 / 26,8 / 26,2) | — |
+| 3D, **tắt nhãn**, toàn cảnh (v42) | — | — | 26,9 (26,8 / 26,9 / 26,9) | — |
+| 3D, **bật nhãn**, bay gần dãy lô CN-L (600 m, nghiêng 70°, 5 nhãn hiện) | — | — | 11,8 (6 lượt: 10,7–13,7) | — |
+| 3D, **tắt nhãn**, cùng góc | — | — | 11,3 (6 lượt: 9,3–13,6) | — |
 | 3D, tắt bóng đổ | 1.385–1.468 | — | 37,6–39,1 (38,9) | — |
 | 3D, tắt lớp Nhà xưởng | 1.475–1.489 | — | 28,8–30,6 (29,5) | — |
 | **Ngầm**, 7 mạng đã làm, tắt Quy hoạch (bóng tắt) | 1.102 | 1,10 triệu | **34,3** (34,7) | 26,2 |
@@ -188,8 +190,10 @@ Từ v28 công tắc **Quy hoạch mặc định bật** (ở 3D cũng tải l�
 | Ngầm + Quy hoạch, ép bật bóng (so sánh) | 2.627 | 2,48 triệu | 18,1 (21,3) | 14,6 |
 | Về 3D sau khi rời Ngầm (bóng bật lại) | 2.221 | 1,46 triệu | 27,1 (26,6) | 17,4 |
 
-Nhãn nổi (v42, đo 2026-12-14, `fps3.mjs` xen kẽ bật / tắt 3 lượt, lấy trung vị): **bật 26,1, tắt 26,2 khung/giây → tụt 0,4 %** (yêu cầu ≤ 5 %, spec 7.10 điểm 2). Nhãn là phần tử DOM,
-chỉ đổi `transform` khi ma trận camera đổi, nên không thêm lệnh vẽ. Cùng đợt đo: Quy hoạch tắt 26,5, bóng tắt 37,5, nhà tắt 28,6.
+Nhãn nổi (v42, đo 2026-12-14, `fps3.mjs`: xen kẽ bật / tắt, đảo thứ tự mỗi lượt, trung vị; kiểm `xem.nhan.tat()` và số nhãn hiện sau mỗi lần đổi công tắc):
+toàn cảnh **bật 26,8, tắt 26,9 khung/giây → tụt 0,4 %**; bay gần dãy lô CN-L **bật 11,8, tắt 11,3 → −4,4 %** (bật không chậm hơn: ở góc nặng này khung hình ~11 fps dao động ±2, lớn hơn mọi chênh do nhãn).
+Yêu cầu ≤ 5 % (spec 7.10 điểm 2) đạt ở cả hai góc. Nhãn là phần tử DOM, chỉ đổi `transform` khi ma trận camera đổi, nên không thêm lệnh vẽ.
+Cùng đợt đo (toàn cảnh): Quy hoạch tắt 27,1, bóng tắt 36,0, nhà tắt 27,7.
 
 Đọc số: GPU tích hợp ở 2520×1080 chưa đạt 30 khung/giây ở 3D mặc định (bóng đổ chiếm gần 1/3 thời gian khung hình); Ngầm 7 mạng 34,3, Ngầm + Quy hoạch (nay là mặc định) 26,7.
 Đợt sửa giao thông gần như không đổi hiệu năng: số tam giác giảm (bỏ vỉa hè tự sinh và gần 4.200 cây, bụi, đèn trong nước / trên đường; mặt đường IFC thêm 14.448 tam giác),
@@ -256,7 +260,7 @@ node scripts/so-anh/chup.mjs     # → tests/out/so-anh.html + 12 ảnh tests/ou
 ```
 
 6 vị trí: toàn cảnh, Cổng chính (toạ độ `diem` của bảng công trình đặc biệt), cụm XLNT HT-04, trạm biến áp HT-08, trục chính đoạn giữa, khu xưởng CN-L-12. Mỗi vị trí hai ảnh: cảnh đầy đủ (kèm nhãn) và chỉ nền vệ tinh
-(mọi lớp tile và nhãn ẩn). Mở `tests/out/so-anh.html` để xem từng hàng hai ảnh cạnh nhau.
+(mọi lớp tile, kể cả đường ranh lô, và nhãn đều ẩn; script kiểm trong trang trước khi chụp). Mở `tests/out/so-anh.html` để xem từng hàng hai ảnh cạnh nhau.
 
 ## Tiến độ
 

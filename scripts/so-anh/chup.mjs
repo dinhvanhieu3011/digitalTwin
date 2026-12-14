@@ -50,9 +50,11 @@ for (const [k, ten, v] of VITRI) {
   await page.evaluate(v => (v ? window.xem.stage.flyTo({ ...v, ms: 10 }) : window.xem.home()), v);
   await page.waitForTimeout(1500); await idle(); await page.waitForTimeout(4000);
   await page.screenshot({ path: `tests/out/so-anh-${k}-canh.png` });
-  // ẩn mọi lớp tile + nhãn → chỉ nền vệ tinh
-  await page.evaluate(() => { const x = window.xem; window.__an = []; for (const t of Object.values(x.tiles)) if (t) { window.__an.push([t, t.group.visible]); t.group.visible = false; } x.cauNoi.lenh.batLop('nhan', false); });
+  // ẩn nhãn TRƯỚC (batLop chạy apDungLop → đặt lại group.visible của lớp 'lo'), rồi ẩn mọi lớp tile → chỉ nền vệ tinh
+  await page.evaluate(() => { const x = window.xem; x.cauNoi.lenh.batLop('nhan', false); window.__an = []; for (const t of Object.values(x.tiles)) if (t) { window.__an.push([t, t.group.visible]); t.group.visible = false; } });
   await page.waitForTimeout(3500);
+  const kt = await page.evaluate(() => { const x = window.xem; return { nhanTat: x.nhan.tat(), conHien: Object.entries(x.tiles).filter(([, t]) => t && t.group.visible).map(([k]) => k) }; });
+  if (!kt.nhanTat || kt.conHien.length) throw new Error(`ảnh vệ tinh ${k}: nhãn tắt=${kt.nhanTat}, lớp còn hiện: ${kt.conHien.join(',')}`);
   await page.screenshot({ path: `tests/out/so-anh-${k}-ve-tinh.png` });
   await page.evaluate(() => { for (const [t, v] of window.__an) t.group.visible = v; window.xem.cauNoi.lenh.batLop('nhan', true); });
   hang.push({ k, ten, v });

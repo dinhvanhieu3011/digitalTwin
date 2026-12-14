@@ -10,7 +10,8 @@ await page.goto(`http://127.0.0.1:${s.address().port}/`);
 await page.waitForFunction(() => window.xem?.ready === true || window.xem?.error);
 await page.waitForFunction(() => { const x = window.xem; for (const t of Object.values(x.tiles)) if (t && (t.loadProgress < 1 || t.stats.downloading + t.stats.parsing + t.stats.queued > 0 || !t.root)) return false; return !!x.tiles.lo; }, null, { timeout: 300000, polling: 500 });
 await page.waitForTimeout(2500);
-const r = await page.evaluate(async () => {
+const LO_GAN = { x: 100, y: -350, dist: 600, pitch: 70 }; // quanh lô CN-L-08…13 (dãy lô gần trục chính): ở đây hiện nhiều nhãn lô nhất (6 nhãn; chồng hộp / ô chắn giới hạn số nhãn)
+const r = await page.evaluate(async lo => {
   const x = window.xem, st = x.stage, rd = st.renderer;
   const byLop = {}, byMat = {};
   x.tiles['tat-ca'].forEachLoadedModel((sc, tile) => {
@@ -30,15 +31,26 @@ const r = await page.evaluate(async () => {
   out.fps_macDinh = await fps();   // Quy hoạch mặc định BẬT (qh-thiet-bi cũng tải ở 3D)
   const cho = ms => new Promise(q => setTimeout(q, ms));
   // Nhãn (spec 7.10 điểm 2): xen kẽ bật / tắt 3 lượt để loại nhiễu; tụt ≤ 5 % so với tắt nhãn. Bật = mặc định (lớp 'nhan' bật).
-  const trungVi = a => [...a].sort((p, q) => p - q)[Math.floor(a.length / 2)];
-  const cobat = [out.fps_macDinh], cotat = [];
-  for (let i = 0; i < 3; i++) {
-    x.cauNoi.lenh.batLop('nhan', false); await cho(800); cotat.push(await fps());
-    x.cauNoi.lenh.batLop('nhan', true); await cho(800); if (i < 2) cobat.push(await fps());
-  }
-  out.nhan = { soNhanHien: x.nhan.ds(), bat: cobat, tat: cotat, fps_batNhan: trungVi(cobat), fps_tatNhan: trungVi(cotat) };
-  out.nhan.tutPhanTram = +((1 - out.nhan.fps_batNhan / out.nhan.fps_tatNhan) * 100).toFixed(1);
+  // Hai góc: toàn cảnh (ít nhãn: công trình + trục + cổng) và bay gần dãy lô CN-L (600 m, nghiêng 70°: nhiều nhãn lô nhất). Có kiểm công tắc thật sự đổi trạng thái.
   const rong = async () => { for (let i = 0; i < 600; i++) { if (Object.values(x.tiles).every(t => !t || (t.loadProgress >= 1 && t.stats.downloading + t.stats.parsing + t.stats.queued === 0))) return; await cho(500); } };
+  const trungVi = a => [...a].sort((p, q) => p - q)[Math.floor(a.length / 2)];
+  const doNhan = async (luot = 3) => {
+    const bat = [], tat = []; let nhanHien = 0;
+    for (let i = 0; i < luot; i++) {
+      for (const k of i % 2 === 0 ? [false, true] : [true, false]) { // đảo thứ tự mỗi lượt để loại độ lệch do thứ tự
+        x.cauNoi.lenh.batLop('nhan', k); await cho(800);
+        if (x.nhan.tat() === k || (k ? x.nhan.ds() === 0 : x.nhan.ds() !== 0)) throw new Error(`${k ? 'bật' : 'tắt'} nhãn không có tác dụng`);
+        if (k) nhanHien = x.nhan.ds();
+        (k ? bat : tat).push(await fps());
+      }
+    }
+    const b = trungVi(bat), t = trungVi(tat);
+    return { soNhanHien: nhanHien, bat, tat, fps_batNhan: b, fps_tatNhan: t, tutPhanTram: +((1 - b / t) * 100).toFixed(1) };
+  };
+  out.nhan_toanCanh = await doNhan();
+  st.flyTo({ ...lo, ms: 10 }); await cho(1500); await rong(); await cho(4000);
+  out.nhan_ganLo = await doNhan(6);
+  x.home(); await cho(1500); await rong(); await cho(1500);
   x.cauNoi.set({ quyHoach: false }); await cho(1500); await rong(); await cho(1500);
   out.fps_tatQuyHoach = await fps(); out.calls_tatQuyHoach = rd.info.render.calls;
   x.cauNoi.set({ quyHoach: true }); await cho(1500); await rong(); await cho(1500);
@@ -48,6 +60,6 @@ const r = await page.evaluate(async () => {
   x.cauNoi.lenh.batLop('nha', false); await new Promise(q => setTimeout(q, 800)); out.fps_tatNha = await fps(); out.calls_tatNha = rd.info.render.calls;
   clearInterval(window.__x);
   return { out, byMat: Object.fromEntries(Object.entries(byMat).sort((a, b) => b[1][0] - a[1][0]).slice(0, 14)) };
-});
+}, LO_GAN);
 console.log(JSON.stringify(r.out)); for (const [k, v] of Object.entries(r.byMat)) console.log(' ', k.padEnd(28), 'mesh', String(v[0]).padStart(6), 'tam giác', v[1]);
 await b.close(); s.close();
