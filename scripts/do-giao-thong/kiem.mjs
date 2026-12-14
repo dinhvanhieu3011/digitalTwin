@@ -2,7 +2,8 @@
 // buildEngineModel. Chạy từ gốc dự án: node scripts/do-giao-thong/kiem.mjs [duAn] [thư mục dữ liệu]. Thoát mã 1 nếu sai.
 //  (a) số đơn vị nguồn lớp cay-den có (x, y) trong M.osm.waterAreas (trừ hồ bơi) ∪ kênh giữa đường (r.kenhGiua) = 0;
 //  (b) tổng diện tích tam giác mesh 'Đường thiết kế' có trọng tâm trong M.daiGiua.nuoc ∪ kênh giữa đường < 1 m²;
-//  (d) không có điểm nước (osm.waterAreas mà bộ dựng truyền cho composeStatic) nằm trong lô kênh giữa đường mà ngoài viên thuốc k.vien (lưới 1 m);
+//  (d) không có điểm nước (osm.waterAreas mà bộ dựng truyền cho composeStatic) nằm trong lô kênh giữa đường mà ngoài viên thuốc k.vien (lưới 1 m;
+//      bỏ điểm trong hào trục chính M.daiGiua.nuoc — hào chồng lên lô là nước hợp lệ — và điểm cách mép lô < 0,5 m, nơi mảnh nước của lô kề chạm mép);
 //  (c) meta.giaoThong.khoetLoi === 0 trong meta.json của bản tile hiện hành.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -12,7 +13,7 @@ import { docGiaoThong } from '../../server/tiles/layer-giao-thong.mjs';
 import { docHaTang } from '../../server/tiles/ha-tang-doc.mjs';
 import { cayDenIfcSources } from '../../server/tiles/layer-cay-den-ifc.mjs';
 import { docCaoDoLo, bangCaoDoLo } from '../../server/tiles/publish.mjs';
-import { pointInPolygon } from '../../src/geo.js';
+import { pointInPolygon, distToSegment } from '../../src/geo.js';
 
 const duAn = process.argv[2] ?? 'songkhoai';
 const dataRoot = process.argv[3] ?? 'data';
@@ -48,13 +49,15 @@ const nuocThuc = r.osm.waterAreas.filter(w => !w.pool && w.rings?.[0]?.length).m
 let thua = 0, mauKenh = 0;
 for (const k of r.kenhGiua) {
   if (!k.vien) continue;
-  const vien = [vung(k.vien)];
+  const vien = [vung(k.vien)], haoChinh = M.daiGiua.nuoc.filter(rs => rs?.[0]?.length).map(vung);
+  const gan = (x, y) => k.rings.some(p => p.some(rg => rg.some((a, i) => distToSegment(x, y, a[0], a[1], rg[(i + 1) % rg.length][0], rg[(i + 1) % rg.length][1]) < 0.5)));
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const p of k.rings) for (const [x, y] of p[0]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   for (let x = x0 + 0.5; x < x1; x++) for (let y = y0 + 0.5; y < y1; y++) {
     if (!k.rings.some(p => pointInPolygon(x, y, p))) continue;
+    if (trong(vien, x, y) || trong(haoChinh, x, y) || gan(x, y)) continue;
     mauKenh++;
-    if (trong(nuocThuc, x, y) && !trong(vien, x, y)) thua++;
+    if (trong(nuocThuc, x, y)) thua++;
   }
 }
 
