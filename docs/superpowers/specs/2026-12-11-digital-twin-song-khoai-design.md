@@ -337,6 +337,34 @@ thuê trên nhãn (đợt 4, màn Khách hàng).
 
 **Xong khi:** chủ dự án duyệt bảng công trình đặc biệt và 6 cặp ảnh; e2e có phần kiểm nhãn (hiện, ẩn khi tắt, bấm nhãn bay tới).
 
+### 7.11. Lấp 17 lô xây dựng trống (chủ dự án chọn C rồi "đặt công trình cho cả 17 lô", 2026-12-14)
+
+Mục đích: mọi lô xây dựng (CN, HT, CC) đều có công trình 3D; 17 lô đang trống được đặt mô hình khớp lô, có ghi chú hiện trạng.
+
+Cách làm: mang (chép, không sửa nguồn) đường ống "mẫu khớp lô" của tinymap sang `scripts/lap-lo/`: cắt mẫu GLB theo lô (lõi giữ
+nguyên; sân, rào, cây, đường nội bộ dựng lại theo lô; mặt tiền ra đường). Một script ghi thẳng vào `data/` (không qua HTTP): sinh GLB
+khớp lô, thêm mẫu vào `mo-hinh/thu-vien.json`, thêm chỗ đặt vào `du-an/<id>/cong-trinh.json` (rev tăng), bổ sung `hienTrang` vào bảng
+công trình đặc biệt; rồi dựng tile. Thẻ thông tin lô hiện "Hiện trạng" cho lô minh hoạ.
+
+Ràng buộc chung:
+
+- Thư mục tinymap chỉ đọc. `data/` không vào git; trước khi ghi `cong-trinh.json` / `thu-vien.json` phải chép bản lưu
+  `*.bak-2026-12-14.json` (không ghi đè bản lưu đã có); dựng tile luôn `--giu 30`; không xoá bản cũ.
+- Chỗ đặt có định dạng giống 60 xưởng mẫu: tên "<mẫu gốc> — <mã lô>", trạng thái `da-dat`, xoay 0, tỉ lệ 1, gắn đúng một lô,
+  `thuocTinh` gồm `nguon: 'demo-tu-dong'`, quy tắc, `thayLo: true`, mã lô, mẫu gốc, xoay / tỉ lệ mẫu, đáy, `hienTrang`. Mẫu thư viện
+  loại `cong-trinh`, hệ số 1, tệp GLB lưu theo băm sha256 trong `data/mo-hinh/`.
+- `hienTrang` nhận hai giá trị: `da-san-lap` (đất đã san lấp, trống) hoặc `chua-gpmb` (đầm nuôi / làng / rừng, chưa giải phóng mặt bằng).
+- 17 lô và hiện trạng (đã xem ảnh vệ tinh, 2026-12-14):
+  - `da-san-lap` (8): CN-L-03, CN-L-04, CN-M-03, CN-M-07, CN-S-09, CN-S-10, CN-S-11, CN-S-12.
+  - `chua-gpmb` (9): CN-XL-01, CN-XL-02, CN-XL-03, CN-XL-04, CN-L-01, HT-03, HT-05, CC-02, CC-03.
+- Chọn mẫu: lô CN dùng "Xưởng mẫu <hạng theo mã>", không vừa thì hạng nhỏ hơn (như `factoryClassesFor` của tinymap); HT-03 dùng
+  "Trạm bơm nước thô"; HT-05 dùng "Trạm cấp nước sạch"; CC-02, CC-03 dùng "Nhà điều hành Amata" (khối dịch vụ). Không vừa ở tỉ lệ
+  tối thiểu 0,5 thì báo lô đó, không bỏ im lặng.
+- Lô lớn (CN-XL-01, CN-XL-02 chỉ lấp 59–63 % hình chữ nhật bao): một GLB khớp lô là đủ, không cần nhiều xưởng mỗi lô.
+- Chạy lại script lần hai không nhân đôi chỗ đặt / mẫu (tất định, bỏ qua lô đã có chỗ đặt); không đụng chỗ đặt và mẫu hiện có.
+- Công trình trên lô nâng theo cao độ lô như các xưởng khác. Thẻ "Hiện trạng" chỉ hiện cho lô có `hienTrang`. Nhãn công trình đặc
+  biệt của HT-03, HT-05, CC-02, CC-03 giữ tên trong bảng (chủ dự án sửa được), không đổi sang tên mẫu.
+
 ## 8. Kiểm thử
 
 - Test đơn vị (Node, không cần trình duyệt) cho: hàm thuần của từng màn, script sinh số liệu (tính nhất quán ở 7.5), đồ thị
