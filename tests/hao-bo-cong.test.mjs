@@ -1,7 +1,7 @@
 // Hào nước: đầu mút luôn bo nửa tròn (src/saban/hao-bo-cong.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { boCongHao, vienThuocKenh, noiKenhLienTiep } from '../src/saban/hao-bo-cong.js';
+import { boCongHao, vienThuocKenh, noiKenhLienTiep, ghepTim } from '../src/saban/hao-bo-cong.js';
 import { ringArea, pointInPolygon } from '../src/geo.js';
 
 const rect = (x0, y0, x1, y1) => ({ rings: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]] });
@@ -110,6 +110,30 @@ test('vienThuocKenh: không tim trong 60 m / lô ngắn hơn bề rộng / dữ 
   assert.equal(vienThuocKenh(lo, []), null);
   assert.equal(vienThuocKenh([], [[[0, 0], [10, 0]]]), null);
   assert.equal(vienThuocKenh(null, null), null);
+});
+
+// ---- viên thuốc dựng trên tim đã ghép (spec 7.9 điểm 4e): lô trải qua hai tim nối đuôi nhau ----
+test('vienThuocKenh: lô 14×400 m trải qua hai tim nối đuôi — tim đã ghép → viên thuốc phủ cả hai nửa, đầu tròn', () => {
+  const lo = [[[[-7, 0], [7, 0], [7, 400], [-7, 400], [-7, 0]]]];
+  const tim = [[[0, -100], [0, 200]], [[0, 200], [0, 500]]];
+  const v = vienThuocKenh(lo, ghepTim(tim, []));
+  assert.ok(v && v.length === 1);
+  const ps = [{ rings: v }];
+  for (const [x, y] of [[0, 50], [0, 350], [0, 200], [6, 199], [6, 201]]) assert.ok(inAny(ps, x, y), `(${x}, ${y}) trong`);
+  assert.ok(!inAny(ps, 6.5, 1), 'đầu nam tròn');
+  assert.ok(!inAny(ps, 6.5, 399), 'đầu bắc tròn');
+  const want = 386 * 14 + Math.PI * 49;
+  assert.ok(Math.abs(Math.abs(ringArea(v[0])) - want) / want < 0.03, `diện tích ${ringArea(v[0])} vs ${want}`);
+});
+
+test('vienThuocKenh: tim thô chưa ghép → chỉ phủ phần theo tim gần trọng tâm (vì vậy caller phải ghepTim trước)', () => {
+  const lo = [[[[-7, 0], [7, 0], [7, 400], [-7, 400], [-7, 0]]]];
+  const tim = [[[0, -100], [0, 190]], [[0, 190], [0, 500]]]; // trọng tâm (0, 200) gần tim thứ hai hơn → chỉ phần y ≥ 190 − r
+  const v = vienThuocKenh(lo, tim);
+  assert.ok(v && v.length === 1);
+  const ps = [{ rings: v }];
+  assert.ok(inAny(ps, 0, 350), 'nửa bắc có');
+  assert.ok(!inAny(ps, 0, 50), 'nửa nam bị bỏ khi không ghép');
 });
 
 // ---- nối viên thuốc liên tiếp trên cùng một đường nhánh: noiKenhLienTiep (spec 7.9 điểm 4e) ----

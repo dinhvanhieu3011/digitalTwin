@@ -154,7 +154,7 @@ export const TI_LE_KENH_GIUA = 0.5;
 /** Lô cây xanh chuyên dụng (CXCD) rộng ≥ bấy nhiêu mét, ≥ 50 % dưới mặt đường IFC chưa khoét → cũng là hào giữa hai đường (chủ dự án, 2026-12-14). */
 export const RONG_HAO_CXCD = 20;
 
-/** Bề rộng ước tính (m) của lô: cạnh ngắn của hình chữ nhật cùng diện tích và chu vi (w = (P − √(P² − 16A)) / 4); dải dài 25×200 → 25. */
+/** Chỉ số bề rộng của lô: 4A/P (đường kính thuỷ lực) — dải dài w×L cho ≈ 2w (10×150 → 18,75), nên ngưỡng RONG_HAO_CXCD = 20 ứng với bề rộng thực ≈ 10 m. */
 function beRongUocTinh(rings) {
   let A = 0, P = 0;
   for (const part of rings) {   // chỉ vành ngoài: lỗ (lô kênh nằm lọt trong) không làm lô hẹp đi

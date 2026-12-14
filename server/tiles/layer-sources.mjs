@@ -17,7 +17,7 @@ import { buildSurveyedLotRoads } from '../../src/saban/duong-noi-bo-mesh.js';
 import { manhThietKe, giaoThongMesh, duongTai, thongKeManh, kenhGiuaDuong } from './layer-giao-thong.mjs';
 import { lotToLocal } from '../../src/saban/lots.js';
 import { pointInRing, pointInPolygon, ensureCCW } from '../../src/geo.js';
-import { vienThuocKenh, noiKenhLienTiep } from '../../src/saban/hao-bo-cong.js';
+import { vienThuocKenh, noiKenhLienTiep, ghepTim } from '../../src/saban/hao-bo-cong.js';
 import { safeOp } from '../../src/saban/flat.js';
 import { themCayUocTinh, locCayDen, BAN_KINH_BU } from './layer-cay-den-ifc.mjs';
 import { clipToRing, flattenOverlaps } from './clip.mjs';
@@ -414,7 +414,8 @@ export function engineSources(canh, { density = 0.7, engineBuildings = true, gia
     // vẽ nước nếu quy hoạch đang ẩn nước ở lô đó (nuocAn), bỏ cây trong kênh
     kenhGiua = kenhGiuaDuong(canh.lo || [], proj, duongTai(manhThietKe(giaoThong.fc, proj, giaoThong.caoDoGoc).manh));
     // mỗi kênh bo nửa tròn hai đầu (spec 7.9 điểm 4d): k.vien = [vành viên thuốc] trong lô (null → giữ nguyên lô); phần lô ngoài viên thuốc không có nước, mặt đường lấp
-    const timLines = timDuongXY(canh.nen?.duong, proj);
+    // tim quy hoạch nối đuôi nhau ghép MỘT lần (điểm 4e), dùng chung cho viên thuốc từng lô và cho nối hào: lô trải qua hai tim vẫn được phủ hết
+    const timLines = ghepTim(timDuongXY(canh.nen?.duong, proj), M.osm.junctions || []);
     for (const k of kenhGiua) k.vien = vienThuocKenh(k.rings, timLines);
     // nối viên thuốc liên tiếp trên cùng đường nhánh khi khe < 120 m và không có ngã giao trong khe (spec 7.9 điểm 4e): một hào liền
     const soLoGoc = kenhGiua.length, soCxcdGoc = kenhGiua.filter(k => k.loai === 'cxcd').length, soBoCongGoc = kenhGiua.filter(k => k.vien).length;
