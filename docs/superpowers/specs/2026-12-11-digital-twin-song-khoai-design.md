@@ -308,6 +308,35 @@ Người viết đề xuất, chủ dự án duyệt ("ok"):
 
 Không làm trong đợt này: vạch kẻ đường, đèn tín hiệu, sửa hình nút giao.
 
+### 7.10. Đợt 2 rút gọn: công trình đặc biệt, nhãn nổi, so ảnh vệ tinh (chủ dự án duyệt 2026-12-14)
+
+Thay hàng "Đợt 2" ở mục 9. Mục đích: cảnh đủ "đọc được" khi demo cho khách hạ tầng mà không phải bấm.
+
+Chủ dự án chốt: làm theo đề xuất của người viết ("theo đề xuất của bạn", rồi "ok" cho thiết kế dưới đây).
+
+**Không làm:** khoanh lại nhà theo ảnh, bỏ xưởng mẫu (giữ 60 xưởng mẫu, đảo 7.8 điểm 3 thành quyết định); tên doanh nghiệp
+thuê trên nhãn (đợt 4, màn Khách hàng).
+
+1. **Bảng công trình đặc biệt.** Tệp dữ liệu `data/du-an/<id>/cong-trinh-dac-biet.json` (không vào git) + bảng tóm tắt trong
+   `Readme.Md` để chủ dự án duyệt. Một dòng mỗi lô hạ tầng / dịch vụ (`phanLop` HTKT_Hatangkhac, Dichvu) và sân bóng CX-08:
+   mã lô, tên hiển thị, công năng (`xlnt` | `dien` | `cap-nuoc` | `ho-dieu-hoa` | `dieu-hanh` | `dich-vu` | `the-thao` | `khac`),
+   mô hình (id thư viện hoặc null), nguồn (`hien-trang` khi công trình có trên ảnh vệ tinh, `minh-hoa` khi chỉ là đặt mẫu).
+   Sông Khoai: 8 lô đã có mô hình (HT-01, 02, 04, 06, 07, 08, CC-01, CX-08) lấy tên từ `cong-trinh.json`; 4 lô chưa có
+   (HT-03, HT-05, CC-02, CC-03): người viết đặt tên theo loại đất và gán mô hình mẫu phù hợp có sẵn trong thư viện nếu có
+   (nguồn `minh-hoa`), chủ dự án sửa trên bảng.
+2. **Nhãn nổi** trên cảnh 3D: phần tử HTML phủ trên canvas, mỗi khung hình chiếu toạ độ 3D → màn hình (không vẽ chữ thành vật
+   thể 3D, không nướng vào tile). Kiểu ghim như mẫu `sample_html/01-TongQuan.html`: chấm tròn trên que + chữ.
+   - Luôn hiện: tên 12 công trình đặc biệt (màu chấm theo công năng), "Cổng chính", tên trục chính.
+   - Chỉ khi camera gần (khoảng cách camera–điểm < 800 m): mã lô công nghiệp (CN-…), tại điểm trong lô.
+   - Ẩn nhãn nằm sau camera / ngoài khung; nhãn chồng nhau → giữ nhãn ưu tiên cao (công trình > trục > lô), ẩn nhãn kia.
+   - Bấm nhãn → bay tới và chọn đối tượng (công trình → lô của nó; lô → chọn lô như bấm lô).
+   - Công tắc "Nhãn" trong "Lớp hiển thị", mặc định bật. Chế độ Ngầm / Mặt cắt: chỉ nhãn công trình.
+   - Hiệu năng: tụt khung hình/giây ≤ 5 % so với tắt nhãn (đo bằng `scripts/do-hieu-nang/fps3.mjs`).
+3. **So ảnh vệ tinh**: script chụp 6 vị trí cố định; mỗi vị trí hai ảnh cùng góc (cảnh 3D đầy đủ; chỉ nền ảnh vệ tinh, ẩn tile)
+   ghép vào `tests/out/so-anh.html` cho chủ dự án duyệt.
+
+**Xong khi:** chủ dự án duyệt bảng công trình đặc biệt và 6 cặp ảnh; e2e có phần kiểm nhãn (hiện, ẩn khi tắt, bấm nhãn bay tới).
+
 ## 8. Kiểm thử
 
 - Test đơn vị (Node, không cần trình duyệt) cho: hàm thuần của từng màn, script sinh số liệu (tính nhất quán ở 7.5), đồ thị
