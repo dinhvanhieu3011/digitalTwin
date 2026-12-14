@@ -157,17 +157,17 @@ export const RONG_HAO_CXCD = 20;
 /** Bề rộng ước tính (m) của lô: cạnh ngắn của hình chữ nhật cùng diện tích và chu vi (w = (P − √(P² − 16A)) / 4); dải dài 25×200 → 25. */
 function beRongUocTinh(rings) {
   let A = 0, P = 0;
-  for (const part of rings) part.forEach((r, k) => {
+  for (const part of rings) {   // chỉ vành ngoài: lỗ (lô kênh nằm lọt trong) không làm lô hẹp đi
+    const r = part[0];
     let a = 0;
     for (let i = 0; i < r.length; i++) {
       const p = r[i], q = r[(i + 1) % r.length];
       a += (p[0] * q[1] - q[0] * p[1]) / 2;
       P += Math.hypot(q[0] - p[0], q[1] - p[1]);
     }
-    A += k === 0 ? Math.abs(a) : -Math.abs(a);
-  });
-  if (!(A > 0)) return 0;
-  return 4 * A / P;
+    A += Math.abs(a);
+  }
+  return P > 0 ? 4 * A / P : 0;
 }
 
 /**

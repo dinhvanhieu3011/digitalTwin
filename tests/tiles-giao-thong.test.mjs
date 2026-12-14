@@ -230,3 +230,10 @@ test('kenhGiuaDuong: bề rộng lô cxcd ước tính 4A/P (10×150 → 18,75 �
   assert.equal(kenhGiuaDuong([loKenh('CX-19', 50, 0, 60, 150, CX)], proj, duongTho()).length, 0);
   assert.equal(kenhGiuaDuong([loKenh('CX-21', 50, 0, 61, 150, CX)], proj, duongTho()).length, 1);
 });
+
+test('kenhGiuaDuong: bề rộng lô cxcd đo theo vành ngoài — lô có lỗ (kênh lọt trong) vẫn rộng', () => {
+  const CX = 'DAT_Cayxanhchuyendung_HT';
+  const lo = loKenh('CX-LO', 50, 0, 75, 200, CX);
+  lo.geom.coordinates.push(ring(rect(55, 20, 70, 180)).reverse());   // lỗ 15×160
+  assert.deepEqual(kenhGiuaDuong([lo], proj, duongTho()).map(k => k.ma), ['CX-LO']);
+});
