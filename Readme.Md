@@ -139,6 +139,8 @@ Ngã giao trên trục có hào: mặc định có đường vượt hào; hộp
 Đầu hào nước luôn bo nửa tròn (bán kính = nửa bề rộng hào): `src/saban/hao-bo-cong.js` (`boCongHao`) thay mảnh hào bị cắt vuông ở ngã giao / hộp `vungBoNuoc`. Kênh giữa đường (lô Songsuoi dưới mặt đường IFC) cũng bo tròn: `vienThuocKenh` — viên thuốc trong lô, phần lô còn lại là mặt đường. Quanh hào (hành lang ±12 m ngoài mép) không có nước nào khác ngoài hào: `gonHaoCuaHanhLang` / `gonHao` trừ các dải nước thò ra ngoài đầu hào bo tròn.
 
 Lô cây xanh chuyên dụng (`Cayxanhchuyendung`) rộng ≥ 20 m (`RONG_HAO_CXCD`, bề rộng ước tính 4·diện tích / chu vi) nằm ≥ 50 % dưới mặt đường IFC cũng là hào giữa hai đường: `kenhGiuaDuong` trả `loai: 'cxcd'`, xử lý như kênh (bo tròn, khoét mặt đường, thêm nước, bỏ mảng xanh / cây trong nước), `meta.giaoThong.kenhGiuaCxcd`.
+
+Hào giữa đường nhánh liền mạch (spec 7.9 điểm 4e): hai viên thuốc kênh liên tiếp trên cùng tim đường cách nhau < 120 m và không có ngã giao trong khe được nối thành một hào (`noiKenhLienTiep`, `meta.giaoThong.kenhNoi`); khe có ngã giao giữ hai đầu tròn.
 Xe chạy không còn trong trang xem (đã bỏ, kèm `mang-duong.json`).
 
 Cờ của bộ dựng (`server/tiles/worker.mjs`):

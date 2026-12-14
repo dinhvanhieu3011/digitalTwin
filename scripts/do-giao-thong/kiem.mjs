@@ -5,6 +5,7 @@
 //  (d) (áp cả lô cây xanh chuyên dụng, loai 'cxcd') không có điểm nước (osm.waterAreas mà bộ dựng truyền cho composeStatic) nằm trong lô kênh giữa đường mà ngoài viên thuốc k.vien (lưới 1 m;
 //      bỏ điểm trong hào trục chính M.daiGiua.nuoc — hào chồng lên lô là nước hợp lệ — và điểm cách mép lô < 0,5 m, nơi mảnh nước của lô kề chạm mép);
 //  (e) không có điểm nước (osm.waterAreas bộ dựng truyền cho composeStatic) nằm trong M.gonHao (hành lang ±12 m quanh hào trục chính trừ hào; lưới 1 m);
+//  (d) áp theo k.rings của mục nối (loai 'noi', spec 7.9 điểm 4e: viên thuốc liên tục, khe thuộc rings).
 //  (c) meta.giaoThong.khoetLoi === 0 trong meta.json của bản tile hiện hành.
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -97,6 +98,8 @@ const khoetLoi = meta.giaoThong?.khoetLoi;
 console.log(`bản tile hiện hành: v${rev}`);
 console.log(`(a) đơn vị cay-den trong nước: ${trongNuoc} / ${tongCayDen} (${nuoc.length} vùng nước)`);
 console.log(`kênh giữa đường: ${r.kenhGiua.length} lô (${r.kenhGiua.filter(k => k.loai === 'cxcd').length} cây xanh chuyên dụng: ${r.kenhGiua.filter(k => k.loai === 'cxcd').map(k => k.ma).join(', ')}; kênh: ${r.kenhGiua.filter(k => k.loai !== 'cxcd').map(k => k.ma).join(', ')}), bo tròn ${r.kenhGiua.filter(k => k.vien).length}`);
+const noi = r.kenhGiua.filter(k => k.loai === 'noi');
+console.log(`nối hào (điểm 4e): ${r.thongKeGiaoThong.kenhNoi} khe nối, ${noi.length} hào liền: ${noi.map(k => k.ma).join(' | ')}`);
 console.log(`(d) điểm nước ngoài viên thuốc trong lô kênh: ${thua} / ${mauKenh} điểm mẫu 1 m`);
 console.log(`(e) điểm nước trong gonHao (${(M.gonHao ?? []).length} mảnh): ${eThua} / ${eMau} điểm mẫu 1 m`);
 console.log(`(b) diện tích tam giác 'Đường thiết kế' trọng tâm trong hào: ${dtTrongHao.toFixed(3)} m² / ${soTamGiac} tam giác (${hao.length} hào + kênh giữa)`);
