@@ -293,7 +293,7 @@ Chủ dự án chốt:
 4. **Dải giữa trục chính theo ảnh vệ tinh:** giữ hào nước (`duAn.hienTrang.dai`, trừ `vungBoNuoc` và mặt ngã giao).
    4b. **Kênh quy hoạch dưới mặt đường IFC:** lô Sông, kênh (`phanLop` có `Songsuoi`) nằm ≥ 50 % dưới mặt đường IFC (chưa khoét) là dải giữa hai đường một chiều: vẽ nước (kể cả lô đang ẩn nước ở `hienTrang.nuocAn`), khoét khỏi mặt đường, bỏ cây trong kênh (chủ dự án báo khi duyệt v28, 2026-12-13).
    4c. Ngã giao trên trục có hào: mặc định có đường vượt hào; hộp `hienTrang.haoLien` cho hào liền (n4, chủ dự án gạch, 2026-12-13).
-   4d. Đầu hào luôn bo nửa tròn bán kính = nửa bề rộng hào (chủ dự án, 2026-12-13): `src/saban/hao-bo-cong.js` thay mảnh hào bị cắt vuông/xiên (mặt ngã giao, `vungBoNuoc`, đầu tim) bằng "viên thuốc" dọc tim lệch tâm; đầu lùi cho khỏi hộp `vungBoNuoc`; kể cả kênh giữa đường (điểm 4b): viên thuốc trong phạm vi lô (`vienThuocKenh`), phần lô còn lại là mặt đường (chủ dự án, 2026-12-13).
+   4d. Đầu hào luôn bo nửa tròn bán kính = nửa bề rộng hào (chủ dự án, 2026-12-13): `src/saban/hao-bo-cong.js` thay mảnh hào bị cắt vuông/xiên (mặt ngã giao, `vungBoNuoc`, đầu tim) bằng "viên thuốc" dọc tim lệch tâm; đầu lùi cho khỏi hộp `vungBoNuoc`; kể cả kênh giữa đường (điểm 4b): viên thuốc trong phạm vi lô (`vienThuocKenh`), phần lô còn lại là mặt đường (chủ dự án, 2026-12-13). Quanh hào (hành lang ±12 m ngoài mép) không có nước nào khác ngoài hào (chủ dự án, 2026-12-14): `gonHao` = hành lang − hào đã bo tròn, trừ khỏi `plan.waters` / `nen.nuoc` / `osm0.waterAreas` và khỏi kênh giữa đường (phần đuôi là mặt đường).
 
 Người viết đề xuất, chủ dự án duyệt ("ok"):
 

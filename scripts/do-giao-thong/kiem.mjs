@@ -40,7 +40,7 @@ const vung = (rings) => {
 const trong = (list, x, y) => list.some(a => x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1 && pointInPolygon(x, y, a.rings));
 
 // (a)
-const kenh = r.kenhGiua.flatMap(k => (k.vien ? [k.vien] : k.rings)).filter(rings => rings?.[0]?.length).map(vung);
+const kenh = r.kenhGiua.flatMap(k => k.vung ?? (k.vien ? [k.vien] : k.rings)).filter(rings => rings?.[0]?.length).map(vung);
 const nuoc = [...r.osm.waterAreas.filter(w => !w.pool && w.rings?.[0]?.length).map(w => vung(w.rings)), ...kenh];
 let tongCayDen = 0, trongNuoc = 0;
 for (const s of r.sources['cay-den'] ?? []) for (const u of s.units) { tongCayDen++; if (trong(nuoc, u.x, u.y)) trongNuoc++; }
