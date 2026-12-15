@@ -55,8 +55,9 @@ npm run test:e2e                 # mở trang thật trên dữ liệu thật, �
 lạ, đổi cỡ cửa sổ qua ngưỡng 1600 px). H–N (đợt 1, chỉ chạy khi `meta.json` có `haTang`, không thì in "Bỏ qua H–N"): Ngầm và Quy hoạch,
 bấm chọn ống, Mặt cắt + trắc dọc, 2D, khôi phục vật liệu / camera sau khi đổi chế độ, cây và đèn, giờ mặc định và tỉ lệ điểm ảnh.
 Các nhóm này bấm nút thật trên giao diện. Chạy bằng bộ dựng hình phần mềm (SwiftShader) nên chậm hơn máy thật nhiều lần: H–N dùng cửa sổ
-1680×860 (vẫn ≥ 1600 px) và cả lượt chạy A–N mất khoảng 17 phút (`E2E_CHI_HN=1` bỏ A–F để lặp nhanh khi sửa H–N). Ảnh: `tests/out/dashboard-ngam.png`, `-ngam-quy-hoach`, `-mat-cat`, `-2d`.
-O (nhãn, khi có `nhan.json`) và P (hồ sơ tài sản & khung BIM, khi có `tai-san/danh-muc.json`; xem "Hồ sơ tài sản và trình xem BIM"). `E2E_CHI_O=1` / `E2E_CHI_P=1` chỉ chạy một nhóm.
+1680×860 (vẫn ≥ 1600 px) và cả lượt chạy A–P mất khoảng 41 phút (đo 2026-12-16, tile v50, 205 kiểm tra; `E2E_CHI_HN=1` bỏ A–F để lặp nhanh khi sửa H–N). Ảnh: `tests/out/dashboard-ngam.png`, `-ngam-quy-hoach`, `-mat-cat`, `-2d`.
+Hai nhóm sau chỉ chạy khi bản dựng có dữ liệu tương ứng: O kiểm nhãn nổi (cần `nhan.json`), P kiểm hồ sơ tài sản và khung BIM (cần `tai-san/danh-muc.json`;
+xem "Hồ sơ tài sản và trình xem BIM"). `E2E_CHI_O=1` / `E2E_CHI_P=1` chỉ chạy một nhóm.
 
 ## Cấu trúc
 
@@ -280,7 +281,7 @@ node scripts/so-anh/chup.mjs     # → tests/out/so-anh.html + 12 ảnh tests/ou
 
 ## Hồ sơ tài sản và trình xem BIM
 
-Từ tile **v49** mọi thiết bị, tuyến ống / cáp, cây, kênh / hồ và 12 công trình hạ tầng có hồ sơ: bấm trên cảnh (cột đèn, cây, kênh / hồ, công trình lớn,
+Từ tile **v49** (kênh nhiều phần rời đủ số đo từ **v50**) mọi thiết bị, tuyến ống / cáp, cây, kênh / hồ và 12 công trình hạ tầng có hồ sơ: bấm trên cảnh (cột đèn, cây, kênh / hồ, công trình lớn,
 ống / thiết bị như trước) mở **thẻ tài sản** — nhóm "Thông số (IFC)" và "Vị trí & cao độ" đọc từ IFC, nhóm "Lắp đặt & bảo trì" là **minh hoạ**. Nút
 **Xem mô hình BIM** mở khung 360° (xoay, khung dây, cắt lớp ngang, thước kích thước theo IFC, danh sách bộ phận); cảnh 3D tạm dừng khi khung mở,
 ✕ / Esc đóng khung (Esc lần nữa bỏ chọn). Màn **Tài sản & Bảo trì** (`?phan-he=tai-san`): KPI, cây Bộ môn → Loại → Đối tượng đếm thật từ IFC, danh sách
@@ -301,7 +302,7 @@ Trong bản dựng:
 
 | Đường dẫn | Nội dung |
 |---|---|
-| `v<n>/tai-san/danh-muc.json` | Danh mục rút gọn, nạp một lần: `{ phienBan, homNay, nguon, taiSan: [{ k, b, l, t, kl, v \| d + g, s, n, h, tt, bim, vanh, ten, cd }] }` — `k` khoá (`ifc:<GlobalId>` / `lo:<mã>`), `b` bộ môn, `l` loại, `v` toạ độ điểm, `d` chiều dài + `g` điểm giữa của tuyến, `s` trạng thái thi công, `n` / `h` / `tt` ngày lắp, hạn kế tiếp, tình trạng |
+| `v<n>/tai-san/danh-muc.json` | Danh mục rút gọn, nạp một lần: `{ phienBan, homNay, nguon, taiSan: [{ k, b, l, t, kl, v \| d + g, s, n, h, tt, bim, vanh, vanhPhu, ten, cd }] }` — `k` khoá (`ifc:<GlobalId>` / `lo:<mã>`), `b` bộ môn, `l` loại, `v` toạ độ điểm, `d` chiều dài + `g` điểm giữa của tuyến, `s` trạng thái thi công, `n` / `h` / `tt` ngày lắp, hạn kế tiếp, tình trạng; mặt nước: `vanh` vành phần lớn nhất, `vanhPhu` vành các phần rời còn lại (6 kênh: 1, 2, 6, 8, 10, 12) — diện tích / chu vi / kích thước ở chi tiết là của cả phần tử (tổng các phần; kích thước theo hệ lưới IFC, khớp GLB BIM) |
 | `v<n>/tai-san/chi-tiet-<bộ môn>.json` | Chi tiết nạp lười khi mở thẻ: thông số IFC (Pset), kích thước, DN, cao độ, hồ sơ minh hoạ (đơn vị lắp, chu kỳ, lịch sử, đèn: công suất / giờ chạy / lần thay bóng) |
 | `v<n>/bim/*.glb` | GLB BIM đã nén theo khoá loại (công trình lớn dùng GLB thư viện `/mo-hinh/…`; ống sinh trụ theo DN, cây dùng mẫu cây của cảnh) |
 | `meta.json` → `taiSan` | `{ homNay, diem, tuyen, kmTuyen, lo, bim: { tep, bytes, loi } }` |
@@ -319,16 +320,17 @@ thì bộ dựng dừng và nêu khoá sai. Ví dụ:
 ```
 
 Đổi tệp là dựng lại tile (bước 3). Ảnh duyệt khung BIM 6 loại (cột đèn, van, hố ga, RMU, trụ cứu hoả, TBA; GPU thật, 2520×1080, tắt tự xoay, góc 3/4):
-`node scripts/tai-san/chup-bim.mjs` → `tests/out/bim-*.png` + `tests/out/bim.html` (không vào git). e2e phần **P** kiểm chọn 8 loại, khung BIM, màn 11 và bản cũ v47.
+`node scripts/tai-san/chup-bim.mjs` → `tests/out/bim-*.png` + `tests/out/bim.html` (không vào git). e2e phần **P** kiểm chọn 8 loại, khung BIM, màn 11, bản cũ v47 và (P.7) Kênh 8 nhiều phần: diện tích cả phần tử, thước khung BIM = "Kích thước" của thẻ
+(ảnh `tests/out/bim-kenh-8.png`), bấm phần phụ chọn đúng kênh, thẻ đèn có "Lần thay bóng".
 
-Số đo (tile v49, 2026-12-15):
+Số đo (tile v49, 2026-12-15; v50 2026-12-16 chỉ đổi mặt nước — cùng số mục, cùng cỡ):
 
 | Mục | Số |
 |---|---|
 | Danh mục | 16.955 mục: 9.287 điểm, 7.656 tuyến (330,2 km), 12 công trình; 5.710 cây; KPI "Tổng tài sản" 3.589 |
 | `tai-san/danh-muc.json` | 4,0 MB (gzip 0,4 MB); `chi-tiet-*.json` 11 tệp, tổng 11,2 MB (nạp theo bộ môn khi mở thẻ) |
 | `bim/` | 97 GLB, 1,6 MB (lớn nhất `dien-trung-the/Cot2` 0,68 MB sau giản lược; thô 42 MB); `bim.loi` rỗng |
-| Bản v49 cả thư mục | 53 MB (v47: 37 MB) |
+| Bản v49 / v50 cả thư mục | 53 MB (v47: 37 MB) |
 | 3D toàn cảnh, thẻ tài sản mở / đóng (`fps3.mjs`, Intel UHD 630, 2520×1080, 3 lượt xen kẽ, trung vị) | 24,6 / 25,1 khung/giây → tụt **2,0 %** (yêu cầu ≤ 5 %) |
 | Khung BIM mở (cột đèn Cot2Den) | cảnh **0** khung/giây (tạm dừng, `xem.soKhung` đứng yên); khung BIM **261,6** khung/giây (tắt vsync) |
 | Mở khung BIM (tới `sanSang`) | GPU dev: 140–680 ms lần đầu, mở lại cùng loại 189 ms; SwiftShader (e2e): 1,8–5,5 s, mở lại 3,4 s. Yêu cầu mở lại < 1 000 ms **đo trên M1** (e2e chỉ kiểm GLB tải một lần và một WebGLRenderer cả phiên) |
@@ -343,7 +345,7 @@ Số đo (tile v49, 2026-12-15):
 | 1 | IFC → 7 mạng ngầm, cao độ mặt đất, cây và đèn theo IFC, bốn chế độ nhìn 2D / 3D / Ngầm / Mặt cắt | **Xong** (tile v26, e2e A–N) |
 | 1b | Giao thông theo IFC thiết kế (mặt đường, hè; hào + dải cỏ giữa khoét), cây / bụi / đèn bỏ trong nước và trên đường, bỏ xe chạy, sửa lệch toạ độ IFC 0,54 % | **Xong** (tile v28) |
 | 2 (rút gọn) | Bảng công trình đặc biệt, nhãn nổi, so ảnh vệ tinh 6 vị trí (khoanh lại nhà xưởng chưa làm) | **Xong** (tile v42) |
-| Hồ sơ tài sản | Danh mục tài sản từ IFC, hồ sơ bảo trì minh hoạ, thẻ tài sản, khung BIM 360°, màn 11 Tài sản & Bảo trì | **Xong** (tile v49, e2e P; 6 ảnh khung BIM chờ duyệt) |
+| Hồ sơ tài sản | Danh mục tài sản từ IFC, hồ sơ bảo trì minh hoạ, thẻ tài sản, khung BIM 360°, màn 11 Tài sản & Bảo trì | **Xong** (tile v50, e2e P; 6 ảnh khung BIM chờ duyệt) |
 | 3 | Cấp điện, Cấp nước, Thoát nước, Xử lý nước thải | Chưa làm |
 | 4 | Khách hàng, Môi trường, An ninh, Giao thông, Tài sản | Chưa làm |
 | 5 | Kịch bản demo, số liệu "trực tiếp", hiệu năng | Chưa làm |
