@@ -55,3 +55,31 @@ def test_thong_so_chat_lieu_nuoc(ifc_mat_nuoc):
 @pytest.mark.parametrize('ten,loai', [('Kênh 3:Kênh 3:1', 'kenh'), ('Hồ điều hoà số 2:x:2', 'ho'), ('Trạm bơm số 3:x:3', 'tram-bom'), ('Bờ kè:x:4', 'khac')])
 def test_loai_theo_tien_to(ten, loai):
     assert mat_nuoc.phan_loai(ten) == loai
+
+
+def test_nhan_du_phong_khi_opencascade_hong(ifc_mat_nuoc, monkeypatch):
+    """opencascade hỏng (như `Kênh 3B3` thật) → thử cgal: đối tượng vẫn có, diện tích đúng, ghi cảnh báo."""
+    goc = mat_nuoc.ifcopenshell.geom.create_shape
+    goi = []
+
+    def gia(st, el, *a, geometry_library='opencascade', **k):
+        goi.append(geometry_library)
+        if geometry_library == 'opencascade':
+            raise RuntimeError('Failed to process shape')
+        return goc(st, el, *a, geometry_library=geometry_library, **k)
+
+    monkeypatch.setattr(mat_nuoc.ifcopenshell.geom, 'create_shape', gia)
+    ds, tk = mat_nuoc.doc_mat_nuoc(ifc_mat_nuoc, local_tinh_tien)
+    assert len(ds) == 2 and tk['boQua'] == 0
+    assert {o['ten']: o['dienTich'] for o in ds}['Kênh 1'] == pytest.approx(1000, abs=1)
+    assert len(tk['canhBao']) == 2 and all('cgal' in c for c in tk['canhBao'])
+    assert goi == ['opencascade', 'cgal'] * 2
+
+
+def test_het_nhan_thi_bo_qua_va_canh_bao(ifc_mat_nuoc, monkeypatch):
+    def hong(*a, **k):
+        raise RuntimeError('hỏng')
+
+    monkeypatch.setattr(mat_nuoc.ifcopenshell.geom, 'create_shape', hong)
+    ds, tk = mat_nuoc.doc_mat_nuoc(ifc_mat_nuoc, local_tinh_tien)
+    assert ds == [] and tk['boQua'] == 2 and len(tk['canhBao']) == 2

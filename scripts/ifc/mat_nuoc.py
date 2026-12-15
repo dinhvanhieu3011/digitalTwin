@@ -49,9 +49,27 @@ def _lam_tron(v, n=2):
     return round(float(v), n)
 
 
-def _hinh_the_gioi(st, el, local):
+NHAN_HINH = ('opencascade', 'cgal')  # thử lần lượt: hồ sơ cong lạ (IfcTrimmedCurve lẫn độ / rad) làm opencascade hỏng mà cgal vẫn dựng được
+
+
+def _tao_hinh(st, el, canh_bao=None):
+    """`create_shape` với nhân mặc định; hỏng thì thử nhân kế tiếp (ghi một dòng vào `canh_bao`); hết nhân → ném lỗi đầu tiên."""
+    loi = None
+    for nhan in NHAN_HINH:
+        try:
+            s = ifcopenshell.geom.create_shape(st, el, geometry_library=nhan)
+        except Exception as e:
+            loi = loi or e
+            continue
+        if nhan != NHAN_HINH[0] and canh_bao is not None:
+            canh_bao.append(f'{el.GlobalId} ({el.Name}): nhân {NHAN_HINH[0]} không dựng được, dùng nhân {nhan}')
+        return s
+    raise loi
+
+
+def _hinh_the_gioi(st, el, local, canh_bao=None):
     """Phần tử → (đỉnh [[x, y, z]] mét cục bộ, tam giác [[i, j, k]])."""
-    s = ifcopenshell.geom.create_shape(st, el)
+    s = _tao_hinh(st, el, canh_bao)
     v = np.array(s.geometry.verts, float).reshape(-1, 3)
     t = np.array(s.geometry.faces, int).reshape(-1, 3)
     x, y = local(v[:, 0], v[:, 1])
@@ -74,9 +92,9 @@ def _da_giac_lon_nhat(v, t):
     return max(cac, key=lambda g: g.area) if cac else None
 
 
-def doi_tuong_tu_phan_tu(st, el, local):
+def doi_tuong_tu_phan_tu(st, el, local, canh_bao=None):
     """Một phần tử IFC → đối tượng mặt nước, hoặc None khi hình rỗng / suy biến."""
-    v, t = _hinh_the_gioi(st, el, local)
+    v, t = _hinh_the_gioi(st, el, local, canh_bao)
     if not len(t):
         return None
     da = _da_giac_lon_nhat(v, t)
@@ -109,7 +127,7 @@ def doc_mat_nuoc(ifc_path, local):
             bo_qua += 1
             continue
         try:
-            o = doi_tuong_tu_phan_tu(st, el, local)
+            o = doi_tuong_tu_phan_tu(st, el, local, canh_bao)
         except Exception as e:  # hình hỏng: bỏ phần tử, ghi cảnh báo
             o = None
             canh_bao.append(f'{el.GlobalId} ({el.Name}): {e}')
