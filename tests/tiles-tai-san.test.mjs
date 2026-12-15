@@ -7,7 +7,7 @@ import path from 'node:path';
 import { Document, NodeIO, Logger } from '@gltf-transform/core';
 import { KHRMeshQuantization, EXTMeshoptCompression } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
-import { lapDanhMuc, nenBim, dungTaiSan, ngayVietNam, loiVuotTong, NGUON_BO_MON, TOI_DA_TONG_BIM } from '../server/tiles/tai-san.mjs';
+import { lapDanhMuc, diemGiuaTuyen, nenBim, dungTaiSan, ngayVietNam, loiVuotTong, NGUON_BO_MON, TOI_DA_TONG_BIM } from '../server/tiles/tai-san.mjs';
 import { docChuKy } from '../server/tiles/ho-so.mjs';
 import { makeEllipsoidProjection } from '../src/saban/proj.js';
 import { lotToLocal } from '../src/saban/lots.js';
@@ -92,6 +92,7 @@ test('lapDanhMuc: điểm, tuyến gộp đoạn #n, bỏ co / bụi; điểm c�
   const x = theoK(danhMuc, 'ifc:X');
   assert.equal(x.d, 20.5);
   assert.equal(x.v, undefined);
+  assert.deepEqual(x.g, [10.25, 0], 'tuyến: điểm giữa theo chiều dài (bay tới từ danh sách bảo trì)');
   assert.equal(x.b, 'cap-nuoc');
   assert.equal(x.l, 'ong');
   assert.equal(x.kl, 'cap-nuoc/HDPE_DN225');
@@ -111,6 +112,14 @@ test('lapDanhMuc: điểm, tuyến gộp đoạn #n, bỏ co / bụi; điểm c�
   const hg = theoK(danhMuc, 'ifc:' + hoGa.ma);
   assert.equal(hg.tt, 'chua-lap');
   assert.ok(!('n' in hg) && !('h' in hg));
+});
+
+test('diemGiuaTuyen: điểm giữa theo chiều dài qua nhiều đoạn / nhiều đỉnh; không có trục → null', () => {
+  assert.deepEqual(diemGiuaTuyen([{ truc: [[0, 0, 1], [10, 0, 1]] }]), [5, 0]);
+  assert.deepEqual(diemGiuaTuyen([{ truc: [[0, 0], [2, 0]] }, { truc: [[2, 0], [2, 6]] }]), [2, 2]);
+  assert.deepEqual(diemGiuaTuyen([{ truc: [[0, 0], [0, 4], [3, 4]] }]), [0, 3.5]);
+  assert.equal(diemGiuaTuyen([{ truc: null }, {}]), null);
+  assert.deepEqual(diemGiuaTuyen([{ truc: [[1, 1], [1, 1]] }]), [1, 1]);
 });
 
 test('lapDanhMuc: thứ tự theo bộ môn (FILE_HA_TANG) rồi theo k, công trình cuối', () => {

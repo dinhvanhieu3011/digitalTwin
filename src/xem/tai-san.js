@@ -35,6 +35,12 @@ function caoDo(v) {
   return `${r < 0 ? '−' : '+'}${fmt2.format(Math.abs(r))} m`;
 }
 
+/** Toạ độ cục bộ (m, 2 số lẻ), số âm dùng dấu trừ '−' như cao độ: '−1.260,72'. */
+function toaDo(v) {
+  const r = Math.round(v * 100) / 100;
+  return `${r < 0 ? '−' : ''}${fmt2.format(Math.abs(r))}`;
+}
+
 /** 'YYYY-MM-DD' → 'dd/mm/yyyy'; không đúng dạng → null. */
 function ngayVN(s) {
   const m = typeof s === 'string' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(s) : null;
@@ -189,7 +195,7 @@ export function noiDungThe({ muc, chiTiet, row, lonLat, nguonTep, xy } = {}) {
   // Nhóm 2: vị trí & cao độ
   const vt = [];
   const p = Array.isArray(muc.v) && so(muc.v[0]) != null && so(muc.v[1]) != null ? muc.v : xy;
-  if (Array.isArray(p) && so(p[0]) != null && so(p[1]) != null) them(vt, 'Toạ độ cục bộ', `${fmt2.format(p[0])}; ${fmt2.format(p[1])} m`);
+  if (Array.isArray(p) && so(p[0]) != null && so(p[1]) != null) them(vt, 'Toạ độ cục bộ', `${toaDo(p[0])}; ${toaDo(p[1])} m`);
   if (Array.isArray(lonLat) && so(lonLat[0]) != null && so(lonLat[1]) != null) {
     them(vt, 'Kinh độ', fmt6.format(lonLat[0]));
     them(vt, 'Vĩ độ', fmt6.format(lonLat[1]));

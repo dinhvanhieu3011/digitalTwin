@@ -40,6 +40,36 @@ const soSanh = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const gan = (o, k, v) => { if (coGiaTri(v)) o[k] = v; return o; };
 const soDoan = ma => { const i = ma.indexOf('#'); const n = i < 0 ? 0 : Number(ma.slice(i + 1)); return Number.isFinite(n) ? n : 0; };
 
+/**
+ * Điểm giữa (theo chiều dài) của tuyến gồm các đoạn `doan[].truc` ([[x, y, z], …]) → [x, y] (0,01 m) | null. Dùng để bay tới tuyến
+ * (danh sách bảo trì); KHÔNG phải `v` (tuyến không phải tài sản điểm, không vào KPI "Tổng tài sản").
+ */
+export function diemGiuaTuyen(doan) {
+  const canh = [];
+  let tong = 0;
+  for (const o of doan) {
+    const t = Array.isArray(o?.truc) ? o.truc : [];
+    for (let i = 1; i < t.length; i++) {
+      const p = t[i - 1], q = t[i];
+      if (!so(p?.[0]) || !so(p?.[1]) || !so(q?.[0]) || !so(q?.[1])) continue;
+      const L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      canh.push([p, q, L]);
+      tong += L;
+    }
+  }
+  if (!canh.length) return null;
+  let con = tong / 2;
+  for (const [p, q, L] of canh) {
+    if (con <= L || L === tong) {
+      const t = L > 0 ? Math.min(1, con / L) : 0;
+      return [r2(p[0] + (q[0] - p[0]) * t), r2(p[1] + (q[1] - p[1]) * t)];
+    }
+    con -= L;
+  }
+  const [, q] = canh[canh.length - 1];
+  return [r2(q[0]), r2(q[1])];
+}
+
 /** Ba trường hồ sơ đưa vào mục danh mục (ngày lập, hạn kế tiếp, tình trạng). */
 function ganHoSo(muc, hoSo) {
   gan(muc, 'n', hoSo.ngayLap);
@@ -91,6 +121,7 @@ export function lapDanhMuc({ haTang, bimDm = null, bang = null, canh = null, pro
       if (tuyen) {
         const d = doan.reduce((s, x) => s + (so(x.dai) ? x.dai : 0), 0);
         m.d = r2(d);
+        gan(m, 'g', diemGiuaTuyen(doan));
       }
       if (!tuyen && o.khoaLoai != null) gan(m, 'bim', bimDm?.get(o.khoaLoai));
       if (boMon === 'mat-nuoc') {

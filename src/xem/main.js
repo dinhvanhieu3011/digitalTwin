@@ -539,8 +539,11 @@ function datDauChon(g) {
   stage.scene.add(g);
   hilite = g;
 }
-/** Vòng tròn nằm ngang quanh chân cột đèn / gốc cây (Muc v = [x, y, z IFC]). */
-function vongTaiSan(v) {
+/**
+ * Vòng tròn nằm ngang quanh chân cột đèn / gốc cây (Muc v = [x, y, z IFC]). v[2] của cột đèn là đáy hộp bao IFC (phần móng chôn,
+ * ~1 m dưới mặt đất) → khi chi tiết về, nâng vòng lên mặt đất `zMat` nếu cao hơn (không để vòng chìm).
+ */
+function vongTaiSan(v, k) {
   const geo = new THREE.RingGeometry(1.6, 2.2, 48);
   geo.rotateX(-Math.PI / 2);
   const m = new THREE.Mesh(geo, hiVongMat);
@@ -550,6 +553,7 @@ function vongTaiSan(v) {
   g.position.set(v[0], z - caoDoGoc + 0.05, -v[1]);
   g.add(m);
   datDauChon(g);
+  if (k) khoTaiSan?.chiTiet(k).then(ct => { if (hilite === g && Number.isFinite(ct?.zMat) && ct.zMat > z) g.position.y = ct.zMat - caoDoGoc + 0.05; }, () => {});
 }
 /** Lớp phủ mặt nước theo vành `vanh` [[x, y]]; cao độ = chiTiet.caoDo (nạp trễ) hoặc v[2] tới khi chi tiết về. */
 function phuMatNuoc(muc) {
@@ -579,7 +583,7 @@ function chonTaiSanMuc(muc, hit = null) {
   if (f?.cls === 'cong_trinh') hiliteMesh(hit.object, f.id, { matran: hit.object.matrixWorld, nang: 0, vatLieu: hiNgamMat });
   else if (lo) hiliteMesh(lo.mesh, lo.id);
   else if (muc.b === 'mat-nuoc' && Array.isArray(muc.vanh) && muc.vanh.length >= 3) phuMatNuoc(muc);
-  else if (v && !muc.k.startsWith('lo:')) vongTaiSan(v);
+  else if (v && !muc.k.startsWith('lo:')) vongTaiSan(v, muc.k);
   else clearHilite();
   const xy = xyCua(hit);
   cauNoi.set({ doiTuongChon: { cls: 'tai-san', lop: 'tat-ca', khoa: muc.k, ...(xy ? { xy } : {}) }, loChon: null });
@@ -616,11 +620,11 @@ cauNoi.dangKyLenh({
     return { muc, chiTiet, lonLat, nguonTep: khoTaiSan.nguonTep(muc.b), bim: bimCua(muc, base, chiTiet) };
   },
   danhMucTaiSan: () => khoTaiSan?.ds ?? null,
-  /** Bay tới tài sản k rồi chọn: điểm → flyTo; lô → bayToiLo; tuyến / không có v → chỉ chọn. → true khi có mục. */
+  /** Bay tới tài sản k rồi chọn: điểm → flyTo v; tuyến → flyTo điểm giữa g; lô → bayToiLo; không có toạ độ → chỉ chọn. → true khi có mục. */
   async bayToiTaiSan(k) {
     const muc = khoTaiSan?.theoKhoa(k);
     if (!muc || !stage) return false;
-    const v = muc.v;
+    const v = Array.isArray(muc.v) ? muc.v : muc.g;
     if (muc.k.startsWith('lo:')) await cauNoi.lenh.bayToiLo(muc.k.slice(3));
     else if (Array.isArray(v) && Number.isFinite(v[0]) && Number.isFinite(v[1])) await stage.flyTo({ x: v[0], y: v[1], dist: 60, pitch: 55 });
     cauNoi.lenh.chonTaiSan(k);

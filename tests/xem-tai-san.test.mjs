@@ -172,6 +172,9 @@ test('noiDungThe: mặt nước và lô', () => {
   assert.equal(dongCua(lo.nhom[0], 'Loại')['Loại'], 'Công trình hạ tầng · Xử lý nước thải');
   const vt = lo.nhom.find(n => n.ten === 'Vị trí & cao độ');
   assert.deepEqual(vt.dong.map(d => d[0]), ['Toạ độ cục bộ', 'Kinh độ', 'Vĩ độ']);
+  // số âm: dấu trừ '−' như cao độ (không '-')
+  const am = noiDungThe({ muc: LO, chiTiet: null, row: null, lonLat: null, nguonTep: null, xy: [-1260.721, -0.004] });
+  assert.equal(dongCua(am.nhom.find(n => n.ten === 'Vị trí & cao độ'), 'Toạ độ cục bộ')['Toạ độ cục bộ'], '−1.260,72; 0,00 m');
   assert.ok(!lo.nhom.some(n => n.minhHoa));
 });
 
