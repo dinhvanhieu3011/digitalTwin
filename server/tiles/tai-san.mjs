@@ -125,7 +125,11 @@ export function lapDanhMuc({ haTang, bimDm = null, bang = null, canh = null, pro
       }
       if (!tuyen && o.khoaLoai != null) gan(m, 'bim', bimDm?.get(o.khoaLoai));
       if (boMon === 'mat-nuoc') {
-        if (Array.isArray(o.vanh)) m.vanh = o.vanh.map(p => [r2(p[0]), r2(p[1])]);
+        // vanh = vành ngoài phần lớn nhất; vanhPhu = vành các phần còn lại (kênh nhiều phần rời, vd. Kênh 8)
+        const vanh = r => r.map(p => [r2(p[0]), r2(p[1])]);
+        if (Array.isArray(o.vanh)) m.vanh = vanh(o.vanh);
+        const phu = Array.isArray(o.vanhPhu) ? o.vanhPhu.filter(r => Array.isArray(r) && r.length >= 3).map(vanh) : [];
+        if (phu.length) m.vanhPhu = phu;
         gan(m, 'ten', o.ten);
       }
       muc.push(m);

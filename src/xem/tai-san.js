@@ -47,6 +47,12 @@ function ngayVN(s) {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : null;
 }
 
+/** Các vành của mục mặt nước: `vanh` (phần lớn nhất) + `vanhPhu` (phần rời còn lại); vành < 3 đỉnh bị bỏ. */
+export function cacVanh(m) {
+  const ds = [m?.vanh, ...(Array.isArray(m?.vanhPhu) ? m.vanhPhu : [])];
+  return ds.filter(r => Array.isArray(r) && r.length >= 3);
+}
+
 function areaRing(ring) {
   let a = 0;
   for (let i = 0, n = ring.length, j = n - 1; i < n; j = i++) a += (ring[j][0] + ring[i][0]) * (ring[j][1] - ring[i][1]);
@@ -69,7 +75,10 @@ export function taoKhoTaiSan(danhMuc, { layChiTiet } = {}) {
       const o = luoi.get(key);
       if (o) o.push(m); else luoi.set(key, [m]);
     }
-    if (m.b === 'mat-nuoc' && Array.isArray(m.vanh) && m.vanh.length >= 3) matNuoc.push({ m, dt: areaRing(m.vanh) });
+    if (m.b === 'mat-nuoc') {
+      const vanh = cacVanh(m);
+      if (vanh.length) matNuoc.push({ m, vanh, dt: vanh.reduce((t, r) => t + areaRing(r), 0) });
+    }
   }
   const dem = new Map(); // bộ môn → Promise<object | null>
 
@@ -104,10 +113,10 @@ export function taoKhoTaiSan(danhMuc, { layChiTiet } = {}) {
       }
       return tot;
     },
-    /** Mặt nước chứa điểm; nhiều mục → vành nhỏ nhất. */
+    /** Mặt nước chứa điểm (xét mọi phần rời: vanh + vanhPhu); nhiều mục → tổng diện tích nhỏ nhất. */
     timMatNuoc(x, y) {
       let tot = null;
-      for (const e of matNuoc) if (pointInRing(x, y, e.m.vanh) && (!tot || e.dt < tot.dt)) tot = e;
+      for (const e of matNuoc) if (e.vanh.some(r => pointInRing(x, y, r)) && (!tot || e.dt < tot.dt)) tot = e;
       return tot ? tot.m : null;
     },
     /** Chi tiết của một mục (nạp `chi-tiet-<bộ môn>` một lần); lỗi / không có → null. */
@@ -131,11 +140,18 @@ export function khoaCua(doiTuongChon) {
   return null;
 }
 
-/** Cách dựng mô hình BIM của mục: GLB riêng, ống sinh theo tuyến (cần `chiTiet.dn`), cây, hoặc không có. */
+/**
+ * Cách dựng mô hình BIM của mục: GLB riêng, ống sinh theo tuyến (cần `chiTiet.dn`), cây, hoặc không có. GLB mặt nước là chính phần tử
+ * (không phải mẫu đại diện của loại) → `coGian: false`: khung BIM không co giãn theo `kt`, thước theo hộp bao GLB (như lô).
+ */
 export function bimCua(muc, base, chiTiet) {
   if (!muc) return { kieu: 'khong', lyDo: 'Bản dựng chưa có hồ sơ tài sản' };
   const bim = chu(muc.bim);
-  if (bim != null) return { kieu: 'glb', url: bim.startsWith('/mo-hinh/') ? bim : `${base}/bim/${bim}` };
+  if (bim != null) {
+    const nguon = { kieu: 'glb', url: bim.startsWith('/mo-hinh/') ? bim : `${base}/bim/${bim}` };
+    if (muc.b === 'mat-nuoc') nguon.coGian = false;
+    return nguon;
+  }
   if (muc.d != null || LOAI_TUYEN.has(muc.l)) return { kieu: 'ong', dn: so(chiTiet?.dn), dai: so(muc.d) };
   if (muc.l === 'cay') return { kieu: 'cay' };
   return { kieu: 'khong', lyDo: 'Chưa có mô hình BIM cho loại này' };
@@ -228,7 +244,7 @@ export function noiDungThe({ muc, chiTiet, row, lonLat, nguonTep, xy } = {}) {
   if (den) {
     them(bt, 'Công suất', chu(den.congSuat));
     if (so(den.gioChay) != null) them(bt, 'Giờ chạy', `${fmt0.format(den.gioChay)} giờ`);
-    if (so(den.lanThayBong) != null) them(bt, 'Lần thay bóng', fmt0.format(den.lanThayBong));
+    them(bt, 'Lần thay bóng', ngayVN(den.lanThayBong));
   }
   for (const l of Array.isArray(hs.lichSu) ? hs.lichSu : []) {
     const n = ngayVN(l?.ngay), v = chu(l?.viec);

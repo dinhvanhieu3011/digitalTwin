@@ -190,3 +190,16 @@ def ifc_mat_nuoc(tmp_path):
     duong_dan = str(tmp_path / 'mat-nuoc.ifc')
     f.write(duong_dan)
     return duong_dan
+
+
+@pytest.fixture
+def ifc_mat_nuoc_hai_phan(tmp_path):
+    """`Kênh 8` hai phần rời (như Kênh 8 thật): khúc lớn 100×10×2 m tâm đáy (50; 0), khúc nhỏ 20×10×2 m tâm đáy (150; 30); đáy z = 1,0 m."""
+    f, ctx = _khung()
+    e0, n0 = GOC_E * 1000, GOC_N * 1000
+    hai = _ban_do(f, ctx, [_hop_khoi(f, 100000, 10000, 2000, (50000, 0, 0)), _hop_khoi(f, 20000, 10000, 2000, (150000, 30000, 0))])
+    kenh = _them_mapped(f, 'IfcBuildingElementProxy', 'Kênh 8:Kênh 8:355000', hai, (e0, n0, 1000.0))
+    _chat_lieu(f, kenh, ['Water'])
+    duong_dan = str(tmp_path / 'mat-nuoc-hai-phan.ifc')
+    f.write(duong_dan)
+    return duong_dan

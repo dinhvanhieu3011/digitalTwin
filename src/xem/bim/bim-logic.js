@@ -95,8 +95,21 @@ export function kichThuocOng({ dn, dai } = {}) {
 const m2 = v => `${fmt2.format(v)} m`;
 
 /**
+ * Hộp bao đã vẽ (glTF [x, y lên, z]) khớp `kt` IFC [x, y, z lên]: mỗi trục lệch ≤ max(2 cm, 1 % trục đó, 0,1 % cạnh lớn nhất) — lượng
+ * tử hoá đỉnh GLB (meshopt) sai theo cạnh lớn nhất: kênh dài 3,3 km lệch ~0,2 m mọi trục.
+ */
+export function hopKhopKt(hop, kt) {
+  if (!ktHienThi(kt) || !Array.isArray(hop) || hop.length !== 3 || !hop.every(v => so(v) != null)) return false;
+  const ifc = [hop[0], hop[2], hop[1]];
+  const lon = Math.max(...kt.map(Math.abs));
+  return kt.every((v, i) => Math.abs(ifc[i] - v) <= Math.max(0.02, 0.01 * Math.abs(v), 0.001 * lon));
+}
+
+/**
  * Nhãn thước (x, y, z theo trục IFC: x ngang, y sâu, z cao) + chuỗi tổng.
- * - GLB / cây: `kt` của đối tượng (co giãn khớp) — chuỗi tổng = ktHienThi(kt); không kt (công trình lớn) → hộp bao glTF `hop`.
+ * - GLB / cây: hộp bao đã vẽ `hop` khớp `kt` (co giãn đúng, hoặc GLB chính là đối tượng như mặt nước) → số `kt` — chuỗi tổng =
+ *   ktHienThi(kt), trùng dòng "Kích thước" của thẻ; không kt (công trình lớn) hoặc không khớp (hệ số co giãn bị kẹp [0,2; 5]) → kích
+ *   thước thật đã vẽ `hop` (trục IFC), để thước luôn đúng với hình.
  * - Ống: chiều dài thật (như thẻ, fmtSo 1 số lẻ) + DN; hình ống ngắn hơn thật → nhãn dài + tổng ghi '(hình 6 m)'.
  */
 export function nhanThuoc({ kieu, kt, hop, dn, dai } = {}) {
@@ -109,7 +122,7 @@ export function nhanThuoc({ kieu, kt, hop, dn, dai } = {}) {
     const x = daiChu ? (l > hinh ? `${daiChu} (hình ${fmtSo(hinh, 1)} m)` : daiChu) : `dài ${fmtSo(hinh, 1)} m (minh hoạ)`;
     return { x, y: dnChu, z: null, tong: tong || `Ống minh hoạ ${fmtSo(hinh, 1)} m` };
   }
-  const ifc = ktHienThi(kt) ? kt : (Array.isArray(hop) ? [hop[0], hop[2], hop[1]] : null);
+  const ifc = hopKhopKt(hop, kt) ? kt : (Array.isArray(hop) ? [hop[0], hop[2], hop[1]] : null);
   const tong = ktHienThi(ifc);
   if (!tong) return { x: null, y: null, z: null, tong: null };
   return { x: m2(ifc[0]), y: m2(ifc[1]), z: m2(ifc[2]), tong };

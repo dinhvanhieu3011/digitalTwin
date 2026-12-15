@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { heSoCoGian, ktHienThi, cacBoPhan, thongSoKhung, kichThuocOng, nhanThuoc, dongPset, SO_VONG_PHUT, tocDoTuXoay } from '../src/xem/bim/bim-logic.js';
+import { heSoCoGian, hopKhopKt, ktHienThi, cacBoPhan, thongSoKhung, kichThuocOng, nhanThuoc, dongPset, SO_VONG_PHUT, tocDoTuXoay } from '../src/xem/bim/bim-logic.js';
 
 const gan = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} ≉ ${b}`);
 const ganMang = (a, b, eps = 1e-9) => { assert.equal(a.length, b.length); a.forEach((v, i) => gan(v, b[i], eps)); };
@@ -73,11 +73,33 @@ test('kichThuocOng: bán kính dn/2000 (≥ 0,05), dài min(dai, 6), thiếu →
   assert.deepEqual(kichThuocOng({}), { banKinh: 0.05, dai: 2 });
 });
 
-test('nhanThuoc: GLB theo kt của đối tượng (khớp ktHienThi), không kt → hộp bao (trục IFC)', () => {
-  assert.deepEqual(nhanThuoc({ kieu: 'glb', kt: [3.9176, 0.5388, 13.5312], hop: [9, 9, 9] }),
+test('nhanThuoc: GLB theo kt của đối tượng khi hộp đã vẽ khớp (khớp ktHienThi), không kt → hộp bao (trục IFC)', () => {
+  // hộp glTF [x, y lên, z] sau co giãn ≈ kt IFC [x, y, z lên] (sai số lượng tử hoá vài mm)
+  assert.deepEqual(nhanThuoc({ kieu: 'glb', kt: [3.9176, 0.5388, 13.5312], hop: [3.915, 13.534, 0.539] }),
     { x: '3,92 m', y: '0,54 m', z: '13,53 m', tong: '3,92 × 0,54 × 13,53 m' });
   // hộp bao glTF [x, y lên, z] → IFC [x, z, y]
   assert.deepEqual(nhanThuoc({ kieu: 'glb', hop: [100, 20, 40] }), { x: '100,00 m', y: '40,00 m', z: '20,00 m', tong: '100,00 × 40,00 × 20,00 m' });
+});
+
+test('nhanThuoc: hệ số co giãn bị kẹp (hộp đã vẽ ≠ kt) → thước ghi kích thước thật đã vẽ, không ghi kt', () => {
+  // kt suy biến: z 0,01 m nhưng GLB cao 1 m → sy kẹp 0,2 → hình cao 0,2 m
+  const kt = [1, 1, 0.01];
+  const hop = [1, 0.2, 1];
+  assert.equal(hopKhopKt(hop, kt), false);
+  assert.deepEqual(nhanThuoc({ kieu: 'glb', kt, hop }), { x: '1,00 m', y: '1,00 m', z: '0,20 m', tong: '1,00 × 1,00 × 0,20 m' });
+});
+
+test('hopKhopKt: lệch ≤ max(2 cm, 1 % trục, 0,1 % cạnh lớn nhất) mỗi trục; kt / hộp sai dạng → false', () => {
+  // Kênh 8 thật (tile v50): GLB lượng tử hoá 3,3 km → cao 2,02 m (kt 2,1), sâu 718,46 (kt 718,66)
+  assert.equal(hopKhopKt([3308.296, 2.019, 718.462], [3308.3, 718.66, 2.1]), true);
+  assert.equal(hopKhopKt([3308.296, 5.5, 718.462], [3308.3, 718.66, 2.1]), false);
+  assert.equal(hopKhopKt([509.95, 2.1, 111.36], [509.95, 111.36, 2.1]), true);
+  assert.equal(hopKhopKt([515, 2.1, 111.36], [509.95, 111.36, 2.1]), true);  // 0,99 %
+  assert.equal(hopKhopKt([516, 2.1, 111.36], [509.95, 111.36, 2.1]), false);
+  assert.equal(hopKhopKt([0.5, 0.515, 0.5], [0.5, 0.5, 0.5]), true);         // 1,5 cm < 2 cm
+  assert.equal(hopKhopKt([0.5, 0.53, 0.5], [0.5, 0.5, 0.5]), false);
+  assert.equal(hopKhopKt([1, 1, 1], null), false);
+  assert.equal(hopKhopKt(null, [1, 1, 1]), false);
 });
 
 test('nhanThuoc: ống — chiều dài thật (như thẻ), đường kính DN (một nhãn)', () => {

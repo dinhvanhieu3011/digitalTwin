@@ -172,7 +172,7 @@ export function taoKhungBim({ host }) {
       goc = gltf.scene.clone(true);
       // gốc GLB: node mang tên loại, con = bộ phận; cảnh có đúng một node đó → lấy nó
       if (goc.children.length === 1 && goc.children[0].children.length) goc = goc.children[0];
-      coGian = !String(nguon.url).startsWith('/mo-hinh/');
+      coGian = nguon.coGian !== false && !String(nguon.url).startsWith('/mo-hinh/'); // lô, mặt nước: GLB là chính đối tượng
     } else if (nguon?.kieu === 'ong') {
       const { banKinh, dai: L } = kichThuocOng({ dn, dai });
       const geo = new THREE.CylinderGeometry(banKinh, banKinh, L, 40, 1, false);
@@ -323,8 +323,8 @@ export function taoKhungBim({ host }) {
 
   Object.assign(viec, {
     /**
-     * Mở vật: `nguon` = bimCua(...); `kt` = chiTiet.kt (IFC [x, y, z lên]) — vắng (công trình lớn trên lô) → không co giãn, thước theo
-     * hộp bao GLB; `dn`, `dai` cho kiểu ống (dai = chiều dài thật, hiện trên nhãn). → { boPhan: [{ ten, uuid }] }.
+     * Mở vật: `nguon` = bimCua(...); `kt` = chiTiet.kt (IFC [x, y, z lên]) — vắng (công trình lớn trên lô) hoặc `nguon.coGian` = false
+     * (mặt nước) → không co giãn; thước theo hộp bao đã vẽ, ghi số `kt` khi hộp khớp `kt` (nhanThuoc); `dn`, `dai` cho kiểu ống (dai = chiều dài thật, hiện trên nhãn). → { boPhan: [{ ten, uuid }] }.
      */
     async mo({ nguon, kt, dn, dai } = {}) {
       if (daHuy) return { boPhan: [] };

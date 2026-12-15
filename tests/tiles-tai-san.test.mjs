@@ -48,6 +48,8 @@ const cay = { ma: 'CAY0000000000000000001', lop: 'IfcBuildingElementProxy', loai
 const bui = { ...cay, ma: 'BUI0000000000000000001', loai: 'bui', tenLoai: 'Bụi' };
 const kenh = { ma: 'KENH000000000000000001', lop: 'IfcBuildingElementProxy', loai: 'kenh', ten: 'Kênh 1', tenLoai: 'Kênh 1', khoaLoai: 'mat-nuoc/Kênh 1', thongSo,
   trangThai: 'da-lam', vt: [100, 0, 0], kt: [20, 100, 2.1], xoay: 0, vanh: [[90, -50], [110.004, -50], [110, 50], [90, 50], [90, -50]], dienTich: 2000.5, chuVi: 240, caoDo: 2.1 };
+const kenhHaiPhan = { ...kenh, ma: 'KENH000000000000000008', ten: 'Kênh 8', tenLoai: 'Kênh 8', khoaLoai: 'mat-nuoc/Kênh 8', vt: [80, 15, 0], kt: [160, 40, 2.1],
+  vanh: [[0, -5], [100, -5], [100, 5], [0, 5], [0, -5]], vanhPhu: [[[140, 25], [160.004, 25], [160, 35], [140, 35], [140, 25]]], dienTich: 1200, chuVi: 280 };
 
 const haTang = () => ({
   'thoat-mua': { doiTuong: [hoGa], boQua: 0 },
@@ -145,6 +147,20 @@ test('lapDanhMuc: kênh có vanh, ten; chiTiet mat-nuoc có dienTich, nguon IFC'
   assert.equal(ct.caoDo, 2.1);
   assert.equal(ct.nguon, '04_HoDieuHoa_Kenh.ifc');
   assert.equal(ct.hoSo.viec[0].viec, 'Vớt rác');
+});
+
+test('lapDanhMuc: kênh nhiều phần — vanh phần lớn + vanhPhu (0,01 m); một phần không có vanhPhu; số đo cả phần tử', () => {
+  const ht = haTang();
+  ht['mat-nuoc'].doiTuong.push(kenhHaiPhan);
+  const { danhMuc, chiTiet } = lap({ haTang: ht });
+  const k = theoK(danhMuc, 'ifc:' + kenhHaiPhan.ma);
+  assert.equal(k.vanh.length, 5);
+  assert.deepEqual(k.vanhPhu, [[[140, 25], [160, 25], [160, 35], [140, 35], [140, 25]]]);
+  assert.equal(theoK(danhMuc, 'ifc:' + kenh.ma).vanhPhu, undefined);
+  const ct = chiTiet['mat-nuoc']['ifc:' + kenhHaiPhan.ma];
+  assert.equal(ct.dienTich, 1200);
+  assert.equal(ct.chuVi, 280);
+  assert.deepEqual(ct.kt, [160, 40, 2.1]);
 });
 
 test('lapDanhMuc: chiTiet theo bộ môn — thông số, hồ sơ đầy đủ, trường vắng không ghi; tuyến caoDoDay = min', () => {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { taoKhoTaiSan, khoaCua, bimCua, noiDungThe, NHAN_BO_MON_TS } from '../src/xem/tai-san.js';
+import { taoKhoTaiSan, khoaCua, bimCua, noiDungThe, NHAN_BO_MON_TS, cacVanh } from '../src/xem/tai-san.js';
 import { hangDoiTuong } from '../src/xem/che-do-nhin.js';
 
 const DEN = (k, x, y, l = 'den') => ({ k, b: 'chieu-sang', l, t: 'Cột đèn 8 m', v: [x, y, 1.5], s: 'da-lam', n: '2024-03-05', h: '2025-03-05', tt: 'tot' });
@@ -57,6 +57,21 @@ test('timMatNuoc: trong / ngoài vành, chồng → nhỏ hơn', () => {
   assert.equal(k.timMatNuoc(500, 500), null);
 });
 
+test('timMatNuoc: kênh nhiều phần — bấm vào phần phụ (vanhPhu) vẫn chọn kênh; so diện tích theo tổng các phần', () => {
+  // KENH8: phần lớn 0..100 × 200..210 (1000 m²) + phần phụ 300..310 × 300..310 (100 m²); HO_PHU nằm trong phần phụ, 6×6 = 36 m²
+  const KENH8 = { k: 'ifc:KENH8', b: 'mat-nuoc', l: 'kenh', ten: 'Kênh 8', vanh: [[0, 200], [100, 200], [100, 210], [0, 210]],
+    vanhPhu: [[[300, 300], [310, 300], [310, 310], [300, 310]], [[1, 1]]] };
+  const HO_PHU = { k: 'ifc:HOPHU', b: 'mat-nuoc', l: 'ho', ten: 'Hồ trong', vanh: [[302, 302], [308, 302], [308, 308], [302, 308]] };
+  const k = taoKhoTaiSan({ taiSan: [KENH8, HO_PHU] }, { layChiTiet: async () => ({}) });
+  assert.equal(k.timMatNuoc(50, 205).k, 'ifc:KENH8');
+  assert.equal(k.timMatNuoc(301, 309).k, 'ifc:KENH8');
+  assert.equal(k.timMatNuoc(305, 305).k, 'ifc:HOPHU');
+  assert.equal(k.timMatNuoc(200, 250), null);
+  assert.equal(cacVanh(KENH8).length, 2); // vành < 3 đỉnh bị bỏ
+  assert.deepEqual(cacVanh(HO_NHO), [HO_NHO.vanh]);
+  assert.deepEqual(cacVanh({ vanh: null }), []);
+});
+
 test('chiTiet: nạp một lần mỗi bộ môn; lỗi → null rồi thử lại', async () => {
   let goi = 0;
   const k = kho(async b => { goi++; assert.equal(b, 'cap-nuoc'); return CHI_TIET_CAP_NUOC; });
@@ -85,6 +100,8 @@ test('khoaCua', () => {
 test('bimCua: glb, lô, ống, cây, không', () => {
   assert.deepEqual(bimCua({ ...VAN, bim: 'van.glb' }, '/b'), { kieu: 'glb', url: '/b/bim/van.glb' });
   assert.deepEqual(bimCua(LO, '/b'), { kieu: 'glb', url: '/mo-hinh/xlnt.glb' });
+  // mặt nước: GLB là chính phần tử → không co giãn theo kt
+  assert.deepEqual(bimCua({ ...HO_NHO, bim: 'mat-nuoc--ho-nho.glb' }, '/b'), { kieu: 'glb', url: '/b/bim/mat-nuoc--ho-nho.glb', coGian: false });
   assert.deepEqual(bimCua({ ...ONG, bim: '' }, '/b', { dn: 100 }), { kieu: 'ong', dn: 100, dai: 35.25 });
   assert.deepEqual(bimCua({ k: 'ifc:c', b: 'cay-xanh', l: 'cay', bim: null }, '/b'), { kieu: 'cay' });
   assert.deepEqual(bimCua(VAN, '/b'), { kieu: 'khong', lyDo: 'Chưa có mô hình BIM cho loại này' });
@@ -145,15 +162,18 @@ test('noiDungThe: ống — chiều dài, cao độ đáy, chiều sâu; thiếu
   for (const xau of ['-1', '-9999', 'NaN', 'undefined']) assert.ok(!s.replace('−1,25', '').includes(xau), xau);
 });
 
-test('noiDungThe: đèn — công suất, giờ chạy 0, lịch sử 2 dòng', () => {
+test('noiDungThe: đèn — công suất, giờ chạy 0, lần thay bóng (ngày), lịch sử 2 dòng', () => {
   const the = noiDungThe({
     muc: DEN('ifc:DENXXXXXXXX', 1, 2), row: null, lonLat: [106, 10], nguonTep: 'cs.ifc',
-    chiTiet: { hoSo: { ngayLap: '2024-03-05', viec: [], tinhTrang: 'tot', lichSu: [{ ngay: '2024-09-01', viec: 'Vệ sinh' }, { ngay: '2024-03-05', viec: 'Lắp' }], den: { congSuat: 'LED 150 W', gioChay: 0, lanThayBong: 0 } } },
+    chiTiet: { hoSo: { ngayLap: '2024-03-05', viec: [], tinhTrang: 'tot', lichSu: [{ ngay: '2024-09-01', viec: 'Vệ sinh' }, { ngay: '2024-03-05', viec: 'Lắp' }], den: { congSuat: 'LED 150 W', gioChay: 0, lanThayBong: '2025-06-07' } } },
   });
   const bt = the.nhom[2];
   assert.equal(dongCua(bt, 'Công suất')['Công suất'], 'LED 150 W');
   assert.equal(dongCua(bt, 'Giờ chạy')['Giờ chạy'], '0 giờ');
-  assert.equal(dongCua(bt, 'Lần thay bóng')['Lần thay bóng'], '0');
+  assert.equal(dongCua(bt, 'Lần thay bóng')['Lần thay bóng'], '07/06/2025');
+  // chưa thay bóng (null) → không có dòng
+  const chua = noiDungThe({ muc: DEN('ifc:DENY', 1, 2), chiTiet: { hoSo: { den: { congSuat: 'LED 150 W', gioChay: 10, lanThayBong: null } } } });
+  assert.equal(chua.nhom.at(-1).dong.some(d => d[0] === 'Lần thay bóng'), false);
   assert.equal(bt.dong.at(-1)[1], 'Lắp');
 });
 

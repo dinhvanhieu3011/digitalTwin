@@ -29,7 +29,7 @@ import { taoCauNoi } from './dashboard/cau-noi.js';
 import { CHE_DO_NHIN, BO_MON, cauHinhCanh, phaiBoChon } from './che-do-nhin.js';
 import { taoNgam } from './ngam.js';
 import { taoMatCat, viecBamMatCat } from './mat-cat.js';
-import { taoKhoTaiSan, khoaCua, bimCua } from './tai-san.js';
+import { taoKhoTaiSan, khoaCua, bimCua, cacVanh } from './tai-san.js';
 import { viecChon } from './chon-tai-san.js';
 import { docPhanHe, duRong } from './dashboard/logic.js';
 import { layDuLieu } from './dashboard/du-lieu.js';
@@ -555,18 +555,24 @@ function vongTaiSan(v, k) {
   datDauChon(g);
   if (k) khoTaiSan?.chiTiet(k).then(ct => { if (hilite === g && Number.isFinite(ct?.zMat) && ct.zMat > z) g.position.y = ct.zMat - caoDoGoc + 0.05; }, () => {});
 }
-/** Lớp phủ mặt nước theo vành `vanh` [[x, y]]; cao độ = chiTiet.caoDo (nạp trễ) hoặc v[2] tới khi chi tiết về. */
+/**
+ * Lớp phủ mặt nước theo mọi vành của mục (`vanh` + `vanhPhu` — kênh nhiều phần rời) [[x, y]]; cao độ = chiTiet.caoDo (nạp trễ)
+ * hoặc v[2] tới khi chi tiết về.
+ */
 function phuMatNuoc(muc) {
-  const shape = new THREE.Shape(muc.vanh.map(([x, y]) => new THREE.Vector2(x, y)));
-  const fill = new THREE.ShapeGeometry(shape);
+  const vanh = cacVanh(muc);
+  const fill = new THREE.ShapeGeometry(vanh.map(r => new THREE.Shape(r.map(([x, y]) => new THREE.Vector2(x, y)))));
   fill.rotateX(-Math.PI / 2); // (x, y, 0) → (x, 0, −y): y hình = Bắc → z cảnh = −Bắc
-  const line = new THREE.BufferGeometry().setFromPoints(muc.vanh.map(([x, y]) => new THREE.Vector3(x, 0, -y)));
   const f = new THREE.Mesh(fill, hiFillMat); f.renderOrder = 5;
-  const l = new THREE.LineLoop(line, hiLineMat); l.renderOrder = 6;
   const g = new THREE.Group();
   const datCao = z => { g.position.y = z - caoDoGoc + 0.05; };
   datCao(Number.isFinite(muc.v?.[2]) ? muc.v[2] : caoDoGoc);
-  g.add(f, l);
+  g.add(f);
+  for (const r of vanh) {
+    const l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(r.map(([x, y]) => new THREE.Vector3(x, 0, -y))), hiLineMat);
+    l.renderOrder = 6;
+    g.add(l);
+  }
   datDauChon(g);
   khoTaiSan?.chiTiet(muc.k).then(ct => { if (hilite === g && Number.isFinite(ct?.caoDo)) datCao(ct.caoDo); }, () => {});
 }
@@ -582,7 +588,7 @@ function chonTaiSanMuc(muc, hit = null) {
   const lo = muc.k.startsWith('lo:') ? lo3d?.tim(muc.k.slice(3)) : null;
   if (f?.cls === 'cong_trinh') hiliteMesh(hit.object, f.id, { matran: hit.object.matrixWorld, nang: 0, vatLieu: hiNgamMat });
   else if (lo) hiliteMesh(lo.mesh, lo.id);
-  else if (muc.b === 'mat-nuoc' && Array.isArray(muc.vanh) && muc.vanh.length >= 3) phuMatNuoc(muc);
+  else if (muc.b === 'mat-nuoc' && cacVanh(muc).length) phuMatNuoc(muc);
   else if (v && !muc.k.startsWith('lo:')) vongTaiSan(v, muc.k);
   else clearHilite();
   const xy = xyCua(hit);
