@@ -65,3 +65,42 @@ export function suaBangDacBiet(bang, doi) {
   });
   return { bang: { ...bang, congTrinh }, doi: daDoi };
 }
+
+// ---- Khu dịch vụ CC-02, CC-03 (chủ dự án, 2026-12-15: "tạo ra GLB nào đó rồi đặt ở đấy") ----
+import { createHash } from 'node:crypto';
+
+/** Lô dịch vụ có GLB thiết kế (spec scripts/lap-lo/lo-anh/spec/<MÃ>.json, kiểu thiết kế — không khoanh ảnh). */
+export const LO_DICH_VU = ['CC-02', 'CC-03'];
+const hex8 = s => createHash('sha1').update(s).digest('hex').slice(0, 8);
+
+/**
+ * Thêm chỗ đặt cho lô dịch vụ (lô chưa có chỗ đặt). ketQua[i] = { ma, loId, moHinh, ten, lon, lat, z, mauGoc, ngay }.
+ * Lô đã có chỗ đặt → ném (không nhân đôi). Id tất định `ct-` + 8 hex. → { ct (mảng mới), them: [id] }.
+ */
+export function themChoDatDichVu(ct, ketQua) {
+  const out = ct.slice(), ids = new Set(ct.map(c => c.id)), them = [];
+  for (const k of ketQua) {
+    if (out.some(c => c?.thuocTinh?.lo === k.ma || (Array.isArray(c?.lo) && c.lo.includes(k.loId)))) throw new Error(`lô ${k.ma}: đã có chỗ đặt`);
+    const id = 'ct-' + hex8(`dich-vu|${k.ma}|${k.moHinh}`);
+    if (ids.has(id)) throw new Error(`trùng id chỗ đặt ${id} (${k.ma})`);
+    out.push({
+      id, moHinh: k.moHinh, ten: k.ten, trangThai: 'da-dat', lon: k.lon, lat: k.lat, z: k.z, xoay: 0, tiLe: 1, lo: [k.loId],
+      thuocTinh: { nguon: 'demo-tu-dong', quyTac: `dich-vu:${k.ma}`, thayLo: true, lo: k.ma, hienTrang: 'chua-gpmb', mau_goc: k.mauGoc },
+      ngayTao: k.ngay, ngaySua: k.ngay,
+    });
+    ids.add(id); them.push(id);
+  }
+  return { ct: out, them };
+}
+
+/** Bảng công trình đặc biệt: đặt moHinh + hienTrang 'chua-gpmb' theo `doi` ({ mã: id }); giữ ten / congNang / nguon. → { bang, doi: [mã đã đổi] }. */
+export function suaBangDichVu(bang, doi) {
+  const daDoi = [];
+  const congTrinh = bang.congTrinh.map(c => {
+    if (!Object.hasOwn(doi, c.ma)) return c;
+    const out = { ...c, moHinh: doi[c.ma], hienTrang: 'chua-gpmb' };
+    if (JSON.stringify(out) !== JSON.stringify(c)) daDoi.push(c.ma);
+    return out;
+  });
+  return { bang: { ...bang, congTrinh }, doi: daDoi };
+}
