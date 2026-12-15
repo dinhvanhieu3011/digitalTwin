@@ -3,18 +3,23 @@ import Panel from './Panel.jsx';
 import Seg from './Seg.jsx';
 import { NHAN_BO_MON_TS } from '../../tai-san.js';
 import { TINH_TRANG_CHIP, dsSapHan, dsMoiLap, ngayVN, tenMuc, maNgan } from '../tai-san.js';
+import { fmtSo } from '../logic.js';
+
+const HIEN = 50; // số dòng hiện tối đa
 
 const TAB = [{ gia: 'sap-han', nhan: 'Sắp đến hạn bảo trì' }, { gia: 'moi-lap', nhan: 'Mới lắp' }];
 
 /** Danh sách bảo trì: tab "Sắp đến hạn" (quá hạn trước) / "Mới lắp". Dòng bấm → `onBay(k)`. `ds` null = bản dựng chưa có danh mục. */
 export default function DsBaoTri({ ds, homNay, khoaChon = null, onBay, style }) {
   const [tab, setTab] = useState('sap-han');
-  const sapHan = useMemo(() => (ds ? dsSapHan(ds, homNay) : []), [ds, homNay]);
-  const moiLap = useMemo(() => (ds ? dsMoiLap(ds) : []), [ds]);
-  const dong = tab === 'sap-han' ? sapHan : moiLap;
+  const sapHan = useMemo(() => (ds ? dsSapHan(ds, homNay, Infinity) : []), [ds, homNay]); // đủ danh sách: đếm tổng thật, hiện HIEN dòng đầu
+  const moiLap = useMemo(() => (ds ? dsMoiLap(ds, Infinity) : []), [ds]);
   const coHan = tab === 'sap-han';
+  const tat = coHan ? sapHan : moiLap;
+  const dong = useMemo(() => tat.slice(0, HIEN), [tat]);
+  const tong = `${fmtSo(tat.length, 0)} tài sản${tat.length > HIEN ? ` · hiện ${HIEN} đầu` : ''}`;
   return (
-    <Panel tieuDe="Lịch bảo trì" phu={ds ? (coHan ? `${sapHan.length} tài sản · quá hạn trước, hạn trong 30 ngày` : `${moiLap.length} tài sản · mới lắp nhất trước`) : null} className="db-bt" style={style}>
+    <Panel tieuDe="Lịch bảo trì" phu={ds ? `${tong} · ${coHan ? 'quá hạn trước, hạn trong 30 ngày' : 'mới lắp nhất trước'}` : null} className="db-bt" style={style}>
       {ds ? <div className="db-bt__tab"><Seg nhan="Danh sách" muc={TAB} gia={tab} onChange={setTab} /></div> : null}
       {!ds ? <div className="db-ts-trong">Bản dựng chưa có danh mục tài sản — dựng lại tile</div> : (
         <div className="db-bt__bang" role="table">

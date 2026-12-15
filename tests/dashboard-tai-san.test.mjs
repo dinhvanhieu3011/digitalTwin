@@ -101,3 +101,12 @@ test('ngayVN: yyyy-mm-dd → dd/mm/yyyy; sai dạng → —', () => {
   assert.equal(ngayVN(undefined), '—');
   assert.equal(ngayVN('abc'), '—');
 });
+
+test('dsSapHan / dsMoiLap: n = Infinity trả đủ danh sách (để đếm tổng thật)', () => {
+  assert.equal(dsSapHan(DS, HOM_NAY, Infinity).length, 7);
+  assert.equal(dsMoiLap(DS, Infinity).length, 9);
+  const nhieu = Array.from({ length: 80 }, (_, i) => M('k' + i, { n: '2026-01-01', h: '2026-12-20' }));
+  assert.equal(dsSapHan(nhieu, HOM_NAY).length, 50);
+  assert.equal(dsSapHan(nhieu, HOM_NAY, Infinity).length, 80);
+  assert.equal(dsMoiLap(nhieu, Infinity).length, 80);
+});
