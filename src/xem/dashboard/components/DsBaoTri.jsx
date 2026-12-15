@@ -9,7 +9,10 @@ const HIEN = 50; // số dòng hiện tối đa
 
 const TAB = [{ gia: 'sap-han', nhan: 'Sắp đến hạn bảo trì' }, { gia: 'moi-lap', nhan: 'Mới lắp' }];
 
-/** Danh sách bảo trì: tab "Sắp đến hạn" (quá hạn trước) / "Mới lắp". Dòng bấm → `onBay(k)`. `ds` null = bản dựng chưa có danh mục. */
+/**
+ * Danh sách bảo trì: tab "Sắp đến hạn" (quá hạn trước) / "Mới lắp". Dòng bấm → `onBay(k)`. `ds` null = bản dựng chưa có danh mục.
+ * Ngày lắp / hạn / tình trạng là hồ sơ minh hoạ → tiêu đề phụ ghi "minh hoạ".
+ */
 export default function DsBaoTri({ ds, homNay, khoaChon = null, onBay, style }) {
   const [tab, setTab] = useState('sap-han');
   const sapHan = useMemo(() => (ds ? dsSapHan(ds, homNay, Infinity) : []), [ds, homNay]); // đủ danh sách: đếm tổng thật, hiện HIEN dòng đầu
@@ -19,7 +22,7 @@ export default function DsBaoTri({ ds, homNay, khoaChon = null, onBay, style }) 
   const dong = useMemo(() => tat.slice(0, HIEN), [tat]);
   const tong = `${fmtSo(tat.length, 0)} tài sản${tat.length > HIEN ? ` · hiện ${HIEN} đầu` : ''}`;
   return (
-    <Panel tieuDe="Lịch bảo trì" phu={ds ? `${tong} · ${coHan ? 'quá hạn trước, hạn trong 30 ngày' : 'mới lắp nhất trước'}` : null} className="db-bt" style={style}>
+    <Panel tieuDe="Lịch bảo trì" phu={ds ? `${tong} · ${coHan ? 'quá hạn trước, hạn trong 30 ngày' : 'mới lắp nhất trước'} · minh hoạ` : null} className="db-bt" style={style}>
       {ds ? <div className="db-bt__tab"><Seg nhan="Danh sách" muc={TAB} gia={tab} onChange={setTab} /></div> : null}
       {!ds ? <div className="db-ts-trong">Bản dựng chưa có danh mục tài sản — dựng lại tile</div> : (
         <div className="db-bt__bang" role="table">

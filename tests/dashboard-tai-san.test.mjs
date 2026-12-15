@@ -88,9 +88,11 @@ test('dsSapHan: quá hạn đứng đầu, không cây, đúng thứ tự', () =
   assert.deepEqual(dsSapHan(DS, HOM_NAY, 2).map((m) => m.k), ['ifc:l2', 'ifc:a4']);
 });
 
-test('dsMoiLap: n giảm dần, đồng ngày theo khoá, cắt n', () => {
+test('dsMoiLap: n giảm dần, đồng ngày theo khoá, cắt n; không có cây, có ống luồn', () => {
   const r = dsMoiLap(DS);
-  assert.deepEqual(r.map((m) => m.k), ['lo:A1', 'ifc:l1', 'ifc:a5', 'ifc:a2', 'ifc:a1', 'ifc:a4', 'ifc:c1', 'ifc:c2', 'ifc:l2']);
+  assert.deepEqual(r.map((m) => m.k), ['lo:A1', 'ifc:l1', 'ifc:a5', 'ifc:a2', 'ifc:a1', 'ifc:a4', 'ifc:l2']);
+  assert.ok(r.every((m) => m.l !== 'cay'));
+  assert.deepEqual(dsMoiLap([M('ifc:ol', { b: 'thong-tin', l: 'ong-luon', v: undefined, d: 50, n: '2026-05-01' })]).map((m) => m.k), ['ifc:ol']);
   assert.equal(dsMoiLap(DS, 3).length, 3);
   const dong = dsMoiLap([M('b', { n: '2026-01-01' }), M('a', { n: '2026-01-01' })]);
   assert.deepEqual(dong.map((m) => m.k), ['a', 'b']);
@@ -104,7 +106,7 @@ test('ngayVN: yyyy-mm-dd → dd/mm/yyyy; sai dạng → —', () => {
 
 test('dsSapHan / dsMoiLap: n = Infinity trả đủ danh sách (để đếm tổng thật)', () => {
   assert.equal(dsSapHan(DS, HOM_NAY, Infinity).length, 7);
-  assert.equal(dsMoiLap(DS, Infinity).length, 9);
+  assert.equal(dsMoiLap(DS, Infinity).length, 7);
   const nhieu = Array.from({ length: 80 }, (_, i) => M('k' + i, { n: '2026-01-01', h: '2026-12-20' }));
   assert.equal(dsSapHan(nhieu, HOM_NAY).length, 50);
   assert.equal(dsSapHan(nhieu, HOM_NAY, Infinity).length, 80);

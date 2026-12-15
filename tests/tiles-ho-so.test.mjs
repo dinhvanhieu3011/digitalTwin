@@ -80,6 +80,8 @@ test('đèn: công suất, giờ chạy, thay bóng', () => {
 
 test('nhomBaoTri', () => {
   assert.equal(nhomBaoTri({ boMon: 'mat-nuoc', loai: 'kenh' }), 'mat-nuoc');
+  assert.equal(nhomBaoTri({ boMon: 'mat-nuoc', loai: 'ho' }), 'mat-nuoc');
+  assert.equal(nhomBaoTri({ boMon: 'mat-nuoc', loai: 'tram-bom' }), 'tram-bom'); // "Trạm bơm số 3" của file kênh / hồ
   assert.equal(nhomBaoTri({ boMon: 'cong-trinh', loai: 'lo', congNang: 'dien' }), 'dien');
   assert.equal(nhomBaoTri({ boMon: 'cong-trinh', loai: 'lo', congNang: 'xlnt' }), 'tram-bom');
   assert.equal(nhomBaoTri({ boMon: 'cong-trinh', loai: 'lo', congNang: 'cap-nuoc' }), 'tram-bom');

@@ -12,6 +12,7 @@ const TRANG_THAI = [
   { gia: 'dang-lam', nhan: 'Đang làm' }, { gia: 'chua-lam', nhan: 'Chưa' },
 ];
 const CHAM_TRANG_THAI = { 'da-lam': '#7CC4A0', 'dang-lam': '#F2A93B', 'chua-lam': '#7D838B' };
+const NHAN_TRANG_THAI = { 'da-lam': 'Đã lắp (IFC)', 'dang-lam': 'Đang làm (IFC)', 'chua-lam': 'Chưa lắp (IFC)' };
 
 /** Cây tài sản: bộ môn → loại → đối tượng (số đếm thật từ IFC). Bấm đối tượng lá → `onBay(k)`. `ds` null = bản dựng chưa có danh mục. */
 export default function CayTaiSan({ ds, theoKhoa, khoaChon = null, onBay, style }) {
@@ -61,10 +62,10 @@ export default function CayTaiSan({ ds, theoKhoa, khoaChon = null, onBay, style 
                               if (!m) return null;
                               return (
                                 <button type="button" key={k} className={`db-tn db-tn--la${k === khoaChon ? ' is-chon' : ''}`} onClick={() => onBay?.(k)}>
-                                  <span className="db-tn__cham" style={{ background: CHAM_TRANG_THAI[m.s] ?? '#7D838B' }} />
+                                  <span className="db-tn__cham" style={{ background: CHAM_TRANG_THAI[m.s] ?? '#7D838B' }} title={NHAN_TRANG_THAI[m.s] ?? undefined} />
                                   <span className="db-tn__ten">{m.ten ?? m.t ?? nhanLoai(m)}</span>
                                   <span className="db-tn__ma">{m.k.startsWith('lo:') ? m.k.slice(3) : m.k.slice(m.k.indexOf(':') + 1, m.k.indexOf(':') + 9)}</span>
-                                  {m.tt && m.tt !== 'tot' && TINH_TRANG_CHIP[m.tt] ? <span className="db-tn__tt" style={{ background: TINH_TRANG_CHIP[m.tt].mau }} title={TINH_TRANG_CHIP[m.tt].nhan} /> : null}
+                                  {m.tt && m.tt !== 'tot' && TINH_TRANG_CHIP[m.tt] ? <span className="db-tn__tt" style={{ background: TINH_TRANG_CHIP[m.tt].mau }} title={`${TINH_TRANG_CHIP[m.tt].nhan} · minh hoạ`} /> : null}
                                 </button>
                               );
                             })}

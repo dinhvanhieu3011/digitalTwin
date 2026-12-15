@@ -129,9 +129,9 @@ export function dsSapHan(ds, homNay, n = 50) {
   return ra.slice(0, n);
 }
 
-/** Mục có ngày lắp, mới nhất trước, rồi khoá. */
+/** Mục có ngày lắp (trừ cây — spec §6b.2; ống luồn cáp vẫn là tài sản), mới nhất trước, rồi khoá. */
 export function dsMoiLap(ds, n = 50) {
-  const ra = (ds ?? []).filter(m => coNgay(m.n));
+  const ra = (ds ?? []).filter(m => !laCay(m) && coNgay(m.n));
   ra.sort((a, b) => sosanh(b.n, a.n) || sosanh(a.k, b.k));
   return ra.slice(0, n);
 }

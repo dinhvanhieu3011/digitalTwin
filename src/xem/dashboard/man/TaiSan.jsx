@@ -18,7 +18,7 @@ export default function TaiSan({ cauNoi }) {
   const khoaChon = khoaCua(tt.doiTuongChon);
 
   const items = tk ? [
-    { nhan: 'Tổng tài sản', giaTri: tk.tong, phu: 'IFC' },
+    { nhan: 'Tổng tài sản', giaTri: tk.tong, phu: 'IFC + bảng công trình' },
     { nhan: '% đã lắp', giaTri: Math.round(tk.tyLeLap * 100), donVi: '%', thanh: tk.tyLeLap, phu: 'IFC' },
     { nhan: 'Sắp đến hạn 30 ngày', giaTri: tk.sapHan30, donVi: 'việc', mucDo: 'canh-bao', phu: 'minh hoạ' },
     { nhan: 'Quá hạn', giaTri: tk.quaHan, donVi: 'việc', mucDo: tk.quaHan > 0 ? 'khan' : undefined, phu: 'minh hoạ' },

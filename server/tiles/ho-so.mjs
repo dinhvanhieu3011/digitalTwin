@@ -34,12 +34,12 @@ const DON_VI = {
 
 /** Khoá nhóm bảo trì của một đối tượng: bộ môn + loại (+ công năng nếu là tài sản của lô). */
 export function nhomBaoTri({ boMon, loai, congNang } = {}) {
+  if (loai === 'tram-bom') return 'tram-bom'; // trước luật bộ môn mặt nước: "Trạm bơm số 3" (04_HoDieuHoa_Kenh.ifc) theo lịch trạm bơm
   if (boMon === 'mat-nuoc') return 'mat-nuoc';
   if (loai === 'den') return 'den';
   if (loai === 'tu-dien' || loai === 'tba' || loai === 'rmu') return 'dien';
   if (loai === 'van' || loai === 'tru-cuu-hoa') return 'van';
   if ((loai === 'ho-ga' || loai === 'cua-xa') && (boMon === 'thoat-mua' || boMon === 'thoat-thai')) return 'ho-ga';
-  if (loai === 'tram-bom') return 'tram-bom';
   if (loai === 'cay') return 'cay';
   if (congNang === 'dien') return 'dien';
   if (congNang === 'xlnt' || congNang === 'cap-nuoc') return 'tram-bom';
