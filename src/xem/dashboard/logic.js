@@ -24,7 +24,7 @@ export const PHAN_HE = Object.freeze([
   { ma: 'moi-truong', nhan: 'Môi trường', coMan: false },
   { ma: 'an-ninh', nhan: 'An ninh & CCTV', coMan: false },
   { ma: 'giao-thong', nhan: 'Giao thông & Logistics', coMan: false },
-  { ma: 'tai-san', nhan: 'Tài sản & Bảo trì', coMan: false },
+  { ma: 'tai-san', nhan: 'Tài sản & Bảo trì', coMan: true },
 ].map(Object.freeze));
 
 /** Số theo vi-VN, tối đa `toiDa` chữ số thập phân; null/NaN → '—'. */

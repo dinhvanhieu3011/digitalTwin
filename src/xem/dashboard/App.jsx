@@ -8,6 +8,7 @@ import TheTaiSan from './components/TheTaiSan.jsx';
 const MAN = {
   'tong-quan': lazy(() => import('./man/TongQuan.jsx')),
   'dat-dai': lazy(() => import('./man/DatDai.jsx')),
+  'tai-san': lazy(() => import('./man/TaiSan.jsx')),
 };
 
 // Khung BIM 360° (kèm trình xem three riêng): chunk riêng, chỉ tải khi mở lần đầu.

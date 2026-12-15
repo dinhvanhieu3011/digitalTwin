@@ -10,7 +10,7 @@ export const NHAN_BO_MON_TS = Object.freeze({
   'chieu-sang': 'Chiếu sáng', 'cay-xanh': 'Cây xanh', 'mat-nuoc': 'Kênh, hồ', 'cong-trinh': 'Công trình hạ tầng',
 });
 
-const NHAN_CONG_NANG = {
+export const NHAN_CONG_NANG = {
   xlnt: 'Xử lý nước thải', dien: 'Điện', 'cap-nuoc': 'Cấp nước', 'ho-dieu-hoa': 'Hồ điều hoà',
   'dieu-hanh': 'Điều hành', 'dich-vu': 'Dịch vụ', 'the-thao': 'Thể thao', khac: 'Khác',
 };

@@ -339,3 +339,57 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 .db-bim__nhom { margin-top: 14px; }
 .db-bim__pset { margin-top: 8px; }
 .db-bim__psett { font-size: 11.5px; font-weight: 600; color: #A3A8B0; padding: 4px 0 2px; overflow-wrap: anywhere; }
+
+/* ---- Màn Tài sản & Bảo trì ---- */
+.db-ts-trong { padding: 24px 0; text-align: center; font-size: 12.5px; color: var(--db-phu); }
+.db-ts-rong { display: flex; flex-direction: column; justify-content: center; }
+.db-ts-rong .db-panel__dau { position: absolute; left: 16px; top: 14px; }
+
+.db-ts-cay { display: flex; flex-direction: column; }
+.db-ts-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.db-ts-chip {
+  height: 22px; padding: 0 8px; border-radius: 11px; border: 1px solid rgba(255, 255, 255, 0.12); background: transparent;
+  font: inherit; font-size: 11px; color: #A3A8B0; cursor: pointer; white-space: nowrap;
+}
+.db-ts-chip:hover { color: var(--db-chu); }
+.db-ts-chip[aria-pressed='true'] { color: var(--db-chu); background: rgba(91, 163, 245, 0.2); border-color: rgba(91, 163, 245, 0.55); }
+.db-ts-chip:focus-visible, .db-tn:focus-visible, .db-bt__d:focus-visible { outline: 2px solid var(--db-xanh); outline-offset: 1px; }
+.db-ts-seg { margin-bottom: 8px; }
+.db-ts-seg .db-seg__n { padding: 0 8px; font-size: 11.5px; }
+.db-ts-cay__ds { flex: 1; min-height: 0; overflow-y: auto; margin-right: -8px; padding-right: 8px; }
+
+.db-tn {
+  display: flex; align-items: center; gap: 7px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent;
+  font: inherit; font-size: 12.5px; color: var(--db-chu); text-align: left; cursor: pointer;
+}
+.db-tn:hover { background: rgba(255, 255, 255, 0.05); }
+.db-tn--2 { padding-left: 22px; }
+.db-tn--la { padding-left: 52px; font-size: 12px; }
+.db-tn--la.is-chon { background: rgba(91, 163, 245, 0.14); font-weight: 600; }
+.db-tn__mt { display: flex; flex: none; width: 12px; color: var(--db-phu); transition: transform 0.1s; }
+.db-tn__mt.is-mo { transform: rotate(90deg); }
+.db-tn__ten { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-tn__so { font-size: 11px; color: var(--db-phu); font-variant-numeric: tabular-nums; }
+.db-tn__ma { font-size: 10.5px; color: var(--db-phu); font-variant-numeric: tabular-nums; }
+.db-tn__cham, .db-tn__tt { flex: none; width: 6px; height: 6px; border-radius: 6px; }
+.db-tn__them { padding: 6px 8px 6px 52px; font-size: 11.5px; color: var(--db-phu); }
+
+.db-bt { display: flex; flex-direction: column; padding: 12px 16px; }
+.db-bt .db-panel__dau { margin-bottom: 6px; }
+.db-bt__tab { position: absolute; right: 16px; top: 6px; }
+.db-bt__tab .db-seg { padding: 2px; }
+.db-bt__tab .db-seg__n { height: 22px; }
+.db-bt__bang { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.db-bt__h, .db-bt__d { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1.4fr) 120px 140px; gap: 12px; align-items: center; }
+.db-bt__h { flex: none; padding: 0 8px 4px; font-size: 11px; color: var(--db-phu); border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.db-bt__ds { flex: 1; min-height: 0; overflow-y: auto; }
+.db-bt__d {
+  width: 100%; height: 26px; padding: 0 8px; border: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.05); background: transparent;
+  font: inherit; font-size: 12.5px; color: var(--db-chu); text-align: left; cursor: pointer;
+}
+.db-bt__d:hover { background: rgba(255, 255, 255, 0.05); }
+.db-bt__d.is-chon { background: rgba(91, 163, 245, 0.14); }
+.db-bt__d > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-bt__ma { margin-left: 8px; font-size: 11px; color: var(--db-phu); font-variant-numeric: tabular-nums; }
+.db-bt__ngay { font-variant-numeric: tabular-nums; }
+.db-bt__chip { display: inline-block; padding: 1px 8px; border: 1px solid; border-radius: 5px; font-size: 11.5px; font-weight: 600; }
