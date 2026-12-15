@@ -13,6 +13,10 @@ import { createServer } from '../../server/index.mjs';
 import { build } from '../../build.mjs';
 import { BO_MON } from '../../src/xem/che-do-nhin.js';
 import { tuyenGan, locTheoQuyHoach } from '../../src/xem/mat-cat.js';
+import { thongKeTaiSan, dsSapHan } from '../../src/xem/dashboard/tai-san.js';
+import { fmtSo } from '../../src/xem/dashboard/logic.js';
+import { pointInRing } from '../../src/geo.js';
+import { ngayVietNam } from '../../server/tiles/tai-san.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const OUT = path.join(ROOT, 'tests/out');
@@ -69,13 +73,17 @@ const camTarget = page => page.evaluate(() => window.xem.stage.controls.target.t
 // E2E_CHI_HN=1: bỏ A–F, chỉ chạy H–N (lặp nhanh khi sửa H–N; lượt chạy cuối phải đủ A–N)
 const CHI_HN = process.env.E2E_CHI_HN === '1';
 const CHI_O = process.env.E2E_CHI_O === '1'; // chỉ chạy O (nhãn)
+const CHI_P = process.env.E2E_CHI_P === '1'; // chỉ chạy P (tài sản & BIM)
 let page = null;
 const { s: server, base } = await moMayChu(DATA);
 const tam = [];
 try {
-  browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  // E2E_GPU=1: GPU thật, có cửa sổ (lặp nhanh khi sửa); lượt chạy chuẩn dùng SwiftShader
+  browser = await chromium.launch(process.env.E2E_GPU === '1'
+    ? { headless: false, args: ['--ignore-gpu-blocklist'] }
+    : { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
-  if (!CHI_HN && !CHI_O) {
+  if (!CHI_HN && !CHI_O && !CHI_P) {
   // ---------- A. Tổng quan ----------
   console.log('== A. Tổng quan ==');
   page = await moTrang(`${base}/`);
@@ -98,7 +106,7 @@ try {
   check(a.title === 'KCN Amata Sông Khoai — Digital Twin', `tiêu đề trang: ${a.title}`);
   check(a.ten === 'KCN Amata Sông Khoai' && a.phu === 'Quảng Yên, Quảng Ninh', `tên: ${a.ten} · ${a.phu}`);
   check(a.muc.length === 12 && a.muc[11] === 'Báo cáo', `menu 12 mục (${a.muc.length}), mục cuối "${a.muc[11]}"`);
-  check(a.nut.length === 2 && a.nut[0] === 'Tổng quan' && a.nut[1] === 'Đất đai & Quy hoạch', `2 mục bấm được: ${a.nut.join(' | ')}`);
+  check(a.nut.length === 3 && a.nut[0] === 'Tổng quan' && a.nut[1] === 'Đất đai & Quy hoạch' && a.nut[2] === 'Tài sản & Bảo trì', `3 mục bấm được: ${a.nut.join(' | ')}`);
   check(a.phanHe === 'tong-quan' && a.hep === true, 'mặc định Tổng quan, không có băng màn hẹp');
   check(/Inter Variable/.test(a.font) && a.fontNap, 'font Inter gói kèm đã nạp');
   const chuA = await chu(page);
@@ -242,7 +250,7 @@ try {
   // ====================== H–N: hạ tầng ngầm (chỉ khi bản dựng có meta.haTang) ======================
   const meta = await (await fetch(`${base}/3d/songkhoai/meta.json`)).json();
   const coNgam = !!meta.haTang && ((meta.haTang.boMon?.length ?? 0) > 0);
-  if (CHI_O) { /* bỏ H–N */ } else if (!coNgam) console.log('Bỏ qua H–N: bản dựng chưa có hạ tầng ngầm');
+  if (CHI_O || CHI_P) { /* bỏ H–N */ } else if (!coNgam) console.log('Bỏ qua H–N: bản dựng chưa có hạ tầng ngầm');
   else {
     console.log(`\n(H–N chạy trên bản dựng v${meta.rev}, cửa sổ ${VIEW_NGAM.width}×${VIEW_NGAM.height})`);
     const MA_NGAM = meta.haTang.boMon;
@@ -351,18 +359,19 @@ try {
     await chieuCam(mx, my, mz, 22, 22); await settle(page, 6); await idle(page); await settle(page, 6);
     const [px, py] = await manHinh([mx, my, mz]);
     await page.evaluate(([x, y]) => window.xem.pick(x, y), [px, py]);
-    await page.waitForSelector('.db-dt', { timeout: 30_000 });
+    // thẻ tài sản (.db-ts) thay thẻ đối tượng cũ: chờ nạp xong hồ sơ (hết "Đang tải…", có dòng)
+    await page.waitForFunction(() => { const e = document.querySelector('.db-ts'); return !!e && !e.querySelector('.db-ts__tai') && !!e.querySelector('.db-li__d'); }, null, { timeout: 60_000 });
     let t = await tt();
     check(t.dt?.cls === 'ha_tang', `pick (${Math.round(px)},${Math.round(py)}) → cls ${t.dt?.cls}, loại ${t.dt?.row?.loai}`);
     check(t.dt?.row?.ma === canh.ma, `row.ma === ma cạnh (${t.dt?.row?.ma} / ${canh.ma})`);
-    const chuDt = await page.evaluate(() => document.querySelector('.db-dt').innerText);
+    const chuDt = await page.evaluate(() => document.querySelector('.db-ts').innerText);
     console.log('  · thẻ: ' + chuDt.replace(/\n/g, ' | '));
     check(/DN/.test(chuDt) && /Cao độ đáy/.test(chuDt), 'thẻ hiện "DN" và "Cao độ đáy"');
     // bỏ dòng Mã IFC (GlobalId có thể chứa "-1" tình cờ)
-    const chuDtKhongMa = await page.evaluate(() => [...document.querySelectorAll('.db-dt .db-li__d')].filter(d => !/^Mã IFC/.test(d.textContent)).map(d => d.textContent).join(' | ') + ' ' + document.querySelector('.db-dt__ten').textContent);
+    const chuDtKhongMa = await page.evaluate(() => [...document.querySelectorAll('.db-ts .db-li__d')].filter(d => !/^Mã IFC/.test(d.textContent)).map(d => d.textContent).join(' | ') + ' ' + document.querySelector('.db-ts__ten').textContent);
     for (const c of ['-1', '-9999', 'NaN', 'undefined']) check(!chuDtKhongMa.includes(c), `thẻ không chứa "${c}"`);
-    await page.evaluate(() => document.querySelector('.db-dt__dong').click());
-    await page.waitForFunction(() => !document.querySelector('.db-dt') && window.xem.cauNoi.get().doiTuongChon === null, null, { timeout: 15_000 });
+    await page.evaluate(() => document.querySelector('.db-ts__dong').click());
+    await page.waitForFunction(() => !document.querySelector('.db-ts') && window.xem.cauNoi.get().doiTuongChon === null, null, { timeout: 15_000 });
     check(true, 'bấm ✕ → panel ẩn, doiTuongChon null');
 
     // ---------- J. Mặt cắt ----------
@@ -560,7 +569,7 @@ try {
 
   // ====================== O. Nhãn nổi (cần nhan.json trong bản dựng hiện hành) ======================
   const nhanJson = await fetch(`${base}/3d/songkhoai/nhan.json`).then(r => (r.ok ? r.json() : null), () => null);
-  if (!nhanJson?.nhan?.length) console.log('Bỏ qua O: bản dựng hiện hành chưa có nhan.json (dựng lại tile: node server/tiles/worker.mjs --du-an songkhoai --giu 30)');
+  if (CHI_P) { /* bỏ O */ } else if (!nhanJson?.nhan?.length) console.log('Bỏ qua O: bản dựng hiện hành chưa có nhan.json (dựng lại tile: node server/tiles/worker.mjs --du-an songkhoai --giu 30)');
   else {
     console.log('== O. Nhãn ==');
     const dsNhan = nhanJson.nhan;
@@ -701,6 +710,325 @@ try {
     await idle(page); await settle(page, 10);
     check(await page.evaluate(() => window.xem.error === null && window.xem.nhan.ds() === 0 && !document.querySelector('.xm-nhan-lop') && document.getElementById('toast').hidden), 'không có nhan.json (404): trang chạy, không nhãn, không toast');
     await page.close();
+  }
+
+  // ====================== P. Tài sản & BIM (cần tai-san/danh-muc.json trong bản dựng hiện hành) ======================
+  const dmTs = await fetch(`${base}/3d/songkhoai/tai-san/danh-muc.json`).then(r => (r.ok ? r.json() : null), () => null);
+  if (CHI_HN || CHI_O) { /* bỏ P */ } else if (!dmTs?.taiSan?.length) console.log('Bỏ qua P: bản dựng hiện hành chưa có tai-san/danh-muc.json (dựng lại tile: node server/tiles/worker.mjs --du-an songkhoai --giu 30)');
+  else {
+    console.log(`\n== P. Tài sản & BIM (v${meta.rev}, cửa sổ ${VIEW_NGAM.width}×${VIEW_NGAM.height}) ==`);
+    const CAO_DO_GOC = Number.isFinite(meta.caoDoGoc) ? meta.caoDoGoc : 2.1;
+    page = await moTrang(`${base}/`, { viewport: VIEW_NGAM });
+    const yeuCauGlb = []; // mọi yêu cầu GLB của khung BIM (bộ đệm resource timing của trình duyệt đầy vì tile nên không dùng được)
+    page.on('request', r => { const u = new URL(r.url()).pathname; if (/\.glb$/.test(u) && /\/bim\//.test(u)) yeuCauGlb.push(u); });
+    const ttP = () => page.evaluate(() => { const t = window.xem.cauNoi.get(); return { dt: t.doiTuongChon, ph: t.phanHe, bim: t.bimMo }; });
+    const camP = (x, y, z, cao, lui) => page.evaluate(([x, y, z, cao, lui]) => {
+      const st = window.xem.stage, c = st.camera;
+      st._fly?.done(); c.position.set(x + lui * 0.3, y + cao, z + lui); st.controls.target.set(x, y, z); st.controls.update(); c.updateMatrixWorld();
+    }, [x, y, z, cao, lui]);
+    const manHinhP = ([x, y, z]) => page.evaluate(([x, y, z]) => {
+      const st = window.xem.stage, v = st.camera.position.clone().set(x, y, z).project(st.camera), r = st.renderer.domElement.getBoundingClientRect();
+      return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height];
+    }, [x, y, z]);
+    const yCanh = v => (Number.isFinite(v?.[2]) ? v[2] : CAO_DO_GOC) - CAO_DO_GOC; // cao độ IFC → y cảnh
+    /** Chờ thẻ tài sản của khoá k nạp xong (hết "Đang tải…"). */
+    const choThe = k => page.waitForFunction(k => {
+      const e = document.querySelector('.db-ts'), d = window.xem.cauNoi.get().doiTuongChon;
+      return !!e && !e.querySelector('.db-ts__tai') && !!e.querySelector('.db-li__d') && d?.khoa === k;
+    }, k, { timeout: 60_000 });
+    /** Chữ thẻ (textContent: không bị text-transform), bỏ dòng Mã IFC. */
+    const chuThe = () => page.evaluate(() => {
+      const e = document.querySelector('.db-ts'); if (!e) return null;
+      const c = e.cloneNode(true);
+      for (const d of c.querySelectorAll('.db-li__d')) if (/^Mã IFC/.test(d.querySelector('.db-li__nhan')?.textContent ?? '')) d.remove();
+      return c.textContent;
+    });
+    const boChonP = async () => { await page.evaluate(() => window.xem.cauNoi.lenh.chonDoiTuong(null)); await page.waitForFunction(() => window.xem.cauNoi.get().doiTuongChon === null && !document.querySelector('.db-ts'), null, { timeout: 15_000 }); };
+    const nghi = async () => { await settle(page, 4); await idle(page); await settle(page, 6); };
+
+    await idle(page); await settle(page, 6);
+    await page.waitForFunction(() => !!window.xem.taiSan, null, { timeout: 60_000 });
+    // đèn / cây có bản sao trong lớp cay-den (bộ dựng bỏ bản nằm trong nước / trên đường): khoá mục danh mục có instance đèn / thân cây
+    // của các ô tat-ca đã nạp cách ≤ 1,5 m (vị trí instance lệch tâm hình vài dm do bộ ghi glTF đặt tâm hình) — ứng viên của P.2
+    const coTrongLop = await page.evaluate(() => {
+      const x = window.xem, M = x.stage.camera.matrixWorld.constructor, V = x.stage.camera.position.constructor, mm = new M(), p = new V();
+      const ra = { den: [], cay: [] };
+      x.tiles['tat-ca'].forEachLoadedModel(sc => {
+        sc.updateMatrixWorld(true);
+        sc.traverse(o => {
+          if (!o.isInstancedMesh) return;
+          const vl = o.material?.name;
+          if (vl !== 'den' && !(vl === 'cay' && /^Thân/.test(o.name))) return;
+          for (let i = 0; i < o.count; i++) {
+            o.getMatrixAt(i, mm); mm.premultiply(o.matrixWorld); p.setFromMatrixPosition(mm);
+            const m = x.taiSan.timGan(p.x, -p.z, [vl], 1.5);
+            if (m) ra[vl].push(m.k);
+          }
+        });
+      });
+      return { den: [...new Set(ra.den)], cay: [...new Set(ra.cay)] };
+    });
+    console.log(`  · bản sao trong lớp cay-den (ô đã nạp, toàn cảnh): ${coTrongLop.den.length} đèn, ${coTrongLop.cay.length} cây khớp danh mục`);
+    const chiTietP = {};
+    for (const b of ['chieu-sang', 'cay-xanh']) chiTietP[b] = await fetch(`${base}/3d/songkhoai/tai-san/chi-tiet-${b}.json`).then(r => r.json());
+    // ---- P.1 ----
+    const p1 = await page.evaluate(() => ({ n: window.xem.taiSan.ds.length, homNay: window.xem.cauNoi.get().taiSan?.homNay }));
+    check(p1.n > 5000, `P.1 xem.taiSan.ds.length = ${p1.n} (> 5000)`);
+    check(p1.homNay === ngayVietNam(meta.ngayDung), `P.1 cauNoi.taiSan.homNay = ${p1.homNay} = ngày dựng giờ Việt Nam (${meta.ngayDung})`);
+
+    // ---- P.2 / P.3 ----
+    const LOAI_P = ['den', 'van', 'ho-ga', 'rmu', 'tba', 'tru-cuu-hoa', 'cay', 'kenh'];
+    const soMoBim = { lan: [] };
+    /** Mở khung BIM của thẻ đang hiện → ms tới sanSang (null: quá hạn). */
+    const moBimP = async (han = 120_000) => {
+      const t0 = Date.now();
+      await page.evaluate(() => { const b = document.querySelector('.db-ts__bim'); if (!b || b.disabled) throw new Error('nút BIM không bấm được'); b.click(); });
+      const ok = await page.waitForFunction(() => window.xem.bim.sanSang(), null, { timeout: han, polling: 50 }).then(() => true, () => false);
+      return ok ? Date.now() - t0 : null;
+    };
+    const dongBimP = async () => {
+      await page.evaluate(() => document.querySelector('.db-bim__dong').click());
+      await page.waitForFunction(() => !document.querySelector('.db-bim') && !window.xem.stage.dangTamDung, null, { timeout: 15_000 });
+    };
+    const dataTep = () => page.evaluate(() => document.querySelector('.db-bim__vung')?.dataset.tep ?? null);
+    /** Điểm cao nhất mặt đất / mặt lô dưới (x, zCảnh) (bỏ đèn, cây, dấu chọn) → y | null. */
+    const matDuoi = (x, z, boQua = ['den', 'cay']) => page.evaluate(([x, z, boQua]) => {
+      const t = window.xem, R = t.stage._ray(0, 0).constructor, ray = new R();
+      ray.set({ x, y: 500, z }, { x: 0, y: -1, z: 0 });
+      const ds = [t.tiles['tat-ca']?.group, t.tiles.lo?.group, t.tiles['mat-phang']?.group].filter(Boolean);
+      const h = ray.intersectObjects(ds, true).find(h => h.object.visible !== false && !boQua.includes(h.object.material?.name));
+      return h ? { y: h.point.y, vl: h.object.material?.name ?? null } : null;
+    }, [x, z, boQua]);
+    const dauChonY = () => page.evaluate(() => { const g = window.xem.stage.scene.getObjectByName('_tai-san-chon'); return g ? g.position.y : null; });
+
+    for (const loai of LOAI_P) {
+      const trongLop = coTrongLop[loai] ? new Set(coTrongLop[loai]) : null;
+      const ungVien = dmTs.taiSan.filter(m => m.l === loai && m.s === 'da-lam' && (!trongLop || trongLop.has(m.k)));
+      check(ungVien.length > 0, `P.2 [${loai}] có mục đã làm (${ungVien.length})`);
+      if (!ungVien.length) continue;
+      const chonBam = loai === 'den' || loai === 'cay' || loai === 'kenh';
+      let muc = null, ketQua = null;
+      for (const m of ungVien.slice(0, chonBam ? 5 : 1)) {
+        await page.evaluate(k => window.xem.cauNoi.lenh.bayToiTaiSan(k), m.k);
+        await choThe(m.k);
+        if (!chonBam) { muc = m; break; }
+        // chọn bằng bấm điểm màn hình: bỏ chọn, nhìn dốc xuống, bấm hình chiếu của v + 1 m (kênh: điểm trong vành)
+        await boChonP();
+        let diem;
+        if (loai === 'kenh') {
+          const [x0, y0] = pointInRing(m.v[0], m.v[1], m.vanh) ? m.v : (() => { // điểm trong vành gần tâm hộp nhất
+            const xs = m.vanh.map(p => p[0]), ys = m.vanh.map(p => p[1]), cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+            let tot = null;
+            for (let i = 0; i <= 40; i++) for (let j = 0; j <= 40; j++) {
+              const x = Math.min(...xs) + (Math.max(...xs) - Math.min(...xs)) * i / 40, y = Math.min(...ys) + (Math.max(...ys) - Math.min(...ys)) * j / 40;
+              if (pointInRing(x, y, m.vanh) && (!tot || Math.hypot(x - cx, y - cy) < Math.hypot(tot[0] - cx, tot[1] - cy))) tot = [x, y];
+            }
+            return tot;
+          })();
+          diem = [x0, 0, -y0];
+          await camP(diem[0], diem[1], diem[2], 120, 30);
+        } else {
+          // v[2] của cột đèn là đáy móng (~1 m dưới mặt đất): lấy cao độ mặt đất zMat của chi tiết; nhắm v + 1 m trên mặt đất (cây) / + 4 m (thân cột đèn)
+          const zMat = chiTietP[m.b]?.[m.k]?.zMat;
+          const nen = Math.max(yCanh(m.v), Number.isFinite(zMat) ? zMat - CAO_DO_GOC : -Infinity);
+          diem = [m.v[0], nen + (loai === 'den' ? 4 : 1), -m.v[1]];
+          await camP(diem[0], diem[1], diem[2], 6, 26); // nhìn gần ngang: tia qua thân cột / thân cây
+        }
+        await nghi();
+        let [px, py] = await manHinhP(diem);
+        if (loai !== 'kenh') { // cột đèn một cần nằm lệch tâm hộp bao IFC (v) ~0,85 m (≈ 25 px ở 26 m): dò quanh hình chiếu (≤ 48 px) điểm ảnh có tia trúng mesh đèn / cây của chính mục này
+          const tot = await page.evaluate(([px, py, vl, k]) => {
+            const t = window.xem;
+            for (let r = 0; r <= 48; r += 3) for (let a = 0; a < (r ? 24 : 1); a++) {
+              const x = px + r * Math.cos(a * Math.PI / 12), y = py + r * Math.sin(a * Math.PI / 12);
+              const h = t.stage._ray(x, y).intersectObject(t.tiles['tat-ca'].group, true).find(h => h.object.visible !== false);
+              if (h?.object.material?.name === vl && t.taiSan.timGan(h.point.x, -h.point.z, [vl], 3)?.k === k) return [x, y];
+            }
+            return null;
+          }, [px, py, loai, m.k]);
+          if (tot) [px, py] = tot;
+        }
+        await page.evaluate(([x, y]) => window.xem.pick(x, y), [px, py]);
+        await settle(page, 4);
+        const t = await ttP();
+        if (t.dt?.khoa === m.k) { muc = m; ketQua = { px, py }; break; }
+        console.log(`  · [${loai}] ${m.k}: bấm (${Math.round(px)}, ${Math.round(py)}) → ${t.dt?.khoa ?? t.dt?.cls ?? 'không chọn'} — thử mục kế`);
+      }
+      check(!!muc, `P.2 [${loai}] ${chonBam ? `bấm điểm màn hình → doiTuongChon.khoa === ${muc?.k}${ketQua ? ` (${Math.round(ketQua.px)}, ${Math.round(ketQua.py)})` : ''}` : `bayToiTaiSan(${muc?.k}) → .db-ts`}`);
+      if (!muc) continue;
+      if (chonBam) await choThe(muc.k);
+      const chu = await chuThe();
+      check(chu.includes('Thông số (IFC)') && chu.includes('minh hoạ'), `P.2 [${loai}] thẻ có "Thông số (IFC)" và "minh hoạ"`);
+      const sai = ['-1', '-9999', 'NaN', 'undefined'].filter(c => chu.includes(c));
+      check(sai.length === 0, `P.2 [${loai}] thẻ không chứa -1 / -9999 / NaN / undefined${sai.length ? ' — CÓ: ' + sai.join(', ') + ' trong: ' + chu.replace(/\s+/g, ' ').slice(0, 400) : ''}`);
+      // dấu chọn: vòng chân đèn / gốc cây, lớp phủ mặt nước — không chìm / không nổi > 1 m
+      if (loai === 'den' || loai === 'kenh') {
+        const yDau = await dauChonY();
+        const nen = await matDuoi(loai === 'kenh' ? (await page.evaluate(() => window.xem.stage.controls.target.x)) : muc.v[0], loai === 'kenh' ? (await page.evaluate(() => window.xem.stage.controls.target.z)) : -muc.v[1], loai === 'kenh' ? ['den', 'cay'] : ['den', 'cay']);
+        const lech = yDau != null && nen ? yDau - nen.y : null;
+        console.log(`  · [${loai}] dấu chọn y ${yDau?.toFixed(2)}, mặt dưới (${nen?.vl}) y ${nen?.y.toFixed(2)} → lệch ${lech?.toFixed(2)} m`);
+        check(lech != null && Math.abs(lech) <= 1, `P.2 [${loai}] ${loai === 'den' ? 'vòng chân cột' : 'lớp phủ mặt nước'} cách mặt dưới ${lech?.toFixed(2)} m (≤ 1 m)`);
+        if (loai === 'den') await camP(muc.v[0], yCanh(muc.v), -muc.v[1], 14, 22); else await camP(muc.v[0], 0, -muc.v[1], 260, 160);
+        await nghi();
+        await page.screenshot({ path: path.join(OUT, loai === 'den' ? 'tai-san-vong.png' : 'tai-san-nuoc.png'), timeout: 240_000 });
+      }
+      // ---- P.3: khung BIM ----
+      const ms = await moBimP();
+      check(ms != null, `P.3 [${loai}] bấm "Xem mô hình BIM" → sanSang sau ${ms} ms${ms != null && ms > 10_000 ? ' (CẢNH BÁO: > 10 s, SwiftShader)' : ''}`);
+      if (ms == null) { await page.evaluate(() => window.xem.cauNoi.lenh.dongBim()); continue; }
+      soMoBim.lan.push([loai, ms]);
+      const tep = await dataTep();
+      check(loai === 'cay' ? tep === 'cay' : /\/bim\//.test(tep ?? ''), `P.3 [${loai}] data-tep = ${tep}`);
+      if (loai === 'den') {
+        const s0 = await page.evaluate(() => ({ dung: window.xem.stage.dangTamDung, n: window.xem.soKhung }));
+        await settle(page, 30);
+        const s1 = await page.evaluate(() => window.xem.soKhung);
+        check(s0.dung === true && s1 === s0.n, `P.3 khung BIM mở: stage.dangTamDung ${s0.dung}, xem.soKhung ${s0.n} → ${s1} sau 30 khung`);
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !document.querySelector('.db-bim'), null, { timeout: 15_000 });
+        await settle(page, 10);
+        const e1 = await page.evaluate(() => ({ k: window.xem.cauNoi.get().doiTuongChon?.khoa, n: window.xem.soKhung, dung: window.xem.stage.dangTamDung }));
+        check(e1.k === muc.k && e1.n > s1 && !e1.dung, `P.3 Esc → khung đóng, doiTuongChon còn (${e1.k}), soKhung tăng lại (${s1} → ${e1.n})`);
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => window.xem.cauNoi.get().doiTuongChon === null, null, { timeout: 15_000 }).catch(() => {});
+        check((await ttP()).dt === null, 'P.3 Esc lần hai → doiTuongChon === null');
+        // mở lại cùng loại: GLB trong bộ đệm, một renderer cả phiên
+        await page.evaluate(k => window.xem.cauNoi.lenh.chonTaiSan(k), muc.k);
+        await choThe(muc.k);
+        const ms2 = await moBimP();
+        const soR = await page.evaluate(() => window.xem.bim.soRenderer());
+        const glbTai = yeuCauGlb.filter(u => u === tep).length;
+        soMoBim.moLai = ms2;
+        console.log(`  · mở lại khung BIM cùng loại: ${ms2} ms (lần đầu ${ms} ms)${ms2 != null && ms2 >= 1000 ? ' — ≥ 1 000 ms do SwiftShader, đo trên M1' : ''}`);
+        check(ms2 != null && soR === 1 && glbTai === 1, `P.3 mở lại cùng loại: sanSang sau ${ms2} ms, 1 WebGLRenderer khung BIM (${soR}), GLB tải 1 lần (${glbTai})`);
+        await dongBimP();
+      } else {
+        check(await page.evaluate(() => window.xem.stage.dangTamDung === true), `P.3 [${loai}] cảnh tạm dừng khi khung mở`);
+        await dongBimP();
+        check(true, `P.3 [${loai}] ✕ → khung đóng, cảnh chạy lại`);
+      }
+      await boChonP();
+    }
+    // TBA 110 kV (lô HT-08): khung BIM mở GLB công trình của thư viện
+    await page.evaluate(() => window.xem.cauNoi.lenh.bayToiTaiSan('lo:HT-08'));
+    await choThe('lo:HT-08');
+    const msHt = await moBimP();
+    const tepHt = await dataTep();
+    check(msHt != null && /\/mo-hinh\//.test(tepHt ?? ''), `P.3 [lo:HT-08] khung BIM: data-tep ${tepHt}, sanSang sau ${msHt} ms`);
+    if (msHt != null) await dongBimP(); else await page.evaluate(() => window.xem.cauNoi.lenh.dongBim());
+    await boChonP();
+    if (await page.evaluate(() => window.xem.cauNoi.get().loChon)) await page.evaluate(() => window.xem.cauNoi.set({ loChon: null, phanHe: 'tong-quan' }));
+
+    // ---- P.4: cây ước tính (không có trong danh mục) không chọn được ----
+    await page.evaluate(() => window.xem.home()); await nghi();
+    /** Gốc các instance cây (mesh vật liệu 'cay' có thân: bỏ bụi) của các ô tat-ca đang hiện, không có cây danh mục trong 3 m. */
+    const cayUoc = await page.evaluate(() => {
+      const x = window.xem, M = x.stage.camera.matrixWorld.constructor, V = x.stage.camera.position.constructor, m = new M(), p = new V(), out = [];
+      x.tiles['tat-ca'].forEachLoadedModel(sc => {
+        if (!sc.parent) return;
+        sc.updateMatrixWorld(true);
+        sc.traverse(o => {
+          if (!o.isInstancedMesh || o.material?.name !== 'cay') return;
+          o.geometry.computeBoundingBox();
+          const bb = o.geometry.boundingBox;
+          if (bb.max.x - bb.min.x > 1.5) return; // tán (cây và bụi dùng chung) — lấy thân: chỉ cây có thân
+          for (let i = 0; i < o.count; i++) {
+            o.getMatrixAt(i, m); m.premultiply(o.matrixWorld); p.setFromMatrixPosition(m);
+            if (x.taiSan.timGan(p.x, -p.z, ['cay'], 3) === null) out.push([p.x, p.y, p.z, bb.max.y * m.elements[5]]);
+          }
+        });
+      });
+      return out;
+    });
+    console.log(`  · ${cayUoc.length} cây có thân không thuộc danh mục (cây ước tính) trong các ô đang nạp`);
+    let p4 = null;
+    for (const [x, y, z, h] of cayUoc.slice(0, 8)) {
+      await camP(x, y, z, 30, 10); await nghi();
+      // lại tìm đúng instance quanh (x, z) sau khi ô chi tiết nạp; bấm điểm giữa tán (đỉnh thân + 1,5 m)
+      const diem = [x, y + h + 1.5, z];
+      const [sx, sy] = await manHinhP(diem);
+      const trung = await page.evaluate(([sx, sy]) => {
+        const t = window.xem, r = t.stage._ray(sx, sy), hh = r.intersectObject(t.tiles['tat-ca'].group, true).find(h => h.object.visible !== false);
+        return hh ? { vl: hh.object.material?.name ?? null, gan: t.taiSan.timGan(hh.point.x, -hh.point.z, ['cay'], 3)?.k ?? null } : null;
+      }, [sx, sy]);
+      if (trung?.vl !== 'cay' || trung.gan) continue;
+      await page.evaluate(([sx, sy]) => window.xem.pick(sx, sy), [sx, sy]);
+      await settle(page, 6);
+      p4 = { x, z, sx, sy, dt: (await ttP()).dt, the: await page.evaluate(() => !!document.querySelector('.db-ts')) };
+      break;
+    }
+    check(!!p4, 'P.4 tìm được cây ước tính có tán trúng tia trong khung nhìn');
+    if (p4) check(!p4.the && p4.dt === null, `P.4 bấm tán cây ước tính (${p4.x.toFixed(0)}, ${(-p4.z).toFixed(0)}) → không thẻ, doiTuongChon null`);
+
+    // ---- P.5: màn 11 ----
+    await page.evaluate(() => window.xem.home()); await nghi();
+    await page.evaluate(() => window.xem.cauNoi.set({ phanHe: 'tai-san' }));
+    await page.waitForSelector('.db-bt__d', { timeout: 60_000 });
+    await settle(page, 4);
+    const tk = thongKeTaiSan(dmTs.taiSan, dmTs.homNay);
+    const soChieuSang = dmTs.taiSan.filter(m => m.b === 'chieu-sang').length;
+    const p5 = await page.evaluate(() => ({
+      kpi: [...document.querySelectorAll('.db-kpi__o')].find(e => e.querySelector('.db-kpi__nhan')?.textContent === 'Tổng tài sản')?.querySelector('.db-kpi__so')?.textContent ?? null,
+      cs: [...document.querySelectorAll('.db-tn:not(.db-tn--2):not(.db-tn--la)')].find(e => e.querySelector('.db-tn__ten')?.textContent === 'Chiếu sáng')?.querySelector('.db-tn__so')?.textContent ?? null,
+    }));
+    check(p5.kpi === fmtSo(tk.tong), `P.5 KPI "Tổng tài sản" = ${p5.kpi} (thongKeTaiSan.tong ${tk.tong})`);
+    check(p5.cs === fmtSo(soChieuSang, 0), `P.5 cây danh mục: "Chiếu sáng" ${p5.cs} (= ${soChieuSang} mục chieu-sang)`);
+    const dau = dsSapHan(dmTs.taiSan, dmTs.homNay, 1)[0];
+    const tg0 = await camTarget(page);
+    await page.evaluate(() => document.querySelector('.db-bt__d').click());
+    await page.waitForFunction(k => window.xem.cauNoi.get().doiTuongChon?.khoa === k, dau.k, { timeout: 30_000 }).catch(() => {});
+    await page.waitForFunction(t => { const v = window.xem.stage.controls.target; return Math.hypot(v.x - t[0], v.z - t[2]) > 10 && !window.xem.stage._fly; }, tg0, { timeout: 60_000 }).catch(() => {});
+    const tg1 = await camTarget(page);
+    const kd = (await ttP()).dt?.khoa;
+    check(kd === dau.k && Math.hypot(tg1[0] - tg0[0], tg1[2] - tg0[2]) > 10, `P.5 bấm dòng đầu "Sắp đến hạn bảo trì" (${dau.k}, ${dau.l}) → doiTuongChon.khoa ${kd}, camera dời ${Math.hypot(tg1[0] - tg0[0], tg1[2] - tg0[2]).toFixed(0)} m`);
+    await page.screenshot({ path: path.join(OUT, 'dashboard-tai-san.png'), timeout: 240_000 });
+    console.log(`  · thời gian mở khung BIM (SwiftShader): ${soMoBim.lan.map(([l, ms]) => `${l} ${ms}`).join(', ')} ms; mở lại ${soMoBim.moLai} ms`);
+    await page.close();
+
+    // ---- P.6: bản dựng cũ (v47: không có tai-san/, bim/) ----
+    const REV_CU = 47;
+    const vCu = path.join(DATA, 'tiles/songkhoai', `v${REV_CU}`);
+    if (!existsSync(vCu)) console.log(`Bỏ qua P.6: không có ${vCu}`);
+    else {
+      const d3 = await fs.mkdtemp(path.join(os.tmpdir(), 'twin-e2e-cu-'));
+      tam.push(d3);
+      await fs.mkdir(path.join(d3, 'tiles', 'songkhoai'), { recursive: true });
+      await fs.cp(vCu, path.join(d3, 'tiles', 'songkhoai', `v${REV_CU}`), { recursive: true }); // chép (không liên kết: dọn thư mục tạm không đụng data/)
+      await fs.writeFile(path.join(d3, 'tiles', 'songkhoai', 'hien-hanh.json'), JSON.stringify({ rev: REV_CU }));
+      const m3 = await moMayChu(d3);
+      try {
+        const loi404 = [];
+        page = await moTrang(`${m3.base}/`, {
+          viewport: VIEW_NGAM, boQuaLoi: /Failed to load resource: the server responded with a status of 404/,
+          truoc: p => p.on('response', r => { if (r.status() === 404) loi404.push(new URL(r.url()).pathname); }),
+        });
+        await idle(page); await settle(page, 6);
+        check(await page.evaluate(() => window.xem.error === null && window.xem.taiSan === null && window.xem.rev), `P.6 bản v${REV_CU}: trang chạy, xem.taiSan null`);
+        const mangCu = await fetch(`${m3.base}/3d/songkhoai/mang/cap-nuoc.json`).then(r => r.json());
+        const nutCu = new Map(mangCu.nut.map(n => [n.id, n]));
+        const cCu = mangCu.canh.find(c => c.trangThai === 'da-lam');
+        const A2 = nutCu.get(cCu.a), B2 = nutCu.get(cCu.b);
+        const g = [(A2.x + B2.x) / 2, (cCu.zA + cCu.zB) / 2 - CAO_DO_GOC, -(A2.y + B2.y) / 2];
+        await page.evaluate(() => window.xem.cauNoi.lenh.datCheDoNhin('ngam'));
+        await page.waitForFunction(() => window.xem.cauNoi.get().cheDoNhin === 'ngam', null, { timeout: 30_000 });
+        await camP(g[0], g[1], g[2], 22, 22); await nghi();
+        const [qx, qy] = await manHinhP(g);
+        await page.evaluate(([x, y]) => window.xem.pick(x, y), [qx, qy]);
+        await page.waitForFunction(() => { const e = document.querySelector('.db-ts'); return !!e && !e.querySelector('.db-ts__tai'); }, null, { timeout: 30_000 }).catch(() => {});
+        const cu = await page.evaluate(() => ({
+          the: !!document.querySelector('.db-ts'), nhom: [...document.querySelectorAll('.db-ts .db-ts__ntt')].map(e => e.textContent),
+          tat: document.querySelector('.db-ts__bim')?.disabled ?? null, cls: window.xem.cauNoi.get().doiTuongChon?.cls,
+        }));
+        check(cu.the && cu.cls === 'ha_tang' && cu.nhom.join('|') === 'Thông số' && cu.tat === true, `P.6 bấm ống (pick) → thẻ nhóm cũ [${cu.nhom.join(', ')}], nút BIM disabled ${cu.tat}`);
+        await page.evaluate(() => window.xem.cauNoi.lenh.datCheDoNhin('3d'));
+        await page.evaluate(() => window.xem.cauNoi.set({ phanHe: 'tai-san' }));
+        await settle(page, 6);
+        check((await chu(page)).includes('Bản dựng chưa có danh mục tài sản'), 'P.6 màn 11: "Bản dựng chưa có danh mục tài sản"');
+        const la404 = [...new Set(loi404)].filter(u => !/\/tai-san\//.test(u));
+        check(la404.length === 0, `P.6 404 chỉ của tai-san/ (bản cũ không có): ${[...new Set(loi404)].join(', ') || 'không có'}${la404.length ? ' — LẠ: ' + la404.join(', ') : ''}`);
+        await page.close();
+      } finally { await new Promise(r => m3.s.close(r)); }
+    }
   }
 } catch (e) {
   fail('ngoại lệ: ' + (e.stack || e.message));

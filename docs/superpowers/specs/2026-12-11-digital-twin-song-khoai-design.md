@@ -393,6 +393,8 @@ Mỗi đợt kết thúc bằng một bản chạy được và trình cho chủ
 
 Lấp 17 lô xây dựng trống (mục 7.11) **đã xong 2026-12-14**: tile **v43** có thêm 17 công trình minh hoạ khớp lô (8 lô đất đã san lấp, 9 lô chưa giải phóng mặt bằng); thẻ thông tin lô hiện nhóm "Hiện trạng" (đọc `<bản>/hien-trang-lo.json` do publish ghi); bảng công trình đặc biệt có cột `hienTrang` tuỳ chọn cho HT-03, HT-05, CC-02, CC-03 (tên giữ nguyên); 12 ảnh `tests/out/lap-lo-<mã>-{nghieng,xuong}.png` (`node scripts/lap-lo/chup.mjs`) chờ chủ dự án duyệt.
 
+Hồ sơ tài sản hạ tầng + trình xem BIM 360° (spec `2026-12-15-ho-so-tai-san-design.md`) **đã xong 2026-12-15**: tile **v49** có `tai-san/` (16.955 mục, hồ sơ bảo trì minh hoạ) và `bim/` (97 GLB, 1,6 MB); thẻ tài sản, khung BIM, màn 11 Tài sản & Bảo trì; e2e phần P; 6 ảnh khung BIM (`node scripts/tai-san/chup-bim.mjs`) chờ chủ dự án duyệt.
+
 Đợt sửa giao thông theo thiết kế (mục 7.9) **đã xong 2026-12-13**: tile **v28**, mặt đường + hè theo `02_GiaoThong.ifc`, cây / bụi / đèn IFC bỏ trong nước và trên đường, bỏ xe chạy, sửa lệch toạ độ IFC 0,54 % (hệ cục bộ Python = hệ ellipsoid của cảnh); `scripts/do-giao-thong/kiem.mjs` đạt.
 
 ## 10. Ràng buộc
