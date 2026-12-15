@@ -45,13 +45,13 @@
 
 **Interfaces:**
 - Produces:
-  - `chuan_ten_loai(ten_loai: str) -> str` — bỏ hậu tố `:PH_…`, ` - Copy`, `_<n>_Đầu_rfa`; giữ nguyên mọi phần còn lại (kể cả `LOẠI 2`, `D1000`).
+  - `chuan_ten_loai(ten_loai: str) -> str` — bỏ hậu tố `:PH_…`, ` - Copy`, `_<n>_Đầu_rfa`, rồi hậu tố biến thể `Loai <n>[chữ]` / `LOẠI <n>` (regex không phân biệt hoa thường `[-_ ,]*(loai|loại)\s*\d[0-9a-z-]*$`, áp trên chuỗi NFC) và ký tự `-_ ,` thừa ở cuối; giữ nguyên mọi phần còn lại (kể cả cỡ `D1000`, `1000x1000`, `GOC`, `Tee`).
   - `khoa_loai(bo_mon: str, ten_loai: str) -> str` = `f'{bo_mon}/{chuan_ten_loai(ten_loai)}'`.
   - `thong_so(el) -> dict` = `{ 'pset': {tên pset: {khoá: giá trị}}, 'chatLieu': [tên], 'hangSX': str|None, 'namSX': str|None }` — bỏ khoá `id`, giá trị rỗng, giá trị `'Please record at commissioning'`, pset rỗng sau lọc; `chatLieu` từ `ifcopenshell.util.element.get_material` (IfcMaterial / ConstituentSet / LayerSet), bỏ `'<Unnamed>'` và trùng; `hangSX`/`namSX` từ `Pset_ManufacturerTypeInformation.Manufacturer` / `.ProductionYear`.
   - Mỗi đối tượng trong `ifc/ha-tang/<bộ môn>.json` có thêm `thongSo`, `khoaLoai`; đối tượng có `vt` có thêm `zMat` (m, `mang.z_mat`).
 
 - [ ] **Step 1: Test hỏng** `test_ho_so.py`:
-  - `chuan_ten_loai('HG 1000x1000, D300- LOẠI 2:PH_TNM_1831947') == 'HG 1000x1000, D300- LOẠI 2'`; `'HG_Tee_ 1000x1000 LOẠI 2  - Copy'` → `'HG_Tee_ 1000x1000 LOẠI 2'`; `'HG 1000x1000, D300- LOẠI 2_1_Đầu_rfa'` → `'HG 1000x1000, D300- LOẠI 2'`; `'HoGaTham_TNM_D1000_Loai1'` và `'HoGaTham_TNM_D600_Loai1'` cho hai khoá khác nhau; `'Cot2Den'` giữ nguyên.
+  - `chuan_ten_loai('HG 1000x1000, D300- LOẠI 2:PH_TNM_1831947') == 'HG 1000x1000, D300'`; `'HG_Tee_ 1000x1000 LOẠI 2  - Copy'` → `'HG_Tee_ 1000x1000'`; `'HG 1000x1000, D300- LOẠI 2_1_Đầu_rfa'` → `'HG 1000x1000, D300'`; `'HoGaThuTham_TNM_D1000_Loai3A'` → `'HoGaThuTham_TNM_D1000'`; `'HG_D400_Loai5-A'` → `'HG_D400'`; `'HoGaTham_TNM_D1000_Loai1'` và `'HoGaTham_TNM_D600_Loai1'` cho hai khoá khác nhau; `'HG_GOC_ 1000x1000 LOẠI 2'` ≠ `'HG_Tee_ 1000x1000 LOẠI 2'`; `'Cot2Den'`, `'VanXaKhi:DN200'` giữ nguyên.
   - `khoa_loai('chieu-sang', 'Cot2Den') == 'chieu-sang/Cot2Den'`.
   - Trên fixture `ifc_mau`: van có `thongSo['hangSX'] == 'Herz Valves UK Ltd'`, `namSX == '2015'`, `chatLieu == ['55555555', '777777']`, không pset nào chứa chuỗi `'Please record'`, không khoá `'id'`.
   - `ha_tang.doc_doi_tuong(ifc_mau, 'cap-nuoc', local)`: mọi đối tượng có `khoaLoai` bắt đầu `'cap-nuoc/'` và `thongSo` là dict.
