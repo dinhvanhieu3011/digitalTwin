@@ -219,12 +219,17 @@ async function nenMot(io, raw, ratio) {
   return Buffer.from(await io.writeBinary(doc));
 }
 
+/** Trần tổng dung lượng `bim/` của bản dựng (spec §6b.7). */
+export const TOI_DA_TONG_BIM = 60 * 2 ** 20;
+/** Lỗi tổng `bim/` vượt trần — nêu trần thật (mặc định: 'vượt 60 MB'). */
+export const loiVuotTong = (bytes, toiDa) => new Error(`bim: tổng ${(bytes / 2 ** 20).toFixed(1)} MB vượt ${Number((toiDa / 2 ** 20).toPrecision(3))} MB`);
+
 /**
  * Nén GLB BIM thô `<srcDir>/<tep>` của mọi khoá loại trong `bimDm.loai` vào `<outDir>/<tep>` (giữ tên node — danh sách bộ phận).
  * GLB nén còn > toiDaTep → giản lược nấc 0,5 → 0,25 → 0,1 (từ bản gốc); vẫn quá, tệp nguồn thiếu / hỏng, tên tệp lạ → bỏ, ghi `loi`.
  * Tổng > toiDaTong → ném Error. → { tep: Map<khoá, tên tệp>, bytes, loi: [{ khoa, loi }] }.
  */
-export async function nenBim({ srcDir, outDir, bimDm, toiDaTep = 2 * 2 ** 20, toiDaTong = 60 * 2 ** 20 }) {
+export async function nenBim({ srcDir, outDir, bimDm, toiDaTep = 2 * 2 ** 20, toiDaTong = TOI_DA_TONG_BIM }) {
   const io = await getIO();
   const tep = new Map();
   const loi = [];
@@ -245,13 +250,18 @@ export async function nenBim({ srcDir, outDir, bimDm, toiDaTep = 2 * 2 ** 20, to
     } catch (e) { loi.push({ khoa, loi: `GLB hỏng: ${e.message}` }); continue; }
     if (!buf) { loi.push({ khoa, loi: `quá ${toiDaTep} byte sau giản lược 0,1 (${coCuoi} byte)` }); continue; }
     bytes += buf.length;
-    if (bytes > toiDaTong) throw new Error(`bim: tổng ${(bytes / 2 ** 20).toFixed(1)} MB vượt 60 MB`);
+    if (bytes > toiDaTong) throw loiVuotTong(bytes, toiDaTong);
     await fs.mkdir(outDir, { recursive: true });
     await fs.writeFile(path.join(outDir, ten), buf);
     tep.set(khoa, ten);
   }
   return { tep, bytes, loi };
 }
+
+/** Độ lệch giờ Việt Nam so với UTC (ICT, không có giờ mùa hè). */
+const LECH_VN_MS = 7 * 3600 * 1000;
+/** Thời điểm ISO → ngày 'YYYY-MM-DD' theo giờ Việt Nam (dựng lúc 00:00–07:00 ICT vẫn là hôm nay, không phải hôm qua UTC). */
+export const ngayVietNam = iso => new Date(Date.parse(iso) + LECH_VN_MS).toISOString().slice(0, 10);
 
 /** JSON tuỳ chọn của dự án: không có → null; không phải JSON → Error nêu tên tệp. */
 async function docJsonTuyChon(file, ten) {
@@ -262,13 +272,13 @@ async function docJsonTuyChon(file, ten) {
 
 /**
  * Ghi hồ sơ tài sản vào bản dựng `outDir`: tai-san/danh-muc.json, tai-san/chi-tiet-<bộ môn>.json, bim/*.glb (khi dự án có
- * bim/danh-muc.json). Không có `haTang` → null, không ghi gì. `homNay` = ngày của `ngayDung` (ISO).
+ * bim/danh-muc.json). Không có `haTang` → null, không ghi gì. `homNay` = ngày dựng theo giờ Việt Nam (ngayVietNam(ngayDung)).
  * → meta.taiSan = { homNay, diem, tuyen, kmTuyen, lo, bim: { tep, bytes, loi } }.
  */
 export async function dungTaiSan({ dataRoot, duAn, outDir, haTang, bang, canh, proj, ngayDung, log = () => {} }) {
   if (!haTang) return null;
   const dir = path.join(dataRoot, 'du-an', duAn);
-  const homNay = ngayDung.slice(0, 10);
+  const homNay = ngayVietNam(ngayDung);
   const chuKy = docChuKy(await docJsonTuyChon(path.join(dir, 'chu-ky-bao-tri.json'), 'chu-ky-bao-tri.json'));
   const bimDm = await docJsonTuyChon(path.join(dir, 'bim', 'danh-muc.json'), 'bim/danh-muc.json');
   if (bimDm !== null && (typeof bimDm !== 'object' || Array.isArray(bimDm) || typeof bimDm.loai !== 'object' || bimDm.loai === null || Array.isArray(bimDm.loai))) {

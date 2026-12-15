@@ -7,7 +7,7 @@ import path from 'node:path';
 import { Document, NodeIO, Logger } from '@gltf-transform/core';
 import { KHRMeshQuantization, EXTMeshoptCompression } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
-import { lapDanhMuc, nenBim, dungTaiSan, NGUON_BO_MON } from '../server/tiles/tai-san.mjs';
+import { lapDanhMuc, nenBim, dungTaiSan, ngayVietNam, loiVuotTong, NGUON_BO_MON, TOI_DA_TONG_BIM } from '../server/tiles/tai-san.mjs';
 import { docChuKy } from '../server/tiles/ho-so.mjs';
 import { makeEllipsoidProjection } from '../src/saban/proj.js';
 import { lotToLocal } from '../src/saban/lots.js';
@@ -322,7 +322,10 @@ test('nenBim: quá toiDaTep → giản lược theo nấc cho tới khi vừa; v
 
 test('nenBim: tổng quá toiDaTong → ném lỗi nêu 60 MB; tệp nguồn thiếu / tên tệp lạ → loi', async () => {
   const { src, bimDm } = await srcBim([['cap-nuoc/Van', 'cap-nuoc--van-1.glb', docVatLieu()]]);
-  await assert.rejects(nenBim({ srcDir: src, outDir: await tmpDir(), bimDm, toiDaTong: 10 }), /60 MB/);
+  // thông điệp nêu trần thật; trần mặc định → 'vượt 60 MB'
+  await assert.rejects(nenBim({ srcDir: src, outDir: await tmpDir(), bimDm, toiDaTong: 2 ** 19 / 1024 }), /^Error: bim: tổng [\d.]+ MB vượt 0\.000488 MB$/);
+  assert.equal(TOI_DA_TONG_BIM, 60 * 2 ** 20);
+  assert.equal(loiVuotTong(61.24 * 2 ** 20, TOI_DA_TONG_BIM).message, 'bim: tổng 61.2 MB vượt 60 MB');
   bimDm.loai['cap-nuoc/Thieu'] = { tep: 'cap-nuoc--thieu-1.glb' };
   bimDm.loai['cap-nuoc/La'] = { tep: '../ngoai.glb' };
   const r = await nenBim({ srcDir: src, outDir: await tmpDir(), bimDm });
@@ -368,6 +371,16 @@ test('dungTaiSan: ghi tai-san/danh-muc.json, chi-tiet-<bộ môn>.json, bim/*.gl
   assert.ok((await readJson(path.join(out, 'tai-san', 'chi-tiet-cap-nuoc.json')))['ifc:' + van.ma].thongSo);
   assert.deepEqual(await fs.readdir(path.join(out, 'bim')), ['chieu-sang--cotden-1.glb']);
   assert.ok(logs.some(l => l.startsWith('tài sản: 6 điểm, 1 tuyến, 1 công trình; BIM 1 tệp,')), logs.join('\n'));
+});
+
+test('dungTaiSan: homNay = ngày dựng theo giờ Việt Nam (18:30Z hôm trước = 01:30 ICT hôm nay)', async () => {
+  assert.equal(ngayVietNam('2026-12-14T18:30:00.000Z'), '2026-12-15');
+  assert.equal(ngayVietNam('2026-12-14T16:59:59.999Z'), '2026-12-14');
+  assert.equal(ngayVietNam('2026-12-14T17:00:00.000Z'), '2026-12-15');
+  const out = await tmpDir();
+  const m = await dung(await duAnBim({ bim: false }), out, { ngayDung: '2026-12-14T18:30:00.000Z' });
+  assert.equal(m.homNay, '2026-12-15');
+  assert.equal((await readJson(path.join(out, 'tai-san', 'danh-muc.json'))).homNay, '2026-12-15');
 });
 
 test('dungTaiSan: không haTang → null, không ghi gì; không bim/ → không thư mục bim, mục IFC không có bim', async () => {

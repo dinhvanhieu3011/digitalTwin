@@ -333,7 +333,7 @@ test('(f2) có ifc/ha-tang + bim/: bản dựng có tai-san/ + bim/, meta.taiSan
   const meta = await readJson(path.join(r.dir, 'meta.json'));
   const ptr = await readJson(path.join(tilesDir(root), 'hien-hanh.json'));
   assert.equal(meta.ngayDung, ptr.ngayDung);
-  assert.equal(meta.taiSan.homNay, meta.ngayDung.slice(0, 10));
+  assert.equal(meta.taiSan.homNay, new Date(Date.parse(meta.ngayDung) + 7 * 3600e3).toISOString().slice(0, 10), 'ngày dựng giờ Việt Nam');
   assert.equal(meta.taiSan.diem, 1);
   assert.equal(meta.taiSan.tuyen, 1);
   assert.equal(meta.taiSan.kmTuyen, 1);
