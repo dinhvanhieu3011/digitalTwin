@@ -11,10 +11,11 @@ export const HIEN_TRANG = {
   'CN-XL-01': 'chua-gpmb', 'CN-XL-02': 'chua-gpmb', 'CN-XL-03': 'chua-gpmb', 'CN-XL-04': 'chua-gpmb', 'CN-L-01': 'chua-gpmb',
   'HT-03': 'chua-gpmb', 'HT-05': 'chua-gpmb', 'CC-02': 'chua-gpmb', 'CC-03': 'chua-gpmb',
 };
-/** Lô đặc biệt → mẫu (tên thư viện). */
+/** Lô đặc biệt → mẫu (tên thư viện). null: để trống — CC-02/03 chủ dự án báo "Nhà điều hành Amata" sai (2026-12-15), chờ chọn mẫu khu dịch vụ. */
 export const MAU_DAC_BIET = {
-  'HT-03': 'Trạm bơm nước thô', 'HT-05': 'Trạm cấp nước sạch', 'CC-02': 'Nhà điều hành Amata', 'CC-03': 'Nhà điều hành Amata',
+  'HT-03': 'Trạm bơm nước thô', 'HT-05': 'Trạm cấp nước sạch', 'CC-02': null, 'CC-03': null,
 };
+const CHO_CHU_DU_AN = 'để trống — chờ chủ dự án chọn mẫu khu dịch vụ (Nhà điều hành Amata bị báo sai 2026-12-15)';
 
 const DAT_XD_MAC_DINH = ['DAT_SX_Congnghiep_HT', 'DAT_Dichvu_HT', 'DAT_HTKT_Hatangkhac_HT'];
 
@@ -23,7 +24,7 @@ export const coChoDat = (lot, congTrinh) => (congTrinh || []).some(c => c?.thuoc
 
 /** quyTac theo mẫu thật sự dùng: xưởng → "khop-lo:<hạng>", còn lại → "lo-dac-biet:<mã>". */
 export function quyTacOf(ma, mauGoc) {
-  if (MAU_DAC_BIET[ma]) return `lo-dac-biet:${ma}`;
+  if (ma in MAU_DAC_BIET) return `lo-dac-biet:${ma}`;
   const h = /Xưởng mẫu (\w+)/.exec(mauGoc || '')?.[1];
   return h ? `khop-lo:${h}` : `lo-dac-biet:${ma}`;
 }
@@ -34,9 +35,10 @@ export function keHoachLapLo(canh, thuVien, { hienTrang = HIEN_TRANG } = {}) {
   for (const l of canh.lo || []) {
     if (!xd.has(l.chiTieu?.phanLop) || coChoDat(l, canh.congTrinh)) continue;
     const ma = String(l.ma ?? '');
+    const ht = hienTrang[ma] ? { hienTrang: hienTrang[ma] } : {};
+    if (MAU_DAC_BIET[ma] === null) { out.push({ ma, loId: l.id, tries: [], ...ht, lyDo: CHO_CHU_DU_AN }); continue; }
     const ten = MAU_DAC_BIET[ma] ? [MAU_DAC_BIET[ma]] : factoryClassesFor(ma).map(c => FACTORY_TEMPLATES[c]);
     const tries = ten.filter(t => assetByName(thuVien, t));
-    const ht = hienTrang[ma] ? { hienTrang: hienTrang[ma] } : {};
     // không có mẫu nào trong thư viện: vẫn trả về (tries rỗng + lyDo) để CLI báo, không bỏ lô im lặng
     if (!tries.length) { out.push({ ma, loId: l.id, tries: [], ...ht, lyDo: `thiếu mẫu trong thư viện: ${ten.join(', ') || 'không có mẫu nào cho lô này'}` }); continue; }
     out.push({ ma, loId: l.id, tries, ...ht, quyTac: quyTacOf(ma, tries[0]) });

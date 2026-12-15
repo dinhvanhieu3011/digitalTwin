@@ -633,8 +633,8 @@ test('(s) màu hộp thô: trung bình baseColorFactor theo diện tích mái, �
   assert.deepEqual(only.color, new THREE.Color(COARSE_GREY).toArray());
 });
 
-// Hỏng sẵn ở nguồn (tinymap, 2026-12-11): 83 !== 63 — 20 chỗ đặt `khoanh-tu-anh` không vào lớp cong-trinh cũng không bị log. Xem MANG-SANG.md; rà lại ở đợt 2 (khoanh lại nhà).
-test('dữ liệu thật Sông Khoai (bỏ qua nếu không có data/du-an/songkhoai)', { skip: 'hỏng sẵn ở nguồn: 83 !== 63, xem MANG-SANG.md' }, async () => {
+// Bật lại 2026-12-15: 20 chỗ đặt `khoanh-tu-anh` thiếu mẫu (trước đây 83 !== 63) đã có GLB (scripts/lap-lo/dung-lo-anh.mjs).
+test('dữ liệu thật Sông Khoai (bỏ qua nếu không có data/du-an/songkhoai)', { skip: !existsSync(REAL) }, async () => {
   const canh = await createStore(DATA).readCanh('songkhoai');
   const proj = makeEllipsoidProjection(canh.duAn.goc.lat, canh.duAn.goc.lon);
   const logs = [];

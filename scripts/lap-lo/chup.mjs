@@ -1,5 +1,6 @@
 // Chụp 6 lô đã lấp (spec 7.11) bằng GPU thật: nghiêng (pitch 50) và nhìn xuống → tests/out/lap-lo-<mã>-nghieng.png / -xuong.png.
-// Chạy từ gốc dự án: node scripts/lap-lo/chup.mjs [mã lô …]. Máy chủ tạm cổng 0; cần dist/ và data/. Chỉ đọc.
+// Chạy từ gốc dự án: node scripts/lap-lo/chup.mjs [--tien-to lap-lo] [mã lô …]. Máy chủ tạm cổng 0; cần dist/ và data/. Chỉ đọc.
+// --tien-to: tiền tố tệp ra (mặc định "lap-lo"; sửa mô hình 2026-12-15 dùng "sua-mh").
 import fs from 'node:fs';
 import { chromium } from 'playwright';
 import { createServer } from '../../server/index.mjs';
@@ -7,7 +8,10 @@ import { createStore } from '../../server/store.mjs';
 import { makeEllipsoidProjection } from '../../src/saban/proj.js';
 import { lotToLocal } from '../../src/saban/lots.js';
 
-const MA = process.argv.slice(2).length ? process.argv.slice(2) : ['CN-XL-01', 'CN-XL-03', 'CN-L-03', 'CN-S-11', 'HT-03', 'CC-02'];
+const args = process.argv.slice(2);
+const iTien = args.indexOf('--tien-to');
+const TIEN_TO = iTien >= 0 ? args.splice(iTien, 2)[1] : 'lap-lo';
+const MA = args.length ? args : ['CN-XL-01', 'CN-XL-03', 'CN-L-03', 'CN-S-11', 'HT-03', 'CC-02'];
 const canh = await createStore('data').readCanh('songkhoai');
 const proj = makeEllipsoidProjection(canh.duAn.goc.lat, canh.duAn.goc.lon);
 const viTri = MA.map(ma => {
@@ -35,7 +39,7 @@ try {
     for (const [ten, pitch, dist] of [['nghieng', 50, Math.max(250, v.kt * 1.6)], ['xuong', 3, Math.max(300, v.kt * 1.9)]]) {
       await page.evaluate(a => window.xem.stage.flyTo({ ...a, ms: 10 }), { x: v.x, y: v.y, dist, pitch });
       await page.waitForTimeout(1500); await idle(); await page.waitForTimeout(4000);
-      await page.screenshot({ path: `tests/out/lap-lo-${v.ma}-${ten}.png` });
+      await page.screenshot({ path: `tests/out/${TIEN_TO}-${v.ma}-${ten}.png` });
       console.log('chụp', v.ma, ten, `x ${v.x.toFixed(0)} y ${v.y.toFixed(0)} dist ${dist.toFixed(0)} pitch ${pitch}`);
     }
   }

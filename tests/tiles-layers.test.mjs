@@ -17,6 +17,7 @@ import { composeChunk, chunkify, makeChunkMaterials } from '../src/scene/compose
 import { pointInRing, pointInPolygon } from '../src/geo.js';
 import { makeEllipsoidProjection } from '../src/saban/proj.js';
 import { createStore } from '../server/store.mjs';
+import { lotsWithModels } from '../src/saban/engine-model.js';
 import * as THREE from 'three';
 
 const FIX = fileURLToPath(new URL('./fixtures/saban/du-an/mau/', import.meta.url));
@@ -527,9 +528,14 @@ test('dữ liệu thật Sông Khoai (bỏ qua nếu không có data/du-an/songk
     assert.ok(n > 0, `${name} gốc có đỉnh ngoài areaRing`);
   }
   for (const [name, n] of Object.entries(flatOutside(sources, areaRing))) assert.equal(n, 0, `${name} sau cắt`);
-  if (canh.khaoSat?.length) {
+  // đường nội bộ chỉ cho lô có nhà khảo sát mà CHƯA có mô hình (lô có mô hình: bộ dựng không vẽ nhà khảo sát — skipLots).
+  // Từ 2026-12-15 mọi lô khảo sát đều có mô hình khoanh theo ảnh → không còn lô nào; khi đó không có nguồn này.
+  const coMoHinh = lotsWithModels(canh);
+  const loKhaoSat = new Set((canh.khaoSat ?? []).filter(f => f.properties?.nhom === 'nha').map(f => f.properties?.lo).filter(m => m && !coMoHinh.has(m)));
+  if (!loKhaoSat.size) assert.equal(sources['mat-phang'].find(s => s.name === 'Đường nội bộ'), undefined, 'mọi lô khảo sát đã có mô hình → không đường nội bộ');
+  if (loKhaoSat.size) {
     const noiBo = sources['mat-phang'].find(s => s.name === 'Đường nội bộ');
-    assert.ok(noiBo, 'có khảo sát → có đường nội bộ');
+    assert.ok(noiBo, 'có lô khảo sát chưa có mô hình → có đường nội bộ');
     assert.equal(noiBo.build(noiBo.units.slice(0, 3))[0].material.name, 'duong-noi-bo');
     for (const s of Object.values(sources).flat()) if (FLAT.has(s.name)) assert.equal(s.clipFailed, 0, s.name);
   }

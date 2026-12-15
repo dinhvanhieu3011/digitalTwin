@@ -41,8 +41,8 @@ test('tries: CN theo hạng giảm dần, HT/CC theo bảng', () => {
   assert.deepEqual(kh['CN-S-09'].tries, ['Xưởng mẫu S']);
   assert.deepEqual(kh['HT-03'].tries, ['Trạm bơm nước thô']);
   assert.deepEqual(kh['HT-05'].tries, ['Trạm cấp nước sạch']);
-  assert.deepEqual(kh['CC-02'].tries, ['Nhà điều hành Amata']);
-  assert.deepEqual(kh['CC-03'].tries, ['Nhà điều hành Amata']);
+  // CC-02/03: chủ dự án báo "Nhà điều hành Amata" sai (2026-12-15) — để trống, chờ chọn mẫu khu dịch vụ
+  for (const m of ['CC-02', 'CC-03']) { assert.deepEqual(kh[m].tries, [], m); assert.match(kh[m].lyDo, /chờ chủ dự án/, m); }
   assert.match(kh['CN-L-03'].quyTac, /^khop-lo:/);
   assert.equal(kh['HT-03'].quyTac, 'lo-dac-biet:HT-03');
 });
@@ -70,7 +70,7 @@ test('lô không có mẫu nào trong thư viện: trả về kèm lyDo, không 
   assert.match(ht03.lyDo, /Trạm bơm nước thô/);
   assert.equal(ht03.hienTrang, 'chua-gpmb');
   assert.ok(!('quyTac' in ht03));
-  assert.ok(kh.filter(k => k.ma !== 'HT-03').every(k => !k.lyDo && k.tries.length));
+  assert.ok(kh.filter(k => !['HT-03', 'CC-02', 'CC-03'].includes(k.ma)).every(k => !k.lyDo && k.tries.length));
 });
 
 const ketQuaOf = k => ({
