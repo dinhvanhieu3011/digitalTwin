@@ -1,7 +1,7 @@
 """Chạy cả chuỗi IFC hạ tầng → file trung gian cho bộ dựng tile (đợt 1).
 
 Đầu vào (data/du-an/<id>/):  du-an.json, lo.json, ifc/giao-thong-hien-trang.json, ifc/goc/*.ifc
-Đầu ra (chỉ thêm file mới): ifc/ha-tang/<bộ môn>.json (9), ifc/ha-tang/mang-<bộ môn>.json (5), ifc/cao-do-lo.json
+Đầu ra (chỉ thêm file mới): ifc/ha-tang/<bộ môn>.json (9) + mat-nuoc.json (kênh/hồ từ 04_HoDieuHoa_Kenh.ifc), ifc/ha-tang/mang-<bộ môn>.json (5), ifc/cao-do-lo.json
 
     python scripts/ifc/xuat_ha_tang.py --du-an songkhoai [--data data] [--bo-mon cap-nuoc thoat-mua …] [--ngo-ghep 1.0] [--ngo-thiet-bi 1.0]
 
@@ -29,6 +29,7 @@ import ha_tang
 import hieu_chinh
 import ifc_geo
 import mang
+import mat_nuoc
 import trang_thai
 
 MANG = ('thoat-mua', 'cap-nuoc', 'tai-su-dung', 'thoat-thai', 'dien-trung-the')
@@ -115,6 +116,18 @@ def xuat_bo_mon(bo_mon, duong_ifc, local, manh, ngay, ra, ngo_ghep, ngo_thiet_bi
     return dong
 
 
+def xuat_mat_nuoc(duong_ifc, local, ngay, ra, hc=None):
+    """Mặt nước: đọc IFC, hiệu chỉnh toạ độ, ghi `mat-nuoc.json` (luôn `da-lam`, không có zMat/mạng). → dòng thống kê."""
+    ds, tk = mat_nuoc.doc_mat_nuoc(duong_ifc, local)
+    if hc:
+        hieu_chinh.dich(ds, hc['dx'], hc['dy'])
+        mat_nuoc.dich_vanh(ds, hc['dx'], hc['dy'])
+    tk['theoTrangThai'] = dict(Counter(o['trangThai'] for o in ds))
+    ghi_json(os.path.join(ra, f'{mat_nuoc.BO_MON}.json'),
+             {'boMon': mat_nuoc.BO_MON, 'nguon': os.path.basename(duong_ifc), 'ngayXuat': ngay, 'hieuChinh': hc, 'doiTuong': ds, 'thongKe': tk})
+    return {'boMon': mat_nuoc.BO_MON, 'thongKe': tk, 'mang': None}
+
+
 def to_arr_goc(goc):
     f = to_xy_goc(goc)
     return lambda lon, lat: f(np.asarray(lon, float), np.asarray(lat, float))
@@ -133,6 +146,8 @@ def in_bang(dong, cao_do, tong_lo):
         print('   theo loại:', ', '.join(f'{k} {v}' for k, v in sorted(tk['theoLoai'].items())))
         tt = tk['theoTrangThai']
         print('   theo trạng thái:', ', '.join(f'{k} {tt.get(k, 0)}' for k in TRANG_THAI))
+        if tk.get('dienTichTheoLoai'):
+            print('   diện tích (m²):', ', '.join(f'{k} {v:.0f}' for k, v in sorted(tk['dienTichTheoLoai'].items())))
         m = d['mang']
         if m:
             print(f"   mạng: nút {m['nut']}, cạnh {m['canh']}, thành phần {m['thanhPhan']}, tách {m['tach']}, "
@@ -149,7 +164,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--du-an', required=True)
     ap.add_argument('--data', default='data')
-    ap.add_argument('--bo-mon', nargs='+', choices=sorted(ha_tang.BO_MON), help='chỉ xuất các bộ môn này (mặc định: cả 9, kèm cao độ lô)')
+    ap.add_argument('--bo-mon', nargs='+', choices=sorted([*ha_tang.BO_MON, mat_nuoc.BO_MON]), help='chỉ xuất các bộ môn này (mặc định: cả 9 + mat-nuoc, kèm cao độ lô)')
     ap.add_argument('--ngo-ghep', type=float, default=1.0, help='ngưỡng ghép đầu ống với ống khác (m)')
     ap.add_argument('--ngo-thiet-bi', type=float, default=1.0, help='ngưỡng thiết bị chạm ống, cộng nửa đường chéo đáy (m)')
     a = ap.parse_args(argv)
@@ -189,15 +204,18 @@ def main(argv=None):
     else:
         cdl = cao_do
     mat_dat = (zs, mat_dat_lo(lo, cdl, to_xy_goc(goc)), du_an['ifc']['caoDoGoc'])
-    for bo_mon in a.bo_mon or ha_tang.BO_MON:
-        duong_ifc = os.path.join(base, 'ifc', 'goc', ha_tang.BO_MON[bo_mon])
+    for bo_mon in a.bo_mon or [*ha_tang.BO_MON, mat_nuoc.BO_MON]:
+        duong_ifc = os.path.join(base, 'ifc', 'goc', mat_nuoc.FILE_IFC if bo_mon == mat_nuoc.BO_MON else ha_tang.BO_MON[bo_mon])
         if not os.path.exists(duong_ifc):
             print(f'CẢNH BÁO: không có {duong_ifc}, bỏ bộ môn {bo_mon}', file=sys.stderr)
             continue
         t1 = time.time()
         try:
-            dong.append(xuat_bo_mon(bo_mon, duong_ifc, local, manh, ngay, ra, a.ngo_ghep, a.ngo_thiet_bi,
-                                  hieu_chinh.lay(bang_hc, bo_mon), mat_dat))
+            if bo_mon == mat_nuoc.BO_MON:
+                dong.append(xuat_mat_nuoc(duong_ifc, local, ngay, ra, hieu_chinh.lay(bang_hc, bo_mon)))
+            else:
+                dong.append(xuat_bo_mon(bo_mon, duong_ifc, local, manh, ngay, ra, a.ngo_ghep, a.ngo_thiet_bi,
+                                        hieu_chinh.lay(bang_hc, bo_mon), mat_dat))
         except Exception as e:  # file hỏng: làm nốt các bộ môn khác rồi thoát mã 1
             loi.append(bo_mon)
             print(f'LỖI: không đọc được {duong_ifc}: {type(e).__name__}: {e}', file=sys.stderr)

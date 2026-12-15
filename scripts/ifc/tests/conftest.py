@@ -175,3 +175,18 @@ def ifc_mau_nhieu_phan(tmp_path):
     duong_dan = str(tmp_path / 'nhieu-phan.ifc')
     f.write(duong_dan)
     return duong_dan
+
+
+@pytest.fixture
+def ifc_mat_nuoc(tmp_path):
+    """Hai proxy hộp chất liệu Water: `Kênh 1` 100×10×2 m (đáy z = 1,0 m) và `Hồ điều hoà số 1` 50×40×3 m (đáy z = 0,5 m)."""
+    f, ctx = _khung()
+    e0, n0 = GOC_E * 1000, GOC_N * 1000  # mm
+    kenh = _them_mapped(f, 'IfcBuildingElementProxy', 'Kênh 1:Kênh 1:353013', _hop_gop(f, ctx, 100000, 10000, 2000), (e0, n0, 1000.0))
+    ho = _them_mapped(f, 'IfcBuildingElementProxy', 'Hồ điều hoà số 1:Hồ điều hoà số 1:353014', _hop_gop(f, ctx, 50000, 40000, 3000),
+                      (e0 + 200000, n0, 500.0))
+    _chat_lieu(f, kenh, ['Water'])
+    _chat_lieu(f, ho, ['Water'])
+    duong_dan = str(tmp_path / 'mat-nuoc.ifc')
+    f.write(duong_dan)
+    return duong_dan

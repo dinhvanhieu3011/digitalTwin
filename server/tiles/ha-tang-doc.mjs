@@ -25,8 +25,8 @@ export const MAU_BO_MON = Object.freeze({
   'thong-tin': '#F97316',
 });
 
-/** File trung gian theo thứ tự cố định: 8 file bộ môn (kể cả chiếu sáng) + cây xanh (Task 4 dùng, lớp ngầm bỏ qua). */
-export const FILE_HA_TANG = Object.freeze([...Object.values(BO_MON_LOP).flat(), 'cay-xanh']);
+/** File trung gian theo thứ tự cố định: 8 file bộ môn (kể cả chiếu sáng) + cây xanh (Task 4 dùng, lớp ngầm bỏ qua) + mặt nước (hồ sơ tài sản, lớp ngầm bỏ qua). */
+export const FILE_HA_TANG = Object.freeze([...Object.values(BO_MON_LOP).flat(), 'cay-xanh', 'mat-nuoc']);
 /** Bộ môn có đồ thị mạng `mang-<bộ môn>.json` (4 mạng nước + điện trung thế). */
 export const MANG_BO_MON = Object.freeze(['thoat-mua', 'cap-nuoc', 'tai-su-dung', 'thoat-thai', 'dien-trung-the']);
 
