@@ -82,6 +82,24 @@ test('lệnh mới chưa đăng ký: không ném', () => {
   assert.equal(cn.get().cheDoNhin, '3d', 'no-op: không đổi trạng thái');
 });
 
+test('tài sản: mặc định taiSan null, bimMo null', () => {
+  const t = taoCauNoi().get();
+  assert.equal(t.taiSan, null);
+  assert.equal(t.bimMo, null);
+});
+
+test('sáu lệnh tài sản chưa đăng ký: mặc định không ném', async () => {
+  const cn = taoCauNoi();
+  for (const ten of ['chiTietTaiSan', 'danhMucTaiSan', 'bayToiTaiSan', 'chonTaiSan', 'moBim', 'dongBim']) assert.equal(typeof cn.lenh[ten], 'function', ten);
+  assert.equal(await cn.lenh.chiTietTaiSan('ifc:X'), null);
+  assert.equal(cn.lenh.danhMucTaiSan(), null);
+  assert.equal(await cn.lenh.bayToiTaiSan('ifc:X'), false);
+  cn.lenh.chonTaiSan('ifc:X');
+  cn.lenh.moBim('ifc:X');
+  cn.lenh.dongBim();
+  assert.equal(cn.get().bimMo, null, 'no-op: không đổi trạng thái');
+});
+
 test('dangKyLenh thay hàm thật', async () => {
   const cn = taoCauNoi();
   const goi = [];

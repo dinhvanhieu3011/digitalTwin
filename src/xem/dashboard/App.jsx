@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react
 import { PHAN_HE } from './logic.js';
 import Seg from './components/Seg.jsx';
 import CheDoNhin from './components/CheDoNhin.jsx';
-import DoiTuongInfo from './components/DoiTuongInfo.jsx';
+import TheTaiSan from './components/TheTaiSan.jsx';
 
 // Mỗi màn một chunk: chỉ tải khi mở phân hệ đó.
 const MAN = {
@@ -98,7 +98,7 @@ export default function App({ cauNoi }) {
       </header>
       <Suspense fallback={null}><Man cauNoi={cauNoi} /></Suspense>
       <CheDoNhin cheDoNhin={tt.cheDoNhin} haTang={tt.haTang} onChon={(ma) => cauNoi.lenh.datCheDoNhin(ma)} />
-      <DoiTuongInfo doiTuongChon={tt.doiTuongChon} onDong={() => cauNoi.lenh.chonDoiTuong(null)} />
+      {tt.phanHe !== 'tai-san' ? <TheTaiSan cauNoi={cauNoi} doiTuongChon={tt.doiTuongChon} kieu="noi" /> : null}
       <div className="db-minh-hoa">Dữ liệu minh hoạ</div>
     </div>
   );

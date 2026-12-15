@@ -17,9 +17,13 @@ const MAC_DINH = () => ({
   cheDoNhin: '3d',  // '3d' | '2d' | 'ngam' | 'mat-cat' (che-do-nhin.js)
   lopNgam: { 'thoat-mua': true, 'cap-nuoc': true, 'tai-su-dung': true, 'thoat-thai': true, 'dien-trung-the': true, 'dien-ha-the': true, 'thong-tin': true },
   quyHoach: true,   // nạp lớp qh-* (đang làm + chưa làm)
-  doiTuongChon: null, // { cls, row, lop } — đối tượng hạ tầng đang chọn (lop: lớp tile chứa nó); null khi chọn lô / nhà
+  // { cls: 'ha_tang' | 'tai-san', row?, lop, khoa } — đối tượng đang chọn (lop: lớp tile chứa nó; 'tai-san' luôn lop 'tat-ca'; khoa:
+  // khoá hồ sơ tài sản, tai-san.js khoaCua); null khi chọn lô / nhà
+  doiTuongChon: null,
   haTang: null,     // meta.json.haTang khi bản dựng có lớp hạ tầng
   matCat: null,     // mặt cắt (task sau)
+  taiSan: null,     // { homNay, soMuc } khi bản dựng có tai-san/danh-muc.json; null = bản dựng cũ
+  bimMo: null,      // { k } — khung BIM 360° đang mở cho tài sản k
 });
 
 export function taoCauNoi(init = {}) {
@@ -39,6 +43,12 @@ export function taoCauNoi(init = {}) {
     batLopNgam: goi('batLopNgam'),
     batQuyHoach: goi('batQuyHoach'),
     chonDoiTuong: goi('chonDoiTuong'),
+    chiTietTaiSan: goi('chiTietTaiSan', Promise.resolve(null)),
+    danhMucTaiSan: goi('danhMucTaiSan', null),
+    bayToiTaiSan: goi('bayToiTaiSan', Promise.resolve(false)),
+    chonTaiSan: goi('chonTaiSan'),
+    moBim: goi('moBim'),
+    dongBim: goi('dongBim'),
   };
   return {
     get: () => tt,

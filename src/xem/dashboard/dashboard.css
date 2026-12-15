@@ -237,19 +237,40 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 .db-ln__dem { margin-left: auto; margin-right: 8px; }
 .db-ln__gap:focus-visible { outline: 2px solid var(--db-xanh); outline-offset: 1px; }
 
-/* Thông tin đối tượng hạ tầng: panel nổi 360 px, dưới thanh chỉ số, bên trái bảng phải 420 px (cách 16 px). */
-.db-khung > .db-dt { right: 452px; top: 156px; width: 360px; padding: 14px 16px 12px; }
-.db-dt .db-panel__dau { display: none; }
-.db-dt__dau { display: flex; align-items: flex-start; gap: 9px; margin-bottom: 6px; }
-.db-dt__cham { flex: none; width: 10px; height: 10px; margin-top: 5px; border-radius: 3px; }
-.db-dt__ten { flex: 1; min-width: 0; font-size: 15px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
-.db-dt__dong {
+/* Thẻ tài sản (đối tượng đang chọn): kiểu 'noi' = panel nổi 360 px, dưới thanh chỉ số, bên trái bảng phải 420 px (cách 16 px), cao tối
+   đa 760 px, thân cuộn bên trong; kiểu 'panel' = nhúng trong màn Tài sản (vị trí, cỡ theo style của màn). */
+.db-ts { display: flex; flex-direction: column; padding: 14px 16px 12px; }
+.db-khung > .db-ts--noi { right: 452px; top: 156px; width: 360px; max-height: 760px; }
+.db-ts .db-panel__dau { display: none; }
+.db-ts__dau { flex: none; display: flex; align-items: flex-start; gap: 9px; margin-bottom: 4px; }
+.db-ts__cham { flex: none; width: 10px; height: 10px; margin-top: 5px; border-radius: 3px; }
+.db-ts__chu { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.db-ts__ten { font-size: 15px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+.db-ts__phu { font-size: 11.5px; color: var(--db-phu); font-variant-numeric: tabular-nums; }
+.db-ts__dong {
   flex: none; width: 26px; height: 26px; margin: -3px -6px 0 0; padding: 0; border: 0; border-radius: 6px; background: transparent;
   color: var(--db-phu); font: inherit; font-size: 14px; cursor: pointer;
 }
-.db-dt__dong:hover { background: rgba(255, 255, 255, 0.08); color: var(--db-chu); }
-.db-dt__dong:focus-visible { outline: 2px solid var(--db-xanh); outline-offset: 1px; }
-.db-dt__gt { min-width: 0; overflow-wrap: anywhere; }
+.db-ts__dong:hover { background: rgba(255, 255, 255, 0.08); color: var(--db-chu); }
+.db-ts__dong:focus-visible { outline: 2px solid var(--db-xanh); outline-offset: 1px; }
+.db-ts__tai { padding: 22px 0; text-align: center; font-size: 12.5px; color: var(--db-phu); }
+.db-ts__than { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin-right: -8px; padding-right: 8px; }
+.db-ts__nhom { margin-top: 12px; }
+.db-ts__nt { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+.db-ts__ntt { font-size: 12px; font-weight: 600; }
+.db-ts__nguon {
+  margin-left: auto; max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 10.5px; font-weight: 500; color: var(--db-phu); padding: 1px 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.06);
+}
+.db-ts__nguon--mh { color: var(--db-cam); background: rgba(242, 169, 59, 0.12); }
+.db-ts__gt { min-width: 0; overflow-wrap: anywhere; }
+.db-ts__ls { margin-top: 6px; }
+.db-ts__lst { font-size: 11px; color: var(--db-phu); margin-bottom: 2px; }
+.db-ts__lsd { display: grid; grid-template-columns: 84px 1fr; gap: 8px; padding: 3px 0; font-size: 12px; }
+.db-ts__lsn { color: var(--db-phu); font-variant-numeric: tabular-nums; }
+.db-ts__lsv { min-width: 0; overflow-wrap: anywhere; }
+.db-ts__nut { flex: none; display: flex; margin-top: 12px; }
+.db-nut:focus-visible { outline: 2px solid var(--db-xanh); outline-offset: 1px; }
 
 /* Bảng trắc dọc: thay bảng dưới của màn khi ở chế độ Mặt cắt. */
 .db-td { display: flex; flex-direction: column; padding: 12px 16px 10px; }
