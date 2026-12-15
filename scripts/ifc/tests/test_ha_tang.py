@@ -8,8 +8,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 import ha_tang
 from conftest import local_tinh_tien
 
-KHOA_TRUC = {'ma', 'lop', 'loai', 'tenLoai', 'dn', 'vatLieu', 'truc', 'banKinh', 'dai', 'caoDoDay'}
-KHOA_DIEM = {'ma', 'lop', 'loai', 'tenLoai', 'dn', 'vatLieu', 'vt', 'kt', 'xoay'}
+KHOA_TRUC = {'ma', 'lop', 'loai', 'tenLoai', 'dn', 'vatLieu', 'truc', 'banKinh', 'dai', 'caoDoDay', 'khoaLoai', 'thongSo'}
+KHOA_DIEM = {'ma', 'lop', 'loai', 'tenLoai', 'dn', 'vatLieu', 'vt', 'kt', 'xoay', 'khoaLoai', 'thongSo'}
 
 
 def _doc(ifc):
@@ -141,6 +141,8 @@ def test_moi_doi_tuong_du_truong(ifc_mau):
     for o in ds:
         assert set(o) == (KHOA_TRUC if 'truc' in o else KHOA_DIEM), o['tenLoai']
         for k, v in o.items():
+            if k == 'thongSo':  # dict lồng, kiểm ở test_ho_so
+                continue
             vals = v if isinstance(v, list) else [v]
             vals = [c for x in vals for c in (x if isinstance(x, list) else [x])]
             assert all(x is None or isinstance(x, str) or math.isfinite(x) for x in vals), (o['tenLoai'], k)

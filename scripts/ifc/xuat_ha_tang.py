@@ -97,6 +97,10 @@ def xuat_bo_mon(bo_mon, duong_ifc, local, manh, ngay, ra, ngo_ghep, ngo_thiet_bi
     if hc:
         hieu_chinh.dich(ds, hc['dx'], hc['dy'])
     trang_thai.gan(ds, manh)
+    if mat_dat:  # cao độ mặt đất tại thiết bị, một lần cho cả bộ môn
+        diem = [o for o in ds if o.get('vt')]
+        for o, z in zip(diem, mang.z_mat([(o['vt'][0], o['vt'][1]) for o in diem], *mat_dat)):
+            o['zMat'] = z
     tk['theoTrangThai'] = dict(Counter(o['trangThai'] for o in ds))
     ghi_json(os.path.join(ra, f'{bo_mon}.json'),
              {'boMon': bo_mon, 'nguon': os.path.basename(duong_ifc), 'ngayXuat': ngay, 'hieuChinh': hc, 'doiTuong': ds, 'thongKe': tk})

@@ -94,6 +94,19 @@ def _them_mapped(f, cls, ten, ban_do, o, goc=0.0):
                            Representation=f.create_entity('IfcProductDefinitionShape', Representations=[rep]))
 
 
+def _pset(f, el, ten, kv):
+    ifcopenshell.api.run('pset.edit_pset', f, pset=ifcopenshell.api.run('pset.add_pset', f, product=el, name=ten), properties=kv)
+
+
+def _chat_lieu(f, el, ten_cac):
+    """Gán `IfcMaterialConstituentSet` gồm một thành phần cho mỗi tên."""
+    tap = ifcopenshell.api.run('material.add_material_set', f, name='Chat lieu', set_type='IfcMaterialConstituentSet')
+    for t in ten_cac:
+        m = ifcopenshell.api.run('material.add_material', f, name=t)
+        ifcopenshell.api.run('material.add_constituent', f, constituent_set=tap, material=m)
+    ifcopenshell.api.run('material.assign_material', f, products=[el], material=tap)
+
+
 def _khung():
     f = ifcopenshell.file(schema='IFC4')
     prj = ifcopenshell.api.run('root.create_entity', f, ifc_class='IfcProject', name='Mau')
@@ -121,7 +134,11 @@ def ifc_mau(tmp_path):
     f.create_entity('IfcRelNests', GlobalId=ifcopenshell.guid.new(), RelatingObject=co, RelatedObjects=[p0, p1])
     f.create_entity('IfcRelConnectsPorts', GlobalId=ifcopenshell.guid.new(), RelatingPort=cong_ong[1], RelatedPort=p0)
     # van: hộp 550×560×790 mm xoay 30°
-    _them_mapped(f, 'IfcValve', 'Van cổng D250:250mm:5', _hop_gop(f, ctx, 550, 560, 790), (e0 + 40000, n0 + 5000, 1000.0), math.radians(30))
+    van = _them_mapped(f, 'IfcValve', 'Van cổng D250:250mm:5', _hop_gop(f, ctx, 550, 560, 790), (e0 + 40000, n0 + 5000, 1000.0), math.radians(30))
+    # thông số như Revit: hãng/năm SX, số seri chưa ghi, chất liệu là tập hai thành phần
+    _pset(f, van, 'Pset_ManufacturerTypeInformation', {'Manufacturer': 'Herz Valves UK Ltd', 'ProductionYear': '2015'})
+    _pset(f, van, 'Pset_ManufacturerOccurrence', {'SerialNumber': 'Please record at commissioning', 'BarCode': 'Please record at commissioning'})
+    _chat_lieu(f, van, ['55555555', '777777'])
     # hố ga thoát mưa (proxy dùng hình gốc 1000×1000×1500)
     _them_mapped(f, 'IfcBuildingElementProxy', 'HoGaTham_TNM_D1000_Loai1:HoGaTham_TNM_D1000_Loai1:6', _hop_gop(f, ctx, 1000, 1000, 1500), (e0 + 50000, n0, 800.0))
     # thảm cỏ: bỏ qua; proxy không có hình: boQua

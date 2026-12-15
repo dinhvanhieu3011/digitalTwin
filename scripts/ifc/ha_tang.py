@@ -15,6 +15,8 @@ import ifcopenshell.geom
 import ifcopenshell.util.placement as up
 import ifcopenshell.util.unit as uu
 
+import ho_so
+
 BO_MON = {
     'thoat-mua': '03_ThoatNuocMua.ifc',
     'cap-nuoc': '04_CapNuoc.ifc',
@@ -299,6 +301,7 @@ def _doi_tuong_truc(el, loai, ten, bo_mon, truc, ban_kinh, dn, ma=None):
         'vatLieu': doc_vat_lieu(bo_mon, ten_l),
         'truc': [[_lam_tron(v) for v in p] for p in truc],
         'banKinh': _lam_tron(ban_kinh), 'dai': _lam_tron(_dai(truc), 3), 'caoDoDay': _lam_tron(cao_do_day),
+        'khoaLoai': ho_so.khoa_loai(bo_mon, ten_l), 'thongSo': ho_so.thong_so(el),
     }
 
 
@@ -378,6 +381,7 @@ def _diem(d, el, loai, ten, bo_mon):
         'vatLieu': doc_vat_lieu(bo_mon, ten_l),
         'vt': [_lam_tron(v) for v in d.cuc_bo(day)[0]], 'kt': [_lam_tron(v) for v in kt],
         'xoay': _lam_tron(d.goc_xoay(day, a[:3, 0])),
+        'khoaLoai': ho_so.khoa_loai(bo_mon, ten_l), 'thongSo': ho_so.thong_so(el),
     }]
 
 
