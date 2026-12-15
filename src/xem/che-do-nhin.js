@@ -65,6 +65,7 @@ export const TEN_LOAI = {
   ong: 'Ống', co: 'Co nối', cong: 'Cống', 'ong-luon': 'Ống luồn cáp',
   van: 'Van', 'ho-ga': 'Hố ga', 'cua-xa': 'Cửa xả', 'tru-cuu-hoa': 'Trụ cứu hoả', 'hop-tuoi': 'Hộp vòi tưới', 'tram-bom': 'Trạm bơm',
   rmu: 'Tủ RMU', tba: 'Trạm biến áp', 'tu-dien': 'Tủ điện', cot: 'Cột', khac: 'Thiết bị',
+  den: 'Cột đèn', cay: 'Cây xanh', kenh: 'Kênh', ho: 'Hồ điều hoà',
 };
 const LOAI_TRUC = new Set(['ong', 'co', 'cong', 'ong-luon']);
 const TRANG_THAI = { 'da-lam': 'Đã thi công', 'dang-lam': 'Đang thi công', 'chua-lam': 'Theo quy hoạch' };

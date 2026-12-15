@@ -1,0 +1,193 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { taoKhoTaiSan, khoaCua, bimCua, noiDungThe, NHAN_BO_MON_TS } from '../src/xem/tai-san.js';
+import { hangDoiTuong } from '../src/xem/che-do-nhin.js';
+
+const DEN = (k, x, y, l = 'den') => ({ k, b: 'chieu-sang', l, t: 'Cột đèn 8 m', v: [x, y, 1.5], s: 'da-lam', n: '2024-03-05', h: '2025-03-05', tt: 'tot' });
+const VAN = { k: 'ifc:VAN00001ABCDEFG', b: 'cap-nuoc', l: 'van', t: 'Van cổng DN100', kl: 'x', v: [10, 20, 0.5], s: 'da-lam', n: '2020-01-02', h: '2026-02-03', tt: 'can-kiem-tra' };
+const ONG = { k: 'ifc:ONG00001', b: 'cap-nuoc', l: 'ong', t: 'Ống HDPE', d: 35.25, s: 'dang-lam' };
+const HO_NHO = { k: 'ifc:HONHO', b: 'mat-nuoc', l: 'ho', ten: 'Hồ nhỏ', vanh: [[0, 0], [10, 0], [10, 10], [0, 10]] };
+const HO_LON = { k: 'ifc:HOLON', b: 'mat-nuoc', l: 'ho', ten: 'Hồ lớn', vanh: [[-50, -50], [50, -50], [50, 50], [-50, 50]] };
+const LO = { k: 'lo:CT-01', b: 'cong-trinh', l: 'xlnt', t: 'Trạm XLNT', ten: 'Trạm xử lý nước thải', cd: ['ct-1', 'ct-2'], bim: '/mo-hinh/xlnt.glb' };
+
+const DANH_MUC = { phienBan: 1, homNay: '2026-12-15', nguon: { 'cap-nuoc': 'cap-nuoc.ifc' }, taiSan: [DEN('ifc:D1', 100, 100), DEN('ifc:D2', 102, 100), DEN('ifc:D3', 104.5, 100), DEN('ifc:C1', 200, 200, 'cay'), VAN, ONG, HO_NHO, HO_LON, LO] };
+
+const CHI_TIET_CAP_NUOC = {
+  'ifc:VAN00001ABCDEFG': {
+    thongSo: { pset: {}, chatLieu: ['Gang', 'Thép'], hangSX: 'Herz Valves UK Ltd', namSX: 2015 },
+    hoSo: { ngayLap: '2020-01-02', donViLap: 'Công ty ABC', viec: [{ viec: 'Kiểm tra van', thang: 12 }, { viec: 'Bôi trơn', thang: 6 }], lanGanNhat: '2025-02-03', hanKeTiep: '2026-02-03', tinhTrang: 'can-kiem-tra', lichSu: [{ ngay: '2025-02-03', viec: 'Kiểm tra van' }, { ngay: '2024-02-01', viec: 'Bôi trơn' }] },
+    kt: [0.4, 0.4, 0.8], zMat: 2.5, dn: 100, lop: 'IfcValve',
+  },
+};
+
+const kho = (layChiTiet = async () => CHI_TIET_CAP_NUOC) => taoKhoTaiSan(DANH_MUC, { layChiTiet });
+
+test('theoKhoa, theoChoDat, nguonTep, homNay', () => {
+  const k = kho();
+  assert.equal(k.homNay, '2026-12-15');
+  assert.equal(k.theoKhoa('ifc:D1').k, 'ifc:D1');
+  assert.equal(k.theoKhoa('khong-co'), null);
+  assert.equal(k.theoChoDat('ct-1').k, 'lo:CT-01');
+  assert.equal(k.theoChoDat('ct-2').k, 'lo:CT-01');
+  assert.equal(k.theoChoDat('ct-9'), null);
+  assert.equal(k.nguonTep('cap-nuoc'), 'cap-nuoc.ifc');
+  assert.equal(k.nguonTep('xxx'), null);
+});
+
+test('timGan: trúng 2 m, trượt 4 m, chọn gần hơn, lọc loại', () => {
+  const k = kho();
+  assert.equal(k.timGan(100, 102, ['den']).k, 'ifc:D1'); // D1 cách 2 m, D2 cách √8
+  assert.equal(k.timGan(100, 104, ['den']), null); // D1 cách 4 m, D2 cách √20 > 3
+  assert.equal(k.timGan(101.2, 100, ['den']).k, 'ifc:D2'); // gần D2 hơn D1
+  assert.equal(k.timGan(200, 200, ['den']), null); // cây không nằm trong loais
+  assert.equal(k.timGan(200, 201, ['den', 'cay']).k, 'ifc:C1');
+  assert.equal(k.timGan(100, 104, ['den'], 5).k, 'ifc:D1');
+});
+
+test('timGan: hoà → k nhỏ hơn; ô lưới liền kề; bán kính quá lớn bị kẹp', () => {
+  const k = taoKhoTaiSan({ homNay: 'x', nguon: {}, taiSan: [DEN('ifc:B', 9, 0), DEN('ifc:A', 11, 0)] }, { layChiTiet: async () => ({}) });
+  assert.equal(k.timGan(10, 0, ['den']).k, 'ifc:A'); // hai ô lưới khác nhau, cách đều
+  assert.equal(k.timGan(10, 0, ['den'], 500).k, 'ifc:A');
+});
+
+test('timMatNuoc: trong / ngoài vành, chồng → nhỏ hơn', () => {
+  const k = kho();
+  assert.equal(k.timMatNuoc(5, 5).k, 'ifc:HONHO');
+  assert.equal(k.timMatNuoc(30, 30).k, 'ifc:HOLON');
+  assert.equal(k.timMatNuoc(500, 500), null);
+});
+
+test('chiTiet: nạp một lần mỗi bộ môn; lỗi → null rồi thử lại', async () => {
+  let goi = 0;
+  const k = kho(async b => { goi++; assert.equal(b, 'cap-nuoc'); return CHI_TIET_CAP_NUOC; });
+  const [a, b] = await Promise.all([k.chiTiet(VAN.k), k.chiTiet(ONG.k)]);
+  assert.equal(a.hoSo.ngayLap, '2020-01-02');
+  assert.equal(b, null); // khoá không có trong tệp
+  await k.chiTiet(VAN.k);
+  assert.equal(goi, 1);
+  assert.equal(await k.chiTiet('khong-co'), null);
+
+  let lan = 0;
+  const k2 = kho(async () => { if (++lan === 1) throw new Error('mạng'); return CHI_TIET_CAP_NUOC; });
+  assert.equal(await k2.chiTiet(VAN.k), null);
+  assert.equal((await k2.chiTiet(VAN.k)).kt[0], 0.4);
+  assert.equal(lan, 2);
+});
+
+test('khoaCua', () => {
+  assert.equal(khoaCua({ cls: 'ha_tang', row: { ma: 'A#2' } }), 'ifc:A');
+  assert.equal(khoaCua({ cls: 'ha_tang', row: { ma: 'A' } }), 'ifc:A');
+  assert.equal(khoaCua({ khoa: 'ifc:Z', cls: 'x' }), 'ifc:Z');
+  assert.equal(khoaCua({ cls: 'lo' }), null);
+  assert.equal(khoaCua(null), null);
+});
+
+test('bimCua: glb, lô, ống, cây, không', () => {
+  assert.deepEqual(bimCua({ ...VAN, bim: 'van.glb' }, '/b'), { kieu: 'glb', url: '/b/bim/van.glb' });
+  assert.deepEqual(bimCua(LO, '/b'), { kieu: 'glb', url: '/mo-hinh/xlnt.glb' });
+  assert.deepEqual(bimCua({ ...ONG, bim: '' }, '/b', { dn: 100 }), { kieu: 'ong', dn: 100, dai: 35.25 });
+  assert.deepEqual(bimCua({ k: 'ifc:c', b: 'cay-xanh', l: 'cay', bim: null }, '/b'), { kieu: 'cay' });
+  assert.deepEqual(bimCua(VAN, '/b'), { kieu: 'khong', lyDo: 'Chưa có mô hình BIM cho loại này' });
+  assert.deepEqual(bimCua(null, '/b'), { kieu: 'khong', lyDo: 'Bản dựng chưa có hồ sơ tài sản' });
+});
+
+const chuoi = o => JSON.stringify(o);
+const dongCua = (nhom, ten) => Object.fromEntries(nhom.dong.filter(([n]) => n === ten));
+
+test('noiDungThe: van', async () => {
+  const k = kho();
+  const the = noiDungThe({ muc: VAN, chiTiet: await k.chiTiet(VAN.k), row: null, lonLat: [106.123456789, 10.5], nguonTep: 'cap-nuoc.ifc' });
+  assert.equal(the.tieuDe, 'Van · Van cổng DN100');
+  assert.equal(the.phu, 'VAN00001');
+  assert.equal(the.nhom.length, 3);
+  const [ts, vt, bt] = the.nhom;
+  assert.equal(ts.ten, 'Thông số (IFC)');
+  assert.equal(ts.nguon, 'IFC · cap-nuoc.ifc');
+  assert.equal(dongCua(ts, 'Hãng sản xuất')['Hãng sản xuất'], 'Herz Valves UK Ltd');
+  assert.equal(dongCua(ts, 'Năm sản xuất')['Năm sản xuất'], '2015');
+  assert.equal(dongCua(ts, 'Chất liệu')['Chất liệu'], 'Gang, Thép');
+  assert.equal(dongCua(ts, 'Đường kính')['Đường kính'], 'DN 100');
+  assert.equal(dongCua(ts, 'Kích thước')['Kích thước'], '0,40 × 0,40 × 0,80 m');
+  assert.equal(dongCua(ts, 'Lớp IFC')['Lớp IFC'], 'IfcValve');
+  assert.equal(dongCua(ts, 'Mã IFC')['Mã IFC'], 'VAN00001ABCDEFG');
+  assert.equal(dongCua(ts, 'Trạng thái thi công')['Trạng thái thi công'], 'Đã thi công');
+  assert.equal(dongCua(ts, 'Bộ môn')['Bộ môn'], 'Cấp nước');
+  assert.equal(vt.ten, 'Vị trí & cao độ');
+  assert.equal(dongCua(vt, 'Toạ độ cục bộ')['Toạ độ cục bộ'], '10,00; 20,00 m');
+  assert.equal(dongCua(vt, 'Kinh độ')['Kinh độ'], '106,123457');
+  assert.equal(dongCua(vt, 'Vĩ độ')['Vĩ độ'], '10,500000');
+  assert.equal(dongCua(vt, 'Cao độ mặt đất')['Cao độ mặt đất'], '+2,50 m');
+  assert.equal(bt.minhHoa, true);
+  assert.equal(bt.nguon, 'minh hoạ');
+  assert.equal(dongCua(bt, 'Ngày lắp')['Ngày lắp'], '02/01/2020');
+  assert.equal(dongCua(bt, 'Tình trạng')['Tình trạng'], 'Cần kiểm tra');
+  assert.equal(dongCua(bt, 'Hạn kế tiếp')['Hạn kế tiếp'], '03/02/2026');
+  assert.deepEqual(bt.dong.filter(([n]) => n === 'Chu kỳ').map(d => d[1]), ['Kiểm tra van · 12 tháng', 'Bôi trơn · 6 tháng']);
+  assert.deepEqual(bt.dong.slice(-2), [['03/02/2025', 'Kiểm tra van'], ['01/02/2024', 'Bôi trơn']]);
+  const s = chuoi(the);
+  for (const xau of ['-1', '-9999', 'NaN', 'undefined', 'null']) assert.ok(!s.includes(xau), xau);
+});
+
+test('noiDungThe: ống — chiều dài, cao độ đáy, chiều sâu; thiếu → bỏ dòng', () => {
+  const the = noiDungThe({
+    muc: ONG,
+    chiTiet: { dn: 200, caoDoDay: -1.25, zMat: 0.5, hoSo: { ngayLap: null, tinhTrang: 'chua-lap', viec: [], lichSu: [] } },
+    row: null, lonLat: null, nguonTep: 'cap-nuoc.ifc',
+  });
+  const [ts, vt, bt] = the.nhom;
+  assert.equal(dongCua(ts, 'Chiều dài')['Chiều dài'], '35,3 m');
+  assert.equal(dongCua(vt, 'Cao độ đáy')['Cao độ đáy'], '−1,25 m');
+  assert.equal(dongCua(vt, 'Chiều sâu')['Chiều sâu'], '1,75 m');
+  assert.equal(dongCua(vt, 'Kinh độ')['Kinh độ'], undefined);
+  assert.equal(dongCua(bt, 'Ngày lắp')['Ngày lắp'], 'Chưa lắp');
+  assert.equal(dongCua(bt, 'Tình trạng')['Tình trạng'], 'Chưa lắp');
+  const s = chuoi(the);
+  for (const xau of ['-1', '-9999', 'NaN', 'undefined']) assert.ok(!s.replace('−1,25', '').includes(xau), xau);
+});
+
+test('noiDungThe: đèn — công suất, giờ chạy 0, lịch sử 2 dòng', () => {
+  const the = noiDungThe({
+    muc: DEN('ifc:DENXXXXXXXX', 1, 2), row: null, lonLat: [106, 10], nguonTep: 'cs.ifc',
+    chiTiet: { hoSo: { ngayLap: '2024-03-05', viec: [], tinhTrang: 'tot', lichSu: [{ ngay: '2024-09-01', viec: 'Vệ sinh' }, { ngay: '2024-03-05', viec: 'Lắp' }], den: { congSuat: 'LED 150 W', gioChay: 0, lanThayBong: 0 } } },
+  });
+  const bt = the.nhom[2];
+  assert.equal(dongCua(bt, 'Công suất')['Công suất'], 'LED 150 W');
+  assert.equal(dongCua(bt, 'Giờ chạy')['Giờ chạy'], '0 giờ');
+  assert.equal(dongCua(bt, 'Lần thay bóng')['Lần thay bóng'], '0');
+  assert.equal(bt.dong.at(-1)[1], 'Lắp');
+});
+
+test('noiDungThe: mặt nước và lô', () => {
+  const m = noiDungThe({ muc: HO_NHO, chiTiet: { dienTich: 12345.6, chuVi: 400.04, caoDo: 1.5 }, row: null, lonLat: [106, 10], nguonTep: 'mn.ifc' });
+  assert.equal(m.tieuDe, 'Hồ điều hoà · Hồ nhỏ');
+  const ts = m.nhom[0];
+  assert.equal(dongCua(ts, 'Diện tích')['Diện tích'], '12.346 m²');
+  assert.equal(dongCua(ts, 'Chu vi')['Chu vi'], '400 m');
+  assert.equal(dongCua(ts, 'Cao độ mặt nước')['Cao độ mặt nước'], '+1,50 m');
+
+  const lo = noiDungThe({ muc: LO, chiTiet: null, row: null, lonLat: [106.5, 10.5], nguonTep: null, xy: [3, 4] });
+  assert.equal(lo.tieuDe, 'Trạm xử lý nước thải');
+  assert.equal(lo.phu, 'CT-01');
+  assert.equal(lo.nhom[0].nguon, 'Bảng công trình hạ tầng');
+  assert.equal(dongCua(lo.nhom[0], 'Loại')['Loại'], 'Công trình hạ tầng · Xử lý nước thải');
+  const vt = lo.nhom.find(n => n.ten === 'Vị trí & cao độ');
+  assert.deepEqual(vt.dong.map(d => d[0]), ['Toạ độ cục bộ', 'Kinh độ', 'Vĩ độ']);
+  assert.ok(!lo.nhom.some(n => n.minhHoa));
+});
+
+test('noiDungThe: muc null → như hangDoiTuong', () => {
+  const row = { loai: 'van', ten_loai: 'V1', bo_mon: 'cap-nuoc', dn: 100, vat_lieu: 'Gang', cao_do_day: -1.5, trang_thai: 'da-lam', ma: 'A#1' };
+  const the = noiDungThe({ muc: null, chiTiet: null, row, lonLat: null, nguonTep: null });
+  const h = hangDoiTuong(row);
+  assert.equal(the.tieuDe, h.tieuDe);
+  assert.equal(the.nhom.length, 1);
+  assert.equal(the.nhom[0].nguon, null);
+  assert.deepEqual(the.nhom[0].dong, h.dong);
+});
+
+test('NHAN_BO_MON_TS', () => {
+  assert.equal(NHAN_BO_MON_TS['chieu-sang'], 'Chiếu sáng');
+  assert.equal(NHAN_BO_MON_TS['mat-nuoc'], 'Kênh, hồ');
+  assert.equal(NHAN_BO_MON_TS['cong-trinh'], 'Công trình hạ tầng');
+  assert.equal(NHAN_BO_MON_TS['thoat-mua'], 'Thoát nước mưa');
+});

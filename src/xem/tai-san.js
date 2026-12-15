@@ -1,0 +1,236 @@
+// Kho tài sản phía trình duyệt: danh mục `tai-san/danh-muc.json` (chỉ mục ngang, tra nhanh theo khoá / điểm bấm) + chi tiết nạp trễ
+// theo bộ môn (`chi-tiet-<b>.json`) + nội dung thẻ thông tin. Thuần JS: không THREE, không DOM — test trong Node.
+import { BO_MON, TEN_LOAI, hangDoiTuong } from './che-do-nhin.js';
+import { fmtSo } from './dashboard/logic.js';
+import { pointInRing } from '../geo.js';
+
+/** Nhãn bộ môn của hồ sơ tài sản (7 bộ môn hạ tầng + chiếu sáng, cây xanh, kênh / hồ, công trình hạ tầng). */
+export const NHAN_BO_MON_TS = Object.freeze({
+  ...Object.fromEntries(BO_MON.map(b => [b.ma, b.nhan])),
+  'chieu-sang': 'Chiếu sáng', 'cay-xanh': 'Cây xanh', 'mat-nuoc': 'Kênh, hồ', 'cong-trinh': 'Công trình hạ tầng',
+});
+
+const NHAN_CONG_NANG = {
+  xlnt: 'Xử lý nước thải', dien: 'Điện', 'cap-nuoc': 'Cấp nước', 'ho-dieu-hoa': 'Hồ điều hoà',
+  'dieu-hanh': 'Điều hành', 'dich-vu': 'Dịch vụ', 'the-thao': 'Thể thao', khac: 'Khác',
+};
+const TRANG_THAI_THI_CONG = { 'da-lam': 'Đã thi công', 'dang-lam': 'Đang thi công', 'chua-lam': 'Theo quy hoạch' };
+const TINH_TRANG = { tot: 'Tốt', 'can-kiem-tra': 'Cần kiểm tra', 'qua-han': 'Quá hạn', 'chua-lap': 'Chưa lắp' };
+const LOAI_TUYEN = new Set(['ong', 'co', 'cong', 'ong-luon']);
+const LOAI_CO_CHIEU_SAU = new Set(['ho-ga', 'cua-xa']);
+const O = 10; // cạnh ô lưới (m); bán kính tìm tối đa = O để chỉ cần duyệt 3×3 ô
+
+/** Số hữu hạn hoặc null. */
+const so = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const chu = v => (v == null || v === '' ? null : String(v));
+const fmt2 = new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmt6 = new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 6, maximumFractionDigits: 6 });
+const fmt0 = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 });
+
+/** Cao độ có dấu: '+1,10 m', '−3,39 m'; thiếu / -9999 → null. */
+function caoDo(v) {
+  const n = so(v);
+  if (n == null || n <= -9999) return null;
+  const r = Math.round(n * 100) / 100;
+  return `${r < 0 ? '−' : '+'}${fmt2.format(Math.abs(r))} m`;
+}
+
+/** 'YYYY-MM-DD' → 'dd/mm/yyyy'; không đúng dạng → null. */
+function ngayVN(s) {
+  const m = typeof s === 'string' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(s) : null;
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : null;
+}
+
+function areaRing(ring) {
+  let a = 0;
+  for (let i = 0, n = ring.length, j = n - 1; i < n; j = i++) a += (ring[j][0] + ring[i][0]) * (ring[j][1] - ring[i][1]);
+  return Math.abs(a) / 2;
+}
+
+/**
+ * Kho tài sản. `danhMuc` = nội dung danh-muc.json; `layChiTiet(boMon)` → object { [khoá]: chiTiet } của bộ môn (bất đồng bộ).
+ */
+export function taoKhoTaiSan(danhMuc, { layChiTiet } = {}) {
+  const ds = Array.isArray(danhMuc?.taiSan) ? danhMuc.taiSan : [];
+  const nguon = danhMuc?.nguon ?? {};
+  const theoKhoa = new Map(), theoCho = new Map(), luoi = new Map(), matNuoc = [];
+  for (const m of ds) {
+    if (typeof m?.k !== 'string') continue;
+    theoKhoa.set(m.k, m);
+    if (Array.isArray(m.cd)) for (const id of m.cd) theoCho.set(id, m);
+    if (Array.isArray(m.v) && so(m.v[0]) != null && so(m.v[1]) != null) {
+      const key = `${Math.floor(m.v[0] / O)},${Math.floor(m.v[1] / O)}`;
+      const o = luoi.get(key);
+      if (o) o.push(m); else luoi.set(key, [m]);
+    }
+    if (m.b === 'mat-nuoc' && Array.isArray(m.vanh) && m.vanh.length >= 3) matNuoc.push({ m, dt: areaRing(m.vanh) });
+  }
+  const dem = new Map(); // bộ môn → Promise<object | null>
+
+  function nap(b) {
+    let p = dem.get(b);
+    if (!p) {
+      p = Promise.resolve().then(() => layChiTiet(b)).then(o => o ?? {}, () => { dem.delete(b); return null; });
+      dem.set(b, p);
+    }
+    return p;
+  }
+
+  return {
+    homNay: danhMuc?.homNay ?? null,
+    ds,
+    theoKhoa: k => theoKhoa.get(k) ?? null,
+    theoChoDat: id => theoCho.get(id) ?? null,
+    nguonTep: b => nguon[b] ?? null,
+    /** Mục điểm gần (x, y) nhất trong `banKinh` m (tối đa 10 m), thuộc `loais`; hoà → `k` nhỏ hơn. */
+    timGan(x, y, loais, banKinh = 3) {
+      const bk = Math.min(Math.max(banKinh, 0), O);
+      const loai = new Set(loais ?? []);
+      const ix = Math.floor(x / O), iy = Math.floor(y / O);
+      let tot = null, dTot = Infinity;
+      for (let i = ix - 1; i <= ix + 1; i++) for (let j = iy - 1; j <= iy + 1; j++) {
+        for (const m of luoi.get(`${i},${j}`) ?? []) {
+          if (!loai.has(m.l)) continue;
+          const d = Math.hypot(m.v[0] - x, m.v[1] - y);
+          if (d > bk) continue;
+          if (d < dTot || (d === dTot && m.k < tot.k)) { tot = m; dTot = d; }
+        }
+      }
+      return tot;
+    },
+    /** Mặt nước chứa điểm; nhiều mục → vành nhỏ nhất. */
+    timMatNuoc(x, y) {
+      let tot = null;
+      for (const e of matNuoc) if (pointInRing(x, y, e.m.vanh) && (!tot || e.dt < tot.dt)) tot = e;
+      return tot ? tot.m : null;
+    },
+    /** Chi tiết của một mục (nạp `chi-tiet-<bộ môn>` một lần); lỗi / không có → null. */
+    async chiTiet(k) {
+      const m = theoKhoa.get(k);
+      if (!m?.b) return null;
+      const o = await nap(m.b);
+      return o?.[k] ?? null;
+    },
+  };
+}
+
+/** Khoá tài sản của đối tượng đang chọn: `khoa` nếu có; hàng hạ tầng → 'ifc:<GlobalId>' (bỏ hậu tố '#n' của mã). */
+export function khoaCua(doiTuongChon) {
+  if (!doiTuongChon) return null;
+  if (typeof doiTuongChon.khoa === 'string' && doiTuongChon.khoa !== '') return doiTuongChon.khoa;
+  if (doiTuongChon.cls === 'ha_tang') {
+    const ma = chu(doiTuongChon.row?.ma);
+    if (ma != null) return `ifc:${ma.split('#')[0]}`;
+  }
+  return null;
+}
+
+/** Cách dựng mô hình BIM của mục: GLB riêng, ống sinh theo tuyến (cần `chiTiet.dn`), cây, hoặc không có. */
+export function bimCua(muc, base, chiTiet) {
+  if (!muc) return { kieu: 'khong', lyDo: 'Bản dựng chưa có hồ sơ tài sản' };
+  const bim = chu(muc.bim);
+  if (bim != null) return { kieu: 'glb', url: bim.startsWith('/mo-hinh/') ? bim : `${base}/bim/${bim}` };
+  if (muc.d != null || LOAI_TUYEN.has(muc.l)) return { kieu: 'ong', dn: so(chiTiet?.dn), dai: so(muc.d) };
+  if (muc.l === 'cay') return { kieu: 'cay' };
+  return { kieu: 'khong', lyDo: 'Chưa có mô hình BIM cho loại này' };
+}
+
+const them = (dong, nhan, gt) => { if (gt != null && gt !== '') dong.push([nhan, gt]); };
+
+/**
+ * Nội dung thẻ thông tin. `xy` (tuỳ chọn) = toạ độ cục bộ điểm bấm, dùng khi mục không phải điểm (tuyến, lô, mặt nước).
+ * → { tieuDe, phu, nhom: [{ ten, nguon, minhHoa, dong: [[nhãn, giá trị]] }] }; giá trị thiếu → bỏ dòng.
+ */
+export function noiDungThe({ muc, chiTiet, row, lonLat, nguonTep, xy } = {}) {
+  if (!muc) {
+    const h = hangDoiTuong(row);
+    return { tieuDe: h.tieuDe, phu: null, nhom: [{ ten: 'Thông số', nguon: null, minhHoa: false, dong: h.dong }] };
+  }
+  const ct = chiTiet ?? {};
+  const lo = muc.k.startsWith('lo:');
+  const matNuoc = muc.b === 'mat-nuoc';
+  const ma = muc.k.slice(muc.k.indexOf(':') + 1);
+  const tenLoai = TEN_LOAI[muc.l] ?? muc.l ?? null;
+  const tieuDe = lo ? (chu(muc.ten) ?? 'Công trình hạ tầng')
+    : [tenLoai, chu(matNuoc ? muc.ten ?? muc.t : muc.t)].filter(Boolean).join(' · ') || 'Tài sản';
+  const phu = lo ? ma : ma.slice(0, 8);
+  const nguonNhom = lo ? 'Bảng công trình hạ tầng' : (nguonTep ? `IFC · ${nguonTep}` : 'IFC');
+  const tuyen = muc.d != null || LOAI_TUYEN.has(muc.l);
+
+  // Nhóm 1: thông số
+  const ts = [];
+  them(ts, 'Bộ môn', NHAN_BO_MON_TS[muc.b] ?? chu(muc.b));
+  if (lo) them(ts, 'Loại', `Công trình hạ tầng · ${NHAN_CONG_NANG[muc.l] ?? muc.l}`);
+  else {
+    them(ts, 'Loại', tenLoai);
+    if (!matNuoc) them(ts, 'Tên loại', chu(muc.t));
+    them(ts, 'Mã IFC', ma);
+    them(ts, 'Lớp IFC', chu(ct.lop));
+  }
+  const kt = Array.isArray(ct.kt) ? ct.kt.map(so) : [];
+  if (kt.length === 3 && kt.every(v => v != null && v >= 0)) them(ts, 'Kích thước', `${kt.map(v => fmt2.format(v)).join(' × ')} m`);
+  const dn = so(ct.dn);
+  if (dn != null && dn > 0) them(ts, 'Đường kính', `DN ${Math.round(dn)}`);
+  const cl = Array.isArray(ct.thongSo?.chatLieu) ? ct.thongSo.chatLieu.filter(Boolean) : [];
+  if (cl.length) them(ts, 'Chất liệu', cl.join(', '));
+  else them(ts, 'Chất liệu', chu(ct.vatLieu));
+  them(ts, 'Hãng sản xuất', chu(ct.thongSo?.hangSX));
+  them(ts, 'Năm sản xuất', ct.thongSo?.namSX != null ? String(ct.thongSo.namSX) : null);
+  const d = so(muc.d);
+  if (tuyen && d != null && d >= 0) them(ts, 'Chiều dài', `${fmtSo(d, 1)} m`);
+  if (matNuoc) {
+    const dt = so(ct.dienTich), cv = so(ct.chuVi);
+    if (dt != null && dt >= 0) them(ts, 'Diện tích', `${fmt0.format(dt)} m²`);
+    if (cv != null && cv >= 0) them(ts, 'Chu vi', `${fmtSo(cv, 1)} m`);
+    them(ts, 'Cao độ mặt nước', caoDo(ct.caoDo));
+  }
+  them(ts, 'Trạng thái thi công', TRANG_THAI_THI_CONG[muc.s] ?? null);
+
+  // Nhóm 2: vị trí & cao độ
+  const vt = [];
+  const p = Array.isArray(muc.v) && so(muc.v[0]) != null && so(muc.v[1]) != null ? muc.v : xy;
+  if (Array.isArray(p) && so(p[0]) != null && so(p[1]) != null) them(vt, 'Toạ độ cục bộ', `${fmt2.format(p[0])}; ${fmt2.format(p[1])} m`);
+  if (Array.isArray(lonLat) && so(lonLat[0]) != null && so(lonLat[1]) != null) {
+    them(vt, 'Kinh độ', fmt6.format(lonLat[0]));
+    them(vt, 'Vĩ độ', fmt6.format(lonLat[1]));
+  }
+  if (!lo) {
+    const day = so(ct.caoDoDay) ?? (Array.isArray(muc.v) ? so(muc.v[2]) : null);
+    const mat = so(ct.zMat);
+    const dayOk = day != null && day > -9999, matOk = mat != null && mat > -9999;
+    if (dayOk) them(vt, 'Cao độ đáy', caoDo(day));
+    if (matOk) them(vt, 'Cao độ mặt đất', caoDo(mat));
+    if (dayOk && matOk && (tuyen || LOAI_CO_CHIEU_SAU.has(muc.l)) && mat >= day) them(vt, 'Chiều sâu', `${fmt2.format(mat - day)} m`);
+  }
+
+  // Nhóm 3: lắp đặt & bảo trì (minh hoạ)
+  const bt = [];
+  const hs = ct.hoSo ?? {};
+  const tinhTrang = chu(hs.tinhTrang) ?? chu(muc.tt);
+  const ngayLap = ngayVN(hs.ngayLap ?? muc.n);
+  const chuaLap = tinhTrang === 'chua-lap' || muc.s === 'chua-lam';
+  them(bt, 'Ngày lắp', ngayLap ?? (chuaLap ? 'Chưa lắp' : null));
+  them(bt, 'Đơn vị lắp đặt', chu(hs.donViLap));
+  for (const v of Array.isArray(hs.viec) ? hs.viec : []) {
+    const t = so(v?.thang);
+    if (chu(v?.viec) && t != null) bt.push(['Chu kỳ', `${v.viec} · ${t} tháng`]);
+  }
+  them(bt, 'Lần bảo trì gần nhất', ngayVN(hs.lanGanNhat));
+  them(bt, 'Hạn kế tiếp', ngayVN(hs.hanKeTiep ?? muc.h));
+  them(bt, 'Tình trạng', TINH_TRANG[tinhTrang] ?? null);
+  const den = hs.den;
+  if (den) {
+    them(bt, 'Công suất', chu(den.congSuat));
+    if (so(den.gioChay) != null) them(bt, 'Giờ chạy', `${fmt0.format(den.gioChay)} giờ`);
+    if (so(den.lanThayBong) != null) them(bt, 'Lần thay bóng', fmt0.format(den.lanThayBong));
+  }
+  for (const l of Array.isArray(hs.lichSu) ? hs.lichSu : []) {
+    const n = ngayVN(l?.ngay), v = chu(l?.viec);
+    if (n && v) bt.push([n, v]);
+  }
+
+  const nhom = [{ ten: lo ? 'Thông số' : 'Thông số (IFC)', nguon: nguonNhom, minhHoa: false, dong: ts }];
+  if (vt.length) nhom.push({ ten: 'Vị trí & cao độ', nguon: nguonNhom, minhHoa: false, dong: vt });
+  if (bt.length) nhom.push({ ten: 'Lắp đặt & bảo trì', nguon: 'minh hoạ', minhHoa: true, dong: bt });
+  return { tieuDe, phu, nhom };
+}
