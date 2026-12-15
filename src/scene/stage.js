@@ -453,6 +453,20 @@ export class Stage {
   }
 
   // ---------------- vòng khung hình ----------------
+  /**
+   * Tạm dừng / chạy lại vòng vẽ (khung BIM 360° mở: cảnh không tranh GPU). Chạy lại: đặt `_last` = bây giờ → khung đầu không nhảy dt
+   * (bay máy quay, mưa, sóng nước tiếp tục từ chỗ dừng).
+   */
+  tamDung(bat) {
+    const b = !!bat;
+    if (b === this.dangTamDung) return;
+    this._tamDung = b;
+    if (b) { this.renderer.setAnimationLoop(null); return; }
+    this._last = performance.now();
+    this.renderer.setAnimationLoop(() => this.frame());
+  }
+  get dangTamDung() { return !!this._tamDung; }
+
   /** Việc riêng mỗi khung hình của lớp con (trước khi vẽ). */
   tick(dt) {} // eslint-disable-line no-unused-vars
 

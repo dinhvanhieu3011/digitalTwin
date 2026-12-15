@@ -61,6 +61,10 @@ const xem = {
   frame: null, frameCheck: null, picked: null,
   /** Kho hồ sơ tài sản (tai-san.js taoKhoTaiSan) khi bản dựng có tai-san/danh-muc.json; null = bản dựng cũ. */
   taiSan: null,
+  /** Số khung hình cảnh đã vẽ (đứng yên khi khung BIM mở — vòng vẽ cảnh tạm dừng). */
+  soKhung: 0,
+  /** Khung BIM 360°: sanSang() = vật đã hiện trong vùng vẽ. */
+  bim: { sanSang: () => !!document.querySelector('.db-bim [data-san-sang="1"]') },
   stats() {
     const out = {};
     for (const [k, t] of Object.entries(this.tiles)) if (t) out[k] = { ...t.stats, loadProgress: t.loadProgress, visibleTiles: t.visibleTiles.size };
@@ -576,7 +580,7 @@ function chonTaiSanMuc(muc, hit = null) {
   const xy = xyCua(hit);
   cauNoi.set({ doiTuongChon: { cls: 'tai-san', lop: 'tat-ca', khoa: muc.k, ...(xy ? { xy } : {}) }, loChon: null });
 }
-// Đổi / bỏ đối tượng đang chọn khi khung BIM đang mở → đóng khung (task sau: dừng / chạy lại cảnh theo bimMo)
+// Đổi / bỏ đối tượng đang chọn khi khung BIM đang mở → đóng khung
 let dtTruoc = null;
 cauNoi.subscribe(() => {
   const t = cauNoi.get();
@@ -585,6 +589,8 @@ cauNoi.subscribe(() => {
   dtTruoc = t.doiTuongChon;
   if (t.bimMo && khoaCua(t.doiTuongChon) !== khoaCua(truoc)) cauNoi.set({ bimMo: null });
 });
+// Khung BIM mở → tạm dừng vòng vẽ cảnh (không tranh GPU); đóng bằng mọi đường (✕, Esc, đổi / bỏ chọn) → chạy lại
+cauNoi.subscribe(() => { stage?.tamDung(!!cauNoi.get().bimMo); });
 let chieuLL = null; // phép chiếu mét ↔ kinh / vĩ độ quanh gốc (tạo khi cần)
 cauNoi.dangKyLenh({
   /** Hồ sơ của tài sản k: { muc, chiTiet, lonLat, nguonTep, bim } | null (bản dựng cũ / không có khoá). `xy` = điểm bấm khi mục không có v. */
@@ -837,6 +843,7 @@ function canhBaoLoTuChoi() {
 }
 
 function onFrame(dt) {
+  xem.soKhung++;
   imagery?.update();
   canhBaoLoTuChoi();
   if (pending.building && xem.firstBuildingFrame == null) {

@@ -10,6 +10,9 @@ const MAN = {
   'dat-dai': lazy(() => import('./man/DatDai.jsx')),
 };
 
+// Khung BIM 360° (kèm trình xem three riêng): chunk riêng, chỉ tải khi mở lần đầu.
+const KhungBim = lazy(() => import('./components/KhungBim.jsx'));
+
 const RONG = 2520, CAO = 1080;
 
 /** Trạng thái cầu nối dưới dạng hook (cau-noi.js không import React). */
@@ -100,6 +103,7 @@ export default function App({ cauNoi }) {
       <CheDoNhin cheDoNhin={tt.cheDoNhin} haTang={tt.haTang} onChon={(ma) => cauNoi.lenh.datCheDoNhin(ma)} />
       {tt.phanHe !== 'tai-san' ? <TheTaiSan cauNoi={cauNoi} doiTuongChon={tt.doiTuongChon} kieu="noi" /> : null}
       <div className="db-minh-hoa">Dữ liệu minh hoạ</div>
+      {tt.bimMo ? <Suspense fallback={null}><KhungBim key={tt.bimMo.k} cauNoi={cauNoi} k={tt.bimMo.k} /></Suspense> : null}
     </div>
   );
 }
