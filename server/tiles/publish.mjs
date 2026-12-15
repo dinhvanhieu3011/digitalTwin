@@ -17,6 +17,7 @@ import { lapNhan } from './nhan.mjs';
 import { buildHaTangLayers } from './layer-ha-tang.mjs';
 import { cayDenIfcSources, demCayDenIfc } from './layer-cay-den-ifc.mjs';
 import { enuToEcef, ellipsoidHeight } from './georef.mjs';
+import { dungTaiSan } from './tai-san.mjs';
 import { DANG_DUNG, inputMtimes, writeJsonAtomic } from './io.mjs';
 
 export { DANG_DUNG, inputMtimes, writeJsonAtomic };
@@ -230,6 +231,8 @@ export async function buildProject({ dataRoot, duAn, log = () => {}, keep = 3, v
 
 async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hooks, engineBuildings, cayUocTinh, bienTheMai, xuongMau }) {
   const t0 = Date.now();
+  // một mốc cho cả lần dựng: meta.ngayDung, con trỏ hien-hanh.json và "hôm nay" của hồ sơ tài sản minh hoạ
+  const ngayDung = new Date(t0).toISOString();
   const logFile = path.join(tilesDir, 'nhat-ky-dung.jsonl');
   const appendLog = async entry => {
     await fs.mkdir(tilesDir, { recursive: true });
@@ -303,6 +306,8 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
       haTang = { boMon: co('ngam-'), quyHoach: co('qh-'), mang, stats: ht.stats };
       log(`hạ tầng ngầm: ${Object.keys(ht.layers).length} lớp, ${ht.stats.tamGiac} tam giác, bỏ qua ${ht.stats.boQua}`);
     }
+    // hồ sơ tài sản: <bản>/tai-san/*.json + <bản>/bim/*.glb; không có ifc/ha-tang → null, không ghi gì. "Hôm nay" = ngày dựng.
+    const taiSan = await dungTaiSan({ dataRoot, duAn, outDir: tmp, haTang: haTangDoc, bang: bangCt, canh, proj, ngayDung, log });
     if (!Object.keys(layers).length) throw new Error('không lớp nào có đối tượng');
 
     // transform ENU→ECEF ở gốc từng lớp
@@ -351,7 +356,6 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
       tay = Math.min(tay, lon); dong = Math.max(dong, lon); nam = Math.min(nam, lat); bac = Math.max(bac, lat);
     }
     const ys = Object.values(layers).flatMap(l => [l.box.min[1], l.box.max[1]]);
-    const ngayDung = new Date().toISOString();
     const meta = {
       rev, ngayDung,
       goc: { lon: canh.duAn.goc.lon, lat: canh.duAn.goc.lat },
@@ -367,6 +371,7 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
       ...(Number.isFinite(canh.duAn?.ifc?.caoDoGoc) ? { caoDoGoc: canh.duAn.ifc.caoDoGoc } : {}),
       nhan: { soNhan: dsNhan.length },
       ...(haTang ? { haTang } : {}),
+      ...(taiSan ? { taiSan } : {}),
       ...(thongKeGiaoThong ? { giaoThong: { nguon: 'ifc-thiet-ke', manh: thongKeGiaoThong.manh, dienTich: thongKeGiaoThong.dienTich, kenhGiua: thongKeGiaoThong.kenhGiua, kenhGiuaCxcd: thongKeGiaoThong.kenhGiuaCxcd, kenhBoCong: thongKeGiaoThong.kenhBoCong, kenhNoi: thongKeGiaoThong.kenhNoi, khoetLoi: stats.khoetLoi } } : {}),
       ...(cdl ? { caoDoLo: { nguon: cdl.nguon ?? null, soLo: caoDoLo.size } } : {}),
       ...(cayDenIfc ? { cayDen: { nguon: 'ifc', ...demCayDenIfc(haTangDoc), uocTinh: soCayUocTinh, boNuoc: cayDen.boNuoc, boDuong: cayDen.boDuong } } : {}),

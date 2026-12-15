@@ -19,6 +19,8 @@ export function inputRels(duAn) {
     FILE_HA_TANG.map(f => `${ha}/${f}.json`), MANG_BO_MON.map(f => `${ha}/mang-${f}.json`), `du-an/${duAn}/ifc/cao-do-lo.json`,
     // bảng công trình đặc biệt (đợt 2 rút gọn): nhãn nổi — chủ dự án sửa tay là dựng lại
     `du-an/${duAn}/cong-trinh-dac-biet.json`,
+    // hồ sơ tài sản: danh mục GLB BIM (xuat_bim.py), bảng chu kỳ bảo trì chủ dự án sửa tay (tuỳ chọn)
+    `du-an/${duAn}/bim/danh-muc.json`, `du-an/${duAn}/chu-ky-bao-tri.json`,
   ).flat();
 }
 

@@ -309,6 +309,46 @@ test('(f) không có chỗ đặt → không lớp cong-trinh, tat-ca hợp lệ
   assert.deepEqual(tatCa.root.children.map(c => c.content.uri), ['../duong-nuoc/tileset.json', '../nha/tileset.json', '../cay-den/tileset.json']);
 });
 
+test('(f2) có ifc/ha-tang + bim/: bản dựng có tai-san/ + bim/, meta.taiSan, ngayDung chung; không có → không tai-san/, meta.taiSan vắng', async () => {
+  const root = await makeProject({ ct: false });
+  const r0 = await buildProject({ engineBuildings: true, dataRoot: root, duAn: 'mau', validate: ok });
+  assert.equal(r0.loi, undefined, r0.loi);
+  assert.equal(await exists(path.join(r0.dir, 'tai-san')), false);
+  assert.equal(await exists(path.join(r0.dir, 'bim')), false);
+  assert.equal((await readJson(path.join(r0.dir, 'meta.json'))).taiSan, undefined);
+
+  const dir = path.join(root, 'du-an', 'mau');
+  await fs.mkdir(path.join(dir, 'ifc', 'ha-tang'), { recursive: true });
+  await fs.writeFile(path.join(dir, 'ifc', 'ha-tang', 'cap-nuoc.json'), JSON.stringify({ doiTuong: [
+    { ma: 'VAN1', lop: 'IfcValve', loai: 'van', tenLoai: 'Van', khoaLoai: 'cap-nuoc/Van', trangThai: 'da-lam', vt: [5, 6, 1], kt: [0.4, 0.6, 0.5], xoay: 0 },
+    { ma: 'ONG1#1', lop: 'IfcPipeSegment', loai: 'ong', tenLoai: 'HDPE', khoaLoai: 'cap-nuoc/HDPE', trangThai: 'da-lam', truc: [[0, 0, 1], [600, 0, 1]], banKinh: 0.1, dai: 600, caoDoDay: 0.9 },
+    { ma: 'ONG1#2', lop: 'IfcPipeSegment', loai: 'ong', tenLoai: 'HDPE', khoaLoai: 'cap-nuoc/HDPE', trangThai: 'da-lam', truc: [[600, 0, 1], [1000, 0, 1]], banKinh: 0.1, dai: 400, caoDoDay: 0.9 },
+  ] }));
+  await fs.mkdir(path.join(dir, 'bim'));
+  await fs.copyFile(TINY, path.join(dir, 'bim', 'cap-nuoc--van-1.glb'));
+  await fs.writeFile(path.join(dir, 'bim', 'danh-muc.json'), JSON.stringify({ ngayXuat: '2026-12-15', loai: { 'cap-nuoc/Van': { tep: 'cap-nuoc--van-1.glb' } }, loi: [] }));
+  const logs = [];
+  const r = await buildProject({ engineBuildings: true, dataRoot: root, duAn: 'mau', validate: ok, log: m => logs.push(m) });
+  assert.equal(r.loi, undefined, r.loi);
+  const meta = await readJson(path.join(r.dir, 'meta.json'));
+  const ptr = await readJson(path.join(tilesDir(root), 'hien-hanh.json'));
+  assert.equal(meta.ngayDung, ptr.ngayDung);
+  assert.equal(meta.taiSan.homNay, meta.ngayDung.slice(0, 10));
+  assert.equal(meta.taiSan.diem, 1);
+  assert.equal(meta.taiSan.tuyen, 1);
+  assert.equal(meta.taiSan.kmTuyen, 1);
+  assert.equal(meta.taiSan.lo, 0);
+  assert.equal(meta.taiSan.bim.tep, 1);
+  const dm = await readJson(path.join(r.dir, 'tai-san', 'danh-muc.json'));
+  assert.equal(dm.homNay, meta.taiSan.homNay);
+  assert.deepEqual(dm.taiSan.map(m => m.k), ['ifc:ONG1', 'ifc:VAN1']);
+  assert.equal(dm.taiSan[1].bim, 'cap-nuoc--van-1.glb');
+  assert.ok(await exists(path.join(r.dir, 'tai-san', 'chi-tiet-cap-nuoc.json')));
+  assert.deepEqual(await ls(path.join(r.dir, 'bim')), ['cap-nuoc--van-1.glb']);
+  assert.ok(logs.some(m => /^tài sản: 1 điểm, 1 tuyến, 0 công trình; BIM 1 tệp, [\d.]+ MB$/.test(m)), logs.join('\n'));
+  for (const rel of ['du-an/mau/bim/danh-muc.json']) assert.ok(rel in meta.dauVao, rel);
+});
+
 test('(g) transform ở gốc mọi lớp = enuToEcef(goc, geoidN + sanNen); hộp không đổi', async () => {
   const root = await makeProject({ caoDo: { geoidN: -25.19, sanNen: 0, nguon: 'thử' } });
   const r = await buildProject({ engineBuildings: true, dataRoot: root, duAn: 'mau', validate: ok });

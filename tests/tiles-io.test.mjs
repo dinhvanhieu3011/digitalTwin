@@ -20,6 +20,9 @@ test('inputRels: 5 tệp của dự án + thư viện mô hình + mảnh giao th
     ...['thoat-mua', 'cap-nuoc', 'tai-su-dung', 'thoat-thai', 'dien-trung-the'].map(f => `du-an/mau/ifc/ha-tang/mang-${f}.json`),
     'du-an/mau/ifc/cao-do-lo.json',
     'du-an/mau/cong-trinh-dac-biet.json',
+    // hồ sơ tài sản: danh mục GLB BIM, bảng chu kỳ bảo trì (tuỳ chọn)
+    'du-an/mau/bim/danh-muc.json',
+    'du-an/mau/chu-ky-bao-tri.json',
   ]);
   const io = { inputMtimes };
   assert.equal(publish.inputMtimes, io.inputMtimes, 'publish.mjs tái xuất cùng hàm, không chép danh sách');

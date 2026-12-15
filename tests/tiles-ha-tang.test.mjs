@@ -343,7 +343,7 @@ test('ha-tang hỏng → lần dựng thất bại, nêu tên file, không công
 
 test('inputRels: thêm 10 file bộ môn (kể cả mặt nước), 5 file mạng, cao-do-lo.json', () => {
   const r = inputRels('mau');
-  assert.equal(r.length, 7 + 10 + 5 + 1 + 1);
+  assert.equal(r.length, 7 + 10 + 5 + 1 + 1 + 2); // + bim/danh-muc.json, chu-ky-bao-tri.json (hồ sơ tài sản)
   for (const f of ['thoat-mua', 'cap-nuoc', 'tai-su-dung', 'thoat-thai', 'dien-trung-the', 'dien-ha-the', 'chieu-sang', 'thong-tin', 'cay-xanh', 'mat-nuoc']) assert.ok(r.includes(`du-an/mau/ifc/ha-tang/${f}.json`), f);
   for (const f of ['thoat-mua', 'cap-nuoc', 'tai-su-dung', 'thoat-thai', 'dien-trung-the']) assert.ok(r.includes(`du-an/mau/ifc/ha-tang/mang-${f}.json`), f);
   assert.ok(r.includes('du-an/mau/ifc/cao-do-lo.json'));
