@@ -82,7 +82,9 @@ test('nhanThuoc: GLB theo kt của đối tượng (khớp ktHienThi), không kt
 
 test('nhanThuoc: ống — chiều dài thật (như thẻ), đường kính DN (một nhãn)', () => {
   assert.deepEqual(nhanThuoc({ kieu: 'ong', dn: 200, dai: 35.25 }),
-    { x: 'dài 35,3 m', y: 'DN 200', z: null, tong: 'DN 200 · dài 35,3 m (hình 6 m)' });
+    { x: 'dài 35,3 m (hình 6 m)', y: 'DN 200', z: null, tong: 'DN 200 · dài 35,3 m (hình 6 m)' });
+  // không bị rút ngắn → không có gợi ý
+  assert.deepEqual(nhanThuoc({ kieu: 'ong', dn: 100, dai: 4.2 }), { x: 'dài 4,2 m', y: 'DN 100', z: null, tong: 'DN 100 · dài 4,2 m' });
   assert.deepEqual(nhanThuoc({ kieu: 'ong', dn: null, dai: null }), { x: 'dài 2 m (minh hoạ)', y: null, z: null, tong: 'Ống minh hoạ 2 m' });
 });
 

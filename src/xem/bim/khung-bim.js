@@ -1,5 +1,8 @@
-// Trình xem BIM 360° của khung BIM (KhungBim.jsx nạp bằng import() động → chunk riêng, không vào gói đầu). Renderer, camera, điều khiển
-// riêng; chỉ vẽ khi khung mở (cảnh chính tạm dừng — Stage.tamDung). GLB BIM nén meshopt, KHÔNG có NORMAL (R9) → flatShading.
+// Trình xem BIM 360° của khung BIM (KhungBim.jsx nạp bằng import() động → chunk riêng, không vào gói đầu). Chỉ vẽ khi khung mở (cảnh
+// chính tạm dừng — Stage.tamDung). GLB BIM nén meshopt, KHÔNG có NORMAL (R9) → flatShading.
+// MỘT WebGLRenderer cho cả phiên (cùng cảnh, môi trường PMREM, đèn có bóng, sàn): tạo ở lần mở đầu, mỗi lần mở chỉ gắn canvas vào vùng
+// vẽ mới; đóng chỉ dừng vòng vẽ + gỡ canvas + dispose đồ của lần mở (camera, điều khiển, vật liệu bản sao, hình tự dựng, lưới, thước,
+// nhãn). Shader đã biên dịch còn nóng → mở lại nhanh; không tạo / huỷ context WebGL mỗi lần.
 // Bộ đệm gltf sống suốt phiên (mở lại nhanh): mỗi lần mở dùng bản sao cảnh + bản sao vật liệu (tô sáng / khung dây / cắt lớp không
 // rò vào bộ đệm); hình học của bộ đệm dùng chung, không dispose.
 import * as THREE from 'three';
@@ -28,11 +31,14 @@ function napGltf(url) {
   return p;
 }
 
-/**
- * @param {{ host: HTMLElement }} o — vùng vẽ (canvas + nhãn thước gắn vào đây; `data-san-sang="1"` khi vật đã hiện).
- */
-export function taoKhungBim({ host }) {
+// ---------------- phần dùng chung cả phiên ----------------
+let chung = null, soRendererDaTao = 0, chuHienTai = null;
+/** Số WebGLRenderer khung BIM đã tạo trong phiên (kiểm thử: mở lại phải giữ 1). */
+export const soRenderer = () => soRendererDaTao;
+function layChung() {
+  if (chung) return chung;
   const renderer = new THREE.WebGLRenderer({ antialias: true });
+  soRendererDaTao++;
   renderer.setClearColor(NEN, 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -44,17 +50,40 @@ export function taoKhungBim({ host }) {
   cv.className = 'db-bim__cv';
   cv.style.width = '100%';
   cv.style.height = '100%';
-  host.appendChild(cv);
+  // context mất (trình duyệt thu hồi): lần mở sau dựng lại từ đầu
+  cv.addEventListener('webglcontextlost', () => { if (chung?.renderer === renderer) chung = null; }, { once: true });
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(NEN);
   const pm = new THREE.PMREMGenerator(renderer);
   const phong = new RoomEnvironment();
-  const env = pm.fromScene(phong, 0.04).texture;
+  scene.environment = pm.fromScene(phong, 0.04).texture;
   pm.dispose();
   phong.dispose();
-  scene.environment = env;
   scene.environmentIntensity = 0.9;
+
+  const den = new THREE.DirectionalLight(0xffffff, 2.1);
+  den.castShadow = true;
+  den.shadow.mapSize.set(2048, 2048);
+  den.shadow.bias = -0.0008;
+  den.shadow.radius = 4; // PCF lọc rộng → bóng mềm
+  scene.add(den, den.target);
+
+  // sàn nhận bóng (chỉ bóng, trong suốt) — cỡ theo vật mỗi lần mở
+  const san = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.25 }));
+  san.receiveShadow = true;
+  scene.add(san);
+  chung = { renderer, cv, scene, den, san };
+  return chung;
+}
+
+/**
+ * @param {{ host: HTMLElement }} o — vùng vẽ (canvas + nhãn thước gắn vào đây; `data-san-sang="1"` khi vật đã hiện).
+ */
+export function taoKhungBim({ host }) {
+  chuHienTai?.huy(); // một khung tại một thời điểm: khung cũ chưa đóng → trả renderer trước
+  const { renderer, cv, scene, den, san } = layChung();
+  host.appendChild(cv);
 
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.01, 100);
   const controls = new OrbitControls(camera, cv);
@@ -64,18 +93,6 @@ export function taoKhungBim({ host }) {
   controls.autoRotateSpeed = tocDoTuXoay(SO_VONG_PHUT);
   controls.screenSpacePanning = true;
 
-  const den = new THREE.DirectionalLight(0xffffff, 2.1);
-  den.castShadow = true;
-  den.shadow.mapSize.set(2048, 2048);
-  den.shadow.bias = -0.0008;
-  den.shadow.radius = 4; // PCF lọc rộng → bóng mềm
-  scene.add(den, den.target);
-
-  // sàn nhận bóng (chỉ bóng, trong suốt) + lưới mờ — cỡ theo vật, dựng lại mỗi lần mở
-  const matSan = new THREE.ShadowMaterial({ opacity: 0.25 });
-  const san = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), matSan);
-  san.receiveShadow = true;
-  scene.add(san);
   let luoi = null, thuoc = null, vienCat = null;
 
   const matPhangCat = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
@@ -190,15 +207,16 @@ export function taoKhungBim({ host }) {
     model.add(goc);
     boc.add(model);
     const vatLieu = rieng(goc, soHuu);
-    const hop = new THREE.Box3().setFromObject(boc);
+    // hộp đo theo đỉnh thật (precise; InstancedMesh của cây vẫn theo hộp hình học)
+    const hop = new THREE.Box3().setFromObject(boc, true);
     const kt0 = hop.getSize(new THREE.Vector3());
     if (coGian && ktHienThi(kt)) model.scale.set(...heSoCoGian(kt0.toArray(), kt));
     boc.updateMatrixWorld(true);
-    hop.setFromObject(boc);
+    hop.setFromObject(boc, true);
     const tam = hop.getCenter(new THREE.Vector3());
     model.position.set(-tam.x, -hop.min.y, -tam.z);
     boc.updateMatrixWorld(true);
-    hop.setFromObject(boc);
+    hop.setFromObject(boc, true);
     const boPhan = new Map();
     const ds = cacBoPhan(goc);
     for (const b of ds) boPhan.set(b.uuid, goc.children.find(c => c.uuid === b.uuid));
@@ -293,6 +311,8 @@ export function taoKhungBim({ host }) {
     if (choSanSang && vat) { choSanSang = false; host.dataset.sanSang = '1'; }
   }
   renderer.setAnimationLoop(ve);
+  const viec = {};
+  chuHienTai = viec;
 
   function datLaiGoc() {
     camera.position.copy(nha.pos);
@@ -301,7 +321,7 @@ export function taoKhungBim({ host }) {
     controls.update(0);
   }
 
-  return {
+  Object.assign(viec, {
     /**
      * Mở vật: `nguon` = bimCua(...); `kt` = chiTiet.kt (IFC [x, y, z lên]) — vắng (công trình lớn trên lô) → không co giãn, thước theo
      * hộp bao GLB; `dn`, `dai` cho kiểu ống (dai = chiều dài thật, hiện trên nhãn). → { boPhan: [{ ten, uuid }] }.
@@ -331,28 +351,28 @@ export function taoKhungBim({ host }) {
     datKhungDay(bat) { khungDay = !!bat; apVatLieu(); },
     /** Cắt lớp ngang: ti 0 = đáy, 1 = đỉnh (giữ phần dưới mặt cắt); null → tắt. */
     datCat(t) {
-      ti = Number.isFinite(t) ? Math.min(1, Math.max(0, t)) : null;
-      apVatLieu();
+      const moi = Number.isFinite(t) ? Math.min(1, Math.max(0, t)) : null;
+      const doiBat = (moi == null) !== (ti == null);
+      ti = moi;
+      if (doiBat) apVatLieu(); // bật / tắt cắt: đổi clippingPlanes (biên dịch lại shader); kéo thanh trượt: chỉ dời mặt phẳng
       datCatNoiBo();
     },
     datTuXoay(bat) { controls.autoRotate = !!bat; },
     datLaiGoc,
+    /** Đóng lần mở này: dừng vòng vẽ, gỡ canvas, dispose đồ của lần mở. Renderer / cảnh / môi trường / đèn dùng chung giữ lại. */
     huy() {
       if (daHuy) return;
       daHuy = true;
-      renderer.setAnimationLoop(null);
+      if (chuHienTai === viec) { chuHienTai = null; renderer.setAnimationLoop(null); }
       ro.disconnect();
       window.removeEventListener('resize', doCo);
       controls.dispose();
       boVat();
-      for (const o of [luoi, thuoc, vienCat, san]) { if (o) { o.geometry.dispose(); o.material.dispose(); } }
-      env.dispose();
-      den.shadow.map?.dispose();
-      renderer.dispose();
-      renderer.forceContextLoss();
-      cv.remove();
+      for (const o of [luoi, thuoc, vienCat]) { if (o) { scene.remove(o); o.geometry.dispose(); o.material.dispose(); } }
+      if (cv.parentNode === host) cv.remove();
       for (const e of nhan) e.remove();
       delete host.dataset.sanSang;
     },
-  };
+  });
+  return viec;
 }

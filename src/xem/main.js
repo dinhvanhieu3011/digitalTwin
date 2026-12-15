@@ -64,7 +64,11 @@ const xem = {
   /** Số khung hình cảnh đã vẽ (đứng yên khi khung BIM mở — vòng vẽ cảnh tạm dừng). */
   soKhung: 0,
   /** Khung BIM 360°: sanSang() = vật đã hiện trong vùng vẽ. */
-  bim: { sanSang: () => !!document.querySelector('.db-bim [data-san-sang="1"]') },
+  bim: {
+    sanSang: () => !!document.querySelector('.db-bim [data-san-sang="1"]'),
+    /** Promise<số WebGLRenderer khung BIM đã tạo trong phiên> (dùng chung: mở lại vẫn 1; nạp chunk khung-bim nếu chưa). */
+    soRenderer: () => import('./bim/khung-bim.js').then(m => m.soRenderer()),
+  },
   stats() {
     const out = {};
     for (const [k, t] of Object.entries(this.tiles)) if (t) out[k] = { ...t.stats, loadProgress: t.loadProgress, visibleTiles: t.visibleTiles.size };
@@ -589,8 +593,13 @@ cauNoi.subscribe(() => {
   dtTruoc = t.doiTuongChon;
   if (t.bimMo && khoaCua(t.doiTuongChon) !== khoaCua(truoc)) cauNoi.set({ bimMo: null });
 });
-// Khung BIM mở → tạm dừng vòng vẽ cảnh (không tranh GPU); đóng bằng mọi đường (✕, Esc, đổi / bỏ chọn) → chạy lại
-cauNoi.subscribe(() => { stage?.tamDung(!!cauNoi.get().bimMo); });
+// Khung BIM mở → tạm dừng vòng vẽ cảnh (không tranh GPU); đóng bằng mọi đường (✕, Esc, đổi / bỏ chọn) → chạy lại. Cửa sổ hẹp lại
+// (Dashboard ẩn, khung BIM không thấy được) → đóng khung: không vẽ khung ẩn, cảnh chạy lại.
+cauNoi.subscribe(() => {
+  const t = cauNoi.get();
+  if (t.bimMo && !dashboardHien(t)) { cauNoi.set({ bimMo: null }); return; } // set lồng gọi lại người nghe này → tamDung(false)
+  stage?.tamDung(!!t.bimMo);
+});
 let chieuLL = null; // phép chiếu mét ↔ kinh / vĩ độ quanh gốc (tạo khi cần)
 cauNoi.dangKyLenh({
   /** Hồ sơ của tài sản k: { muc, chiTiet, lonLat, nguonTep, bim } | null (bản dựng cũ / không có khoá). `xy` = điểm bấm khi mục không có v. */

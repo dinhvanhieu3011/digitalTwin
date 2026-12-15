@@ -97,7 +97,7 @@ const m2 = v => `${fmt2.format(v)} m`;
 /**
  * Nhãn thước (x, y, z theo trục IFC: x ngang, y sâu, z cao) + chuỗi tổng.
  * - GLB / cây: `kt` của đối tượng (co giãn khớp) — chuỗi tổng = ktHienThi(kt); không kt (công trình lớn) → hộp bao glTF `hop`.
- * - Ống: chiều dài thật (như thẻ, fmtSo 1 số lẻ) + DN; hình ống ngắn hơn ghi '(hình 6 m)'.
+ * - Ống: chiều dài thật (như thẻ, fmtSo 1 số lẻ) + DN; hình ống ngắn hơn thật → nhãn dài + tổng ghi '(hình 6 m)'.
  */
 export function nhanThuoc({ kieu, kt, hop, dn, dai } = {}) {
   if (kieu === 'ong') {
@@ -106,7 +106,8 @@ export function nhanThuoc({ kieu, kt, hop, dn, dai } = {}) {
     const daiChu = l != null && l > 0 ? `dài ${fmtSo(l, 1)} m` : null;
     const hinh = kichThuocOng({ dn, dai }).dai;
     const tong = [dnChu, daiChu && (l > hinh ? `${daiChu} (hình ${fmtSo(hinh, 1)} m)` : daiChu)].filter(Boolean).join(' · ');
-    return { x: daiChu ?? `dài ${fmtSo(hinh, 1)} m (minh hoạ)`, y: dnChu, z: null, tong: tong || `Ống minh hoạ ${fmtSo(hinh, 1)} m` };
+    const x = daiChu ? (l > hinh ? `${daiChu} (hình ${fmtSo(hinh, 1)} m)` : daiChu) : `dài ${fmtSo(hinh, 1)} m (minh hoạ)`;
+    return { x, y: dnChu, z: null, tong: tong || `Ống minh hoạ ${fmtSo(hinh, 1)} m` };
   }
   const ifc = ktHienThi(kt) ? kt : (Array.isArray(hop) ? [hop[0], hop[2], hop[1]] : null);
   const tong = ktHienThi(ifc);
