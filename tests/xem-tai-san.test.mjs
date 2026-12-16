@@ -214,3 +214,21 @@ test('NHAN_BO_MON_TS', () => {
   assert.equal(NHAN_BO_MON_TS['cong-trinh'], 'Công trình hạ tầng');
   assert.equal(NHAN_BO_MON_TS['thoat-mua'], 'Thoát nước mưa');
 });
+
+test('diemBay: mặt nước nhiều phần → điểm nằm trong vành lớn nhất; điểm → v; tuyến → g; không có → null', async () => {
+  const { diemBay } = await import('../src/xem/tai-san.js');
+  const { pointInRing } = await import('../src/geo.js');
+  // vành lớn chữ L (tâm hộp bao rơi ra ngoài), phần phụ nhỏ ở xa; v = tâm hộp bao chung, ngoài mọi vành
+  const lon = [[0, 0], [100, 0], [100, 10], [10, 10], [10, 100], [0, 100]];
+  const phu = [[1000, 1000], [1010, 1000], [1010, 1010], [1000, 1010]];
+  const kenh = { k: 'ifc:K', b: 'mat-nuoc', v: [505, 505, 1.2], vanh: lon, vanhPhu: [phu] };
+  const p = diemBay(kenh);
+  assert.ok(pointInRing(p[0], p[1], lon), `điểm ${p} phải nằm trong vành lớn`);
+  // vanh nhỏ hơn vanhPhu → chọn vành có diện tích lớn nhất
+  const p2 = diemBay({ b: 'mat-nuoc', vanh: phu, vanhPhu: [lon] });
+  assert.ok(pointInRing(p2[0], p2[1], lon));
+  assert.deepEqual(diemBay({ k: 'ifc:D', v: [1, 2, 3] }), [1, 2]);
+  assert.deepEqual(diemBay({ k: 'ifc:O', g: [4, 5, 6] }), [4, 5]);
+  assert.equal(diemBay({ k: 'ifc:X' }), null);
+  assert.equal(diemBay(null), null);
+});

@@ -29,7 +29,7 @@ import { taoCauNoi } from './dashboard/cau-noi.js';
 import { CHE_DO_NHIN, BO_MON, cauHinhCanh, phaiBoChon } from './che-do-nhin.js';
 import { taoNgam } from './ngam.js';
 import { taoMatCat, viecBamMatCat } from './mat-cat.js';
-import { taoKhoTaiSan, khoaCua, bimCua, cacVanh } from './tai-san.js';
+import { taoKhoTaiSan, khoaCua, bimCua, cacVanh, diemBay } from './tai-san.js';
 import { viecChon } from './chon-tai-san.js';
 import { docPhanHe, duRong } from './dashboard/logic.js';
 import { layDuLieu } from './dashboard/du-lieu.js';
@@ -630,9 +630,9 @@ cauNoi.dangKyLenh({
   async bayToiTaiSan(k) {
     const muc = khoTaiSan?.theoKhoa(k);
     if (!muc || !stage) return false;
-    const v = Array.isArray(muc.v) ? muc.v : muc.g;
+    const p = diemBay(muc); // mặt nước: điểm trong vành lớn nhất (không phải tâm hộp bao chung)
     if (muc.k.startsWith('lo:')) await cauNoi.lenh.bayToiLo(muc.k.slice(3));
-    else if (Array.isArray(v) && Number.isFinite(v[0]) && Number.isFinite(v[1])) await stage.flyTo({ x: v[0], y: v[1], dist: 60, pitch: 55 });
+    else if (p) await stage.flyTo({ x: p[0], y: p[1], dist: 60, pitch: 55 });
     cauNoi.lenh.chonTaiSan(k);
     return true;
   },

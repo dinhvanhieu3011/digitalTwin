@@ -929,6 +929,10 @@ try {
     if (kenh8) {
       await page.evaluate(k => window.xem.cauNoi.lenh.bayToiTaiSan(k), kenh8.k);
       await choThe(kenh8.k);
+      // bay tới kênh nhiều phần: đích camera (Đông, Bắc) phải nằm trong một vành của kênh, không phải tâm hộp bao chung (đất trống)
+      const dichK = await page.evaluate(() => { const t = window.xem.stage.controls.target; return [t.x, -t.z]; });
+      const trongK = [kenh8.vanh, ...kenh8.vanhPhu].some(r => pointInRing(dichK[0], dichK[1], r));
+      check(trongK, `P.7 bay tới Kênh 8: đích camera (${dichK.map(v => v.toFixed(0)).join('; ')}) nằm trên mặt nước của kênh`);
       const dtChu = await dongThe('Diện tích'), ktChu = await dongThe('Kích thước');
       const ktDung = ktHienThi(ctNuoc[kenh8.k]?.kt);
       check(soVN(dtChu) > 12_000, `P.7 thẻ Kênh 8: Diện tích ${dtChu} (> 12.000 m² — cả phần tử, không chỉ phần lớn nhất)`);

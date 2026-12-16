@@ -60,6 +60,45 @@ function areaRing(ring) {
 }
 
 /**
+ * Một điểm chắc chắn nằm trong vành `ring`: tâm hộp bao nếu nằm trong; không thì quét các đường ngang (giữa, ¼, ¾, …) và lấy
+ * trung điểm của khoảng cắt rộng nhất (vành lõm, chữ L, kênh cong). → [x, y].
+ */
+function diemTrongVanh(ring) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of ring) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const tam = [(x0 + x1) / 2, (y0 + y1) / 2];
+  if (pointInRing(tam[0], tam[1], ring)) return tam;
+  let tot = null, rongTot = -1;
+  for (const t of [0.5, 0.25, 0.75, 0.125, 0.375, 0.625, 0.875]) {
+    const y = y0 + (y1 - y0) * t;
+    const xs = [];
+    for (let i = 0, n = ring.length, j = n - 1; i < n; j = i++) {
+      const [ax, ay] = ring[j], [bx, by] = ring[i];
+      if ((ay > y) !== (by > y)) xs.push(ax + ((y - ay) * (bx - ax)) / (by - ay));
+    }
+    xs.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      if (xs[k + 1] - xs[k] > rongTot) { rongTot = xs[k + 1] - xs[k]; tot = [(xs[k] + xs[k + 1]) / 2, y]; }
+    }
+  }
+  return tot ?? [ring[0][0], ring[0][1]];
+}
+
+/**
+ * Điểm camera bay tới của mục: mặt nước → điểm nằm trong vành có diện tích lớn nhất (kênh nhiều phần: tâm hộp bao chung `v` có
+ * thể rơi ra đất trống); điểm → `v`; tuyến → điểm giữa `g`. → [x, y] (Đông, Bắc) | null.
+ */
+export function diemBay(muc) {
+  if (!muc) return null;
+  if (muc.b === 'mat-nuoc') {
+    const vanh = cacVanh(muc);
+    if (vanh.length) return diemTrongVanh(vanh.reduce((a, r) => (areaRing(r) > areaRing(a) ? r : a)));
+  }
+  const v = Array.isArray(muc.v) ? muc.v : muc.g;
+  return Array.isArray(v) && so(v[0]) != null && so(v[1]) != null ? [v[0], v[1]] : null;
+}
+
+/**
  * Kho tài sản. `danhMuc` = nội dung danh-muc.json; `layChiTiet(boMon)` → object { [khoá]: chiTiet } của bộ môn (bất đồng bộ).
  */
 export function taoKhoTaiSan(danhMuc, { layChiTiet } = {}) {
