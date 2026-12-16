@@ -269,7 +269,7 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 .db-ts__lsd { display: grid; grid-template-columns: 84px 1fr; gap: 8px; padding: 3px 0; font-size: 12px; }
 .db-ts__lsn { color: var(--db-phu); font-variant-numeric: tabular-nums; }
 .db-ts__lsv { min-width: 0; overflow-wrap: anywhere; }
-.db-ts__nut { flex: none; display: flex; margin-top: 12px; }
+.db-ts__nut { flex: none; display: flex; gap: 8px; margin-top: 12px; }
 .db-nut:focus-visible { outline: 2px solid var(--db-xanh); outline-offset: 1px; }
 
 /* Bảng trắc dọc: thay bảng dưới của màn khi ở chế độ Mặt cắt. */

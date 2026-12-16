@@ -31,7 +31,7 @@ export default function TaiSan({ cauNoi }) {
       <KpiBar icon="tai-san" tieuDe="Tài sản & Bảo trì" phu={homNay ? `GIS → BIM → thiết bị · tính đến ${ngayVN(homNay)}` : 'GIS → BIM → thiết bị'} items={items} style={{ left: 16, top: 64, width: 2052, height: 80 }} />
       <CayTaiSan ds={ds} theoKhoa={theoKhoa} khoaChon={khoaChon} onBay={bay} style={{ left: 16, top: 156, width: 352, bottom: 16 }} />
       {ds ? (
-        <TheTaiSan cauNoi={cauNoi} doiTuongChon={tt.doiTuongChon} kieu="panel" style={{ right: 16, top: 64, width: 420, height: 1000 }} />
+        <TheTaiSan cauNoi={cauNoi} doiTuongChon={tt.doiTuongChon} cheDoNhin={tt.cheDoNhin} kieu="panel" style={{ right: 16, top: 64, width: 420, height: 1000 }} />
       ) : null}
       {!ds || !(khoaChon || tt.doiTuongChon?.cls === 'ha_tang') ? (
         <Panel tieuDe="Thông tin tài sản" className="db-ts-rong" style={{ right: 16, top: 64, width: 420, height: 1000 }}>

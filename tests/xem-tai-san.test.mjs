@@ -232,3 +232,83 @@ test('diemBay: mặt nước nhiều phần → điểm nằm trong vành lớn 
   assert.equal(diemBay({ k: 'ifc:X' }), null);
   assert.equal(diemBay(null), null);
 });
+
+// ---- nhìn xuyên đối tượng ngầm ----
+const CONG = { k: 'ifc:CONG', b: 'thoat-mua', l: 'cong', t: 'CongNgang_So11', d: 54.98, g: [5, 0] };
+const CT_CONG = { caoDoDay: -1.84, banKinh: 1.79, truc: [[[0, 0, 0.1], [10, 0, -0.1]]] };
+const HG_NGAM = { k: 'ifc:HG1', b: 'thoat-mua', l: 'ho-ga', v: [1, 2, -0.5], s: 'da-lam' };
+const CT_HG_NGAM = { kt: [1.5, 1.5, 2], xoay: 0.2, zMat: 2.4 }; // đỉnh 1,5 < 2,4 − 0,3
+const CT_HG_NOI = { kt: [1.5, 1.5, 2.8], xoay: 0, zMat: 2.4 };  // đỉnh 2,3 ≥ 2,1
+
+test('laNgam: tuyến luôn ngầm; điểm ngầm khi đỉnh hộp thấp hơn zMat − 0,3; thiếu số liệu / mặt nước / lô / đèn → nổi', async () => {
+  const { laNgam } = await import('../src/xem/tai-san.js');
+  assert.equal(laNgam(CONG, null), true);
+  assert.equal(laNgam({ ...CONG, l: 'ong-luon' }, CT_CONG), true);
+  assert.equal(laNgam(ONG, null), true);
+  assert.equal(laNgam(HG_NGAM, CT_HG_NGAM), true);
+  assert.equal(laNgam(HG_NGAM, CT_HG_NOI), false);
+  assert.equal(laNgam(HG_NGAM, { ...CT_HG_NGAM, kt: [1.5, 1.5, 2.6] }), false, 'đỉnh 2,1 = zMat − 0,3 → không ngầm');
+  assert.equal(laNgam(HG_NGAM, null), false, 'chưa có chi tiết → chưa biết, coi như nổi');
+  assert.equal(laNgam(HG_NGAM, { kt: [1, 1, 1] }), false, 'không zMat');
+  assert.equal(laNgam(DEN('ifc:D1', 0, 0), { kt: [0.5, 0.5, 9], zMat: 2.3 }), false);
+  assert.equal(laNgam(HO_LON, { caoDo: 1 }), false);
+  assert.equal(laNgam(LO, {}), false);
+  assert.equal(laNgam(null, null), false);
+});
+
+test('doSau: điểm = zMat − đỉnh hộp; tuyến = mặt đất (zMat | caoDoGoc) − (cao độ đáy + 2 × bán kính); nổi / thiếu → null; không âm', async () => {
+  const { doSau } = await import('../src/xem/tai-san.js');
+  assert.ok(Math.abs(doSau(HG_NGAM, CT_HG_NGAM) - 0.9) < 1e-9);
+  assert.equal(doSau(HG_NGAM, CT_HG_NOI), null);
+  assert.ok(Math.abs(doSau(CONG, CT_CONG, 2.1) - (2.1 - (-1.84 + 3.58))) < 1e-9);
+  assert.equal(doSau(CONG, CT_CONG), null, 'tuyến không zMat, không caoDoGoc → null');
+  assert.ok(Math.abs(doSau(CONG, { ...CT_CONG, zMat: 2.5 }, 2.1) - (2.5 - 1.74)) < 1e-9, 'zMat ưu tiên hơn caoDoGoc');
+  // không có caoDoDay → đáy = trục thấp nhất − bán kính
+  assert.ok(Math.abs(doSau(CONG, { banKinh: 0.5, truc: [[[0, 0, 1], [1, 0, 0.6]]] }, 2.1) - (2.1 - 1.1)) < 1e-9);
+  // ống nông hơn mặt đất (đỉnh cao hơn) → 0
+  assert.equal(doSau(CONG, { caoDoDay: 2, banKinh: 0.2 }, 2.1), 0);
+  assert.equal(doSau(CONG, {}, 2.1), null);
+  assert.equal(doSau(CONG, null, 2.1), null);
+});
+
+test('cocNgam: cọc đứng của đối tượng ngầm — điểm: tại v, từ zMat xuống đỉnh hộp; tuyến: tại điểm trục gần g nhất, xuống đỉnh ống (dài = doSau)', async () => {
+  const { cocNgam } = await import('../src/xem/tai-san.js');
+  assert.deepEqual(cocNgam(HG_NGAM, CT_HG_NGAM, 2.1), { x: 1, y: 2, zMat: 2.4, zDinh: 1.5 });
+  assert.equal(cocNgam(HG_NGAM, CT_HG_NOI, 2.1), null);
+  const c = cocNgam(CONG, CT_CONG, 2.1);
+  assert.equal(c.x, 5); assert.equal(c.y, 0); assert.equal(c.zMat, 2.1);
+  assert.ok(Math.abs(c.zDinh - (-1.84 + 3.58)) < 1e-9, `đỉnh ống = cao độ đáy + 2 × bán kính: ${c.zDinh}`);
+  // g lệch trục → chiếu lên đoạn gần nhất
+  const c2 = cocNgam({ ...CONG, g: [20, 3] }, CT_CONG, 2.1);
+  assert.equal(c2.x, 10); assert.equal(c2.y, 0);
+  // không có caoDoDay → đỉnh = trục thấp nhất + bán kính
+  const c3 = cocNgam({ ...CONG, g: [20, 3] }, { banKinh: 1.79, truc: CT_CONG.truc }, 2.1);
+  assert.ok(Math.abs(c3.zDinh - (-0.1 + 1.79)) < 1e-9, `${c3.zDinh}`);
+  // đỉnh cao hơn mặt đất → cọc dài 0 (zDinh = zMat)
+  assert.equal(cocNgam(CONG, { ...CT_CONG, caoDoDay: 3 }, 2.1).zDinh, 2.1);
+  assert.equal(cocNgam(CONG, CT_CONG), null, 'tuyến thiếu mặt đất');
+  assert.equal(cocNgam(CONG, { banKinh: 1 }, 2.1), null, 'tuyến thiếu trục');
+});
+
+test('nhanSau: "sâu X,X m" (một số lẻ); null → null', async () => {
+  const { nhanSau } = await import('../src/xem/tai-san.js');
+  assert.equal(nhanSau(0.36), 'sâu 0,4 m');
+  assert.equal(nhanSau(2), 'sâu 2,0 m');
+  assert.equal(nhanSau(null), null);
+});
+
+test('lopNgamCua: bộ môn danh mục → mã lớp ngầm (chiếu sáng → điện hạ thế); không có lớp → null', async () => {
+  const { lopNgamCua } = await import('../src/xem/tai-san.js');
+  assert.equal(lopNgamCua('chieu-sang'), 'dien-ha-the');
+  assert.equal(lopNgamCua('thoat-mua'), 'thoat-mua');
+  assert.equal(lopNgamCua('thong-tin'), 'thong-tin');
+  assert.equal(lopNgamCua('cay-xanh'), null);
+  assert.equal(lopNgamCua('mat-nuoc'), null);
+  assert.equal(lopNgamCua(undefined), null);
+});
+
+test('phaiBoChon: tài sản (cls tai-san, lop tat-ca) không bị bỏ chọn khi đổi chế độ / lớp ngầm', async () => {
+  const { phaiBoChon } = await import('../src/xem/che-do-nhin.js');
+  assert.equal(phaiBoChon({ cls: 'tai-san', lop: 'tat-ca', khoa: 'ifc:CONG' }, []), false);
+  assert.equal(phaiBoChon({ cls: 'tai-san', lop: 'tat-ca', khoa: 'ifc:CONG' }, ['ngam-thoat-mua']), false);
+});

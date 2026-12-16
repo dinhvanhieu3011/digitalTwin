@@ -144,6 +144,11 @@ export function lapDanhMuc({ haTang, bimDm = null, bang = null, canh = null, pro
       if (tuyen) {
         const day = doan.map(x => x.caoDoDay).filter(so);
         if (day.length) c.caoDoDay = Math.min(...day);
+        // trục thật từng đoạn (dấu chọn nhìn xuyên của trang xem): chỉ trong chi tiết, danh mục giữ gọn
+        const coTruc = doan.filter(x => Array.isArray(x.truc) && x.truc.length >= 2 && x.truc.every(p => Array.isArray(p) && so(p[0]) && so(p[1]) && so(p[2])));
+        if (coTruc.length) c.truc = coTruc.map(x => x.truc.map(p => [r2(p[0]), r2(p[1]), r2(p[2])]));
+        const bk = coTruc.map(x => x.banKinh).filter(v => so(v) && v > 0);
+        if (bk.length) c.banKinh = r2(Math.max(...bk));
       }
       if (boMon === 'mat-nuoc') { gan(c, 'dienTich', o.dienTich); gan(c, 'chuVi', o.chuVi); gan(c, 'caoDo', o.caoDo); }
       gan(c, 'nguon', nguon);

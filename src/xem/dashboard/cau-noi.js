@@ -47,6 +47,7 @@ export function taoCauNoi(init = {}) {
     danhMucTaiSan: goi('danhMucTaiSan', null),
     bayToiTaiSan: goi('bayToiTaiSan', Promise.resolve(false)),
     chonTaiSan: goi('chonTaiSan'),
+    xemDuoiDat: goi('xemDuoiDat', Promise.resolve(false)),
     moBim: goi('moBim'),
     dongBim: goi('dongBim'),
   };

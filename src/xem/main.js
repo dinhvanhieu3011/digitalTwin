@@ -29,7 +29,7 @@ import { taoCauNoi } from './dashboard/cau-noi.js';
 import { CHE_DO_NHIN, BO_MON, cauHinhCanh, phaiBoChon } from './che-do-nhin.js';
 import { taoNgam } from './ngam.js';
 import { taoMatCat, viecBamMatCat } from './mat-cat.js';
-import { taoKhoTaiSan, khoaCua, bimCua, cacVanh, diemBay } from './tai-san.js';
+import { taoKhoTaiSan, khoaCua, bimCua, cacVanh, diemBay, laNgam, cocNgam, nhanSau, lopNgamCua } from './tai-san.js';
 import { viecChon } from './chon-tai-san.js';
 import { docPhanHe, duRong } from './dashboard/logic.js';
 import { layDuLieu } from './dashboard/du-lieu.js';
@@ -185,6 +185,7 @@ const FETCH_PLUGIN = () => ({
 const mats = makeMats();
 let stage = null, imagery = null, groupMatrix = null, base = '', meta = null, provider = null;
 let lotEdgeMat = null, hiFillMat = null, hiNgamMat = null, hiLineMat = null, hiVongMat = null, hilite = null, lo3d = null;
+let hiXuyenMat = null, hiXuyenVienMat = null; // dấu chọn nhìn xuyên của đối tượng ngầm (vẽ đè, không bị đất / nhà che)
 let caoDoGoc = CAO_DO_GOC_CU, khoTaiSan = null;
 let homePts = [];
 const pending = { building: false };
@@ -497,6 +498,7 @@ xem.home = () => home();
 
 // ---------------- bấm chọn: nhà / công trình (tat-ca) trước, rồi lô → bảng Thông tin lô (màn Đất đai) ----------------
 function clearHilite() {
+  boNhanSau();
   if (!hilite) return;
   stage.scene.remove(hilite);
   hilite.traverse(o => o.geometry?.dispose());
@@ -553,7 +555,133 @@ function vongTaiSan(v, k) {
   g.position.set(v[0], z - caoDoGoc + 0.05, -v[1]);
   g.add(m);
   datDauChon(g);
-  if (k) khoTaiSan?.chiTiet(k).then(ct => { if (hilite === g && Number.isFinite(ct?.zMat) && ct.zMat > z) g.position.y = ct.zMat - caoDoGoc + 0.05; }, () => {});
+  if (!k) return;
+  khoTaiSan?.chiTiet(k).then(ct => {
+    if (hilite !== g) return; // đã đổi / bỏ chọn trước khi chi tiết về
+    const muc = khoTaiSan.theoKhoa(k);
+    if (laNgam(muc, ct)) { // điểm ngầm (hố ga chìm, cửa xả, van): thay vòng bằng hộp nhìn xuyên + cọc độ sâu
+      g.remove(m); m.geometry.dispose();
+      g.position.set(0, 0, 0);
+      themHopNgam(g, muc, ct);
+      themCocNgam(g, muc, ct);
+      return;
+    }
+    if (Number.isFinite(ct?.zMat) && ct.zMat > z) g.position.y = ct.zMat - caoDoGoc + 0.05;
+  }, () => {});
+}
+
+// ---- đối tượng ngầm: hình nhìn xuyên (depthTest tắt, vẽ sau cùng) + cọc từ mặt đất + nhãn "sâu X,X m" ----
+const _len = new THREE.Vector3(0, 1, 0);
+/** Toạ độ IFC (Đông, Bắc, cao độ) → điểm cảnh. */
+const diemCanh = (x, y, z) => new THREE.Vector3(x, z - caoDoGoc, -y);
+/** Trụ nhìn xuyên từ `a` tới `b` (điểm cảnh), bán kính r, kèm viền hai nắp sáng hơn. */
+function truXuyen(a, b, r, { vien = true } = {}) {
+  const d = b.clone().sub(a), L = d.length();
+  if (L < 1e-3) return [];
+  const geo = new THREE.CylinderGeometry(r, r, L, 16, 1, false);
+  const m = new THREE.Mesh(geo, hiXuyenMat);
+  m.position.copy(a).addScaledVector(d, 0.5);
+  m.quaternion.setFromUnitVectors(_len, d.normalize());
+  m.renderOrder = 9;
+  m.raycast = () => {};
+  const out = [m];
+  if (vien) {
+    const l = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 40), hiXuyenVienMat); // chỉ mép nắp (mặt bên 16 cạnh < 40°)
+    l.renderOrder = 10;
+    l.raycast = () => {};
+    m.add(l);
+  }
+  return out;
+}
+/** Tuyến ngầm: mỗi đoạn trục (chiTiet.truc) một chuỗi trụ, bán kính thật (≥ 0,15 m để còn thấy). */
+function themTruNgam(g, ct) {
+  const r = Math.max(0.15, Number.isFinite(ct?.banKinh) ? ct.banKinh : Number.isFinite(ct?.dn) && ct.dn > 0 ? ct.dn / 2000 : 0);
+  for (const t of Array.isArray(ct?.truc) ? ct.truc : []) {
+    for (let i = 1; i < t.length; i++) {
+      for (const o of truXuyen(diemCanh(...t[i - 1]), diemCanh(...t[i]), r)) { o.name = '_tru'; g.add(o); }
+    }
+  }
+}
+/** Điểm ngầm: hộp đúng kt (theo trục riêng), xoay quanh trục đứng, tâm đáy v. */
+function themHopNgam(g, muc, ct) {
+  const [dx, dy, dz] = ct.kt;
+  const geo = new THREE.BoxGeometry(Math.max(dx, 0.1), Math.max(dz, 0.1), Math.max(dy, 0.1));
+  geo.translate(0, Math.max(dz, 0.1) / 2, 0);
+  const m = new THREE.Mesh(geo, hiXuyenMat);
+  m.name = '_hop';
+  m.position.copy(diemCanh(muc.v[0], muc.v[1], muc.v[2]));
+  m.rotation.y = Number.isFinite(ct.xoay) ? ct.xoay : 0; // (Đông, Bắc) ngược kim đồng hồ = quay +y của cảnh (z = −Bắc)
+  m.renderOrder = 9;
+  m.raycast = () => {};
+  const l = new THREE.LineSegments(new THREE.EdgesGeometry(geo), hiXuyenVienMat);
+  l.renderOrder = 10;
+  l.raycast = () => {};
+  m.add(l);
+  g.add(m);
+}
+/** Cọc đứng từ mặt đất xuống đỉnh đối tượng + nhãn độ sâu ở đầu cọc (chấm tròn của nhãn = đầu trên). */
+function themCocNgam(g, muc, ct) {
+  const c = cocNgam(muc, ct, caoDoGoc);
+  if (!c) return;
+  const tren = diemCanh(c.x, c.y, c.zMat), duoi = diemCanh(c.x, c.y, c.zDinh);
+  for (const o of truXuyen(duoi, tren, 0.08, { vien: false })) { o.name = '_coc'; g.add(o); }
+  const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([duoi, tren]), hiXuyenVienMat); // nét 1 px: còn thấy khi nhìn xa
+  l.name = '_coc'; l.renderOrder = 10; l.raycast = () => {};
+  g.add(l);
+  datNhanSau(tren, nhanSau(c.zMat - c.zDinh));
+}
+/** Tuyến (ống, cống, ống luồn): nhóm rỗng ngay (thay dấu cũ), vẽ trụ + cọc khi chi tiết (trục) về. */
+function dauChonTuyen(muc) {
+  const g = new THREE.Group();
+  datDauChon(g);
+  khoTaiSan?.chiTiet(muc.k).then(ct => {
+    if (hilite !== g || !ct) return;
+    themTruNgam(g, ct);
+    themCocNgam(g, muc, ct);
+  }, () => {});
+}
+
+// Nhãn độ sâu (một phần tử, kiểu nhãn nổi `.xm-nhan`): chiếu theo camera chỉ khi camera / cỡ khung đổi (đứng yên → không làm gì).
+let nhanSauEl = null, nhanSauP = null;
+const nhanSauKhoa = new Float64Array(34);
+function datNhanSau(p, chu) {
+  if (!chu) return;
+  if (!nhanSauEl) {
+    const lop = document.createElement('div');
+    lop.className = 'xm-sau-lop';
+    nhanSauEl = document.createElement('div');
+    nhanSauEl.className = 'xm-nhan xm-nhan--sau is-an';
+    nhanSauEl.style.setProperty('--mau', HILITE);
+    const ten = document.createElement('span'); ten.className = 'xm-nhan__ten';
+    const que = document.createElement('i'); que.className = 'xm-nhan__que';
+    const cham = document.createElement('i'); cham.className = 'xm-nhan__cham';
+    nhanSauEl.append(ten, que, cham);
+    lop.append(nhanSauEl);
+    host.append(lop);
+  }
+  nhanSauEl.querySelector('.xm-nhan__ten').textContent = chu;
+  nhanSauP = p.clone();
+  nhanSauKhoa[0] = NaN; // buộc chiếu lại ở khung kế
+}
+function boNhanSau() {
+  if (!nhanSauP) return;
+  nhanSauP = null;
+  nhanSauEl.classList.add('is-an');
+}
+function capNhatNhanSau() {
+  if (!nhanSauP || !stage) return;
+  const cam = stage.camera, w = host.clientWidth, h = host.clientHeight;
+  cam.updateMatrixWorld();
+  const a = cam.matrixWorld.elements, b = cam.projectionMatrix.elements;
+  let doi = nhanSauKhoa[32] !== w || nhanSauKhoa[33] !== h;
+  for (let i = 0; i < 16 && !doi; i++) doi = nhanSauKhoa[i] !== a[i] || nhanSauKhoa[16 + i] !== b[i];
+  if (!doi) return;
+  for (let i = 0; i < 16; i++) { nhanSauKhoa[i] = a[i]; nhanSauKhoa[16 + i] = b[i]; }
+  nhanSauKhoa[32] = w; nhanSauKhoa[33] = h;
+  const p = _vNhan.copy(nhanSauP).project(cam);
+  const hien = p.z < 1 && Math.abs(p.x) <= 1 && Math.abs(p.y) <= 1;
+  nhanSauEl.classList.toggle('is-an', !hien);
+  if (hien) nhanSauEl.style.transform = `translate(${Math.round((p.x + 1) / 2 * w)}px, ${Math.round((1 - p.y) / 2 * h)}px)`;
 }
 /**
  * Lớp phủ mặt nước theo mọi vành của mục (`vanh` + `vanhPhu` — kênh nhiều phần rời) [[x, y]]; cao độ = chiTiet.caoDo (nạp trễ)
@@ -589,7 +717,8 @@ function chonTaiSanMuc(muc, hit = null) {
   if (f?.cls === 'cong_trinh') hiliteMesh(hit.object, f.id, { matran: hit.object.matrixWorld, nang: 0, vatLieu: hiNgamMat });
   else if (lo) hiliteMesh(lo.mesh, lo.id);
   else if (muc.b === 'mat-nuoc' && cacVanh(muc).length) phuMatNuoc(muc);
-  else if (v && !muc.k.startsWith('lo:')) vongTaiSan(v, muc.k);
+  else if (laNgam(muc, null)) dauChonTuyen(muc); // tuyến: luôn ngầm
+  else if (v && !muc.k.startsWith('lo:')) vongTaiSan(v, muc.k); // điểm: vòng; ngầm (biết khi chi tiết về) → hộp nhìn xuyên
   else clearHilite();
   const xy = xyCua(hit);
   cauNoi.set({ doiTuongChon: { cls: 'tai-san', lop: 'tat-ca', khoa: muc.k, ...(xy ? { xy } : {}) }, loChon: null });
@@ -626,14 +755,35 @@ cauNoi.dangKyLenh({
     return { muc, chiTiet, lonLat, nguonTep: khoTaiSan.nguonTep(muc.b), bim: bimCua(muc, base, chiTiet) };
   },
   danhMucTaiSan: () => khoTaiSan?.ds ?? null,
-  /** Bay tới tài sản k rồi chọn: điểm → flyTo v; tuyến → flyTo điểm giữa g; lô → bayToiLo; không có toạ độ → chỉ chọn. → true khi có mục. */
+  /**
+   * Chọn tài sản k NGAY (thẻ hiện tức thì) rồi bay: điểm → flyTo v; tuyến → flyTo điểm giữa g; không có toạ độ → chỉ chọn. Lô: bay
+   * TRƯỚC rồi chọn (giữ như cũ) — dấu chọn lô tô qua lo3d.tim, ô lô của vùng đích có thể chỉ nạp khi camera tới gần. → true khi có mục.
+   */
   async bayToiTaiSan(k) {
     const muc = khoTaiSan?.theoKhoa(k);
     if (!muc || !stage) return false;
-    const p = diemBay(muc); // mặt nước: điểm trong vành lớn nhất (không phải tâm hộp bao chung)
-    if (muc.k.startsWith('lo:')) await cauNoi.lenh.bayToiLo(muc.k.slice(3));
-    else if (p) await stage.flyTo({ x: p[0], y: p[1], dist: 60, pitch: 55 });
+    if (muc.k.startsWith('lo:')) {
+      await cauNoi.lenh.bayToiLo(muc.k.slice(3));
+      cauNoi.lenh.chonTaiSan(k);
+      return true;
+    }
     cauNoi.lenh.chonTaiSan(k);
+    const p = diemBay(muc); // mặt nước: điểm trong vành lớn nhất (không phải tâm hộp bao chung)
+    if (p) await stage.flyTo({ x: p[0], y: p[1], dist: 60, pitch: 55 });
+    return true;
+  },
+  /**
+   * "Xem dưới đất" (thẻ của đối tượng ngầm): sang chế độ Ngầm, bật lớp ngầm của bộ môn, bay chếch thấp tới đối tượng. Giữ lựa chọn
+   * (doiTuongChon cls 'tai-san' lop 'tat-ca': phaiBoChon không bỏ). → true khi có mục.
+   */
+  async xemDuoiDat(k) {
+    const muc = khoTaiSan?.theoKhoa(k);
+    if (!muc || !stage) return false;
+    cauNoi.lenh.datCheDoNhin('ngam');
+    const lop = lopNgamCua(muc.b);
+    if (lop) cauNoi.lenh.batLopNgam(lop, true);
+    const p = diemBay(muc);
+    if (p) await stage.flyTo({ x: p[0], y: p[1], dist: 40, pitch: 70 });
     return true;
   },
   chonTaiSan(k) {
@@ -871,6 +1021,7 @@ function onFrame(dt) {
     afterFirstFrame();
   }
   capNhatNhan();
+  capNhatNhanSau();
   lineAcc += dt;
   if (lineAcc > 0.5 && meta) {
     lineAcc = 0;
@@ -909,6 +1060,8 @@ async function load() {
   hiLineMat = new THREE.LineBasicMaterial({ color: HILITE, depthTest: false, depthWrite: false, transparent: true });
   hiNgamMat = new THREE.MeshBasicMaterial({ color: HILITE, transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8, side: THREE.DoubleSide });
   hiVongMat = new THREE.MeshBasicMaterial({ color: HILITE, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+  hiXuyenMat = new THREE.MeshBasicMaterial({ color: HILITE, transparent: true, opacity: 0.85, depthTest: false, depthWrite: false });
+  hiXuyenVienMat = new THREE.LineBasicMaterial({ color: '#ffc2a6', transparent: true, depthTest: false, depthWrite: false });
   caoDoGoc = Number.isFinite(meta.caoDoGoc) ? meta.caoDoGoc : CAO_DO_GOC_CU;
 
   // khung: bán kính theo hộp vùng (thay bằng vùng xe chạy khi lớp duong-nuoc nạp), toàn cảnh theo hộp lô

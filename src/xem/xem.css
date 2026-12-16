@@ -101,3 +101,7 @@ button { cursor: pointer; }
 }
 .xm-nhan.is-tro .xm-nhan__ten { background: rgba(30, 34, 40, 0.92); } /* rê chuột trúng nhãn (main.js đặt lớp, CSS không bắt chuột) */
 .xm-nhan--lo .xm-nhan__ten { font-size: 11px; color: #d4d8de; background: rgba(16, 18, 21, 0.62); }
+/* nhãn độ sâu của đối tượng ngầm đang chọn (main.js datNhanSau): một phần tử, chấm = đầu cọc trên mặt đất */
+.xm-sau-lop { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 8; }
+.xm-nhan--sau .xm-nhan__ten { color: #fff; background: rgba(160, 62, 24, 0.9); font-weight: 600; }
+.xm-nhan--sau .xm-nhan__cham { width: 11px; height: 11px; left: -5.5px; top: -5.5px; border-color: #fff; }

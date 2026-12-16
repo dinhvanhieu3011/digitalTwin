@@ -1064,6 +1064,102 @@ try {
     console.log(`  · thời gian mở khung BIM (SwiftShader): ${soMoBim.lan.map(([l, ms]) => `${l} ${ms}`).join(', ')} ms; mở lại ${soMoBim.moLai} ms`);
     await page.close();
 
+    // ---- P.8: đối tượng ngầm — chọn ngay rồi bay; dấu chọn nhìn xuyên (trụ / hộp) + cọc + nhãn "sâu"; nút "Xem dưới đất" ----
+    // trang mới: trang P dùng lâu (mở / đóng khung BIM nhiều lần) làm SwiftShader treo lần chụp ảnh dù cảnh vẫn vẽ (soKhung tăng)
+    page = await moTrang(`${base}/?phan-he=tai-san`, { viewport: VIEW_NGAM });
+    await idle(page); await settle(page, 6);
+    await page.waitForFunction(() => !!window.xem.taiSan, null, { timeout: 60_000 });
+    await page.waitForSelector('.db-ts-cay .db-tn', { timeout: 60_000 });
+    const congP8 = dmTs.taiSan.find(m => m.b === 'thoat-mua' && m.t === 'CongNgang_So11');
+    check(!!congP8, `P.8 danh mục có CongNgang_So11 (${congP8?.k})`);
+    /** Dấu chọn hiện hành: tên các con của nhóm _tai-san-chon (theo cây), có vẽ xuyên không, nhãn độ sâu. */
+    const dauP8 = () => page.evaluate(() => {
+      const g = window.xem.stage.scene.getObjectByName('_tai-san-chon');
+      const ten = [], xuyen = [];
+      g?.traverse(o => { if (o !== g && o.name) ten.push(o.name); if (o.isMesh) xuyen.push(o.material.depthTest === false && o.renderOrder >= 9); });
+      const nh = document.querySelector('.xm-nhan--sau');
+      return { co: !!g, ten, xuyen: xuyen.length > 0 && xuyen.every(Boolean), nhan: nh && !nh.classList.contains('is-an') ? nh.textContent : null };
+    });
+    /** Chụp ảnh P.8: SwiftShader đôi khi treo lần chụp (không ra khung) — thử tối đa 3 lần × 90 s, ghi trạng thái khung khi treo. */
+    const chupP8 = async ten => {
+      for (let lan = 1; lan <= 3; lan++) {
+        const n0 = await page.evaluate(() => window.xem.soKhung);
+        try { await page.screenshot({ path: path.join(OUT, ten), timeout: 90_000 }); return true; } catch (e) {
+          const n1 = await page.evaluate(() => ({ n: window.xem.soKhung, an: document.visibilityState, dung: window.xem.stage.dangTamDung }));
+          console.log(`  · chụp ${ten} lần ${lan} treo 90 s: soKhung ${n0} → ${n1.n}, ${n1.an}, tạm dừng ${n1.dung}`);
+          await settle(page, 4);
+        }
+      }
+      return false;
+    };
+    if (congP8) {
+      const bam = await page.evaluate(async k => {
+        const nut = ten => [...document.querySelectorAll('.db-ts-cay .db-tn')].find(e => e.querySelector('.db-tn__ten')?.textContent === ten);
+        nut('Thoát nước mưa')?.click();
+        await new Promise(r => requestAnimationFrame(r));
+        nut('Cống')?.click();
+        await new Promise(r => requestAnimationFrame(r));
+        const la = nut('CongNgang_So11');
+        if (!la) return null;
+        const t0 = performance.now();
+        la.click();
+        // chờ thẻ bằng MutationObserver (không phụ thuộc khung hình), ghi lúc đó camera còn đang bay không
+        await new Promise(r => { if (document.querySelector('.db-ts')) r(); else { const mo = new MutationObserver(() => { if (document.querySelector('.db-ts')) { mo.disconnect(); r(); } }); mo.observe(document.body, { childList: true, subtree: true }); } });
+        return { ms: performance.now() - t0, bay: !!window.xem.stage._fly, khoa: window.xem.cauNoi.get().doiTuongChon?.khoa };
+      }, congP8.k);
+      check(!!bam && bam.ms < 300 && bam.bay && bam.khoa === congP8.k,
+        `P.8 bấm dòng CongNgang_So11 trong cây → .db-ts sau ${bam?.ms?.toFixed(0)} ms (< 300), camera còn đang bay ${bam?.bay}, khoa ${bam?.khoa}`);
+      await page.waitForFunction(() => !window.xem.stage._fly, null, { timeout: 30_000 });
+      await choThe(congP8.k);
+      await page.waitForFunction(() => !!document.querySelector('.xm-nhan--sau:not(.is-an)'), null, { timeout: 30_000 }).catch(() => {});
+      const d8 = await dauP8();
+      const soTru = d8.ten.filter(t => t === '_tru').length;
+      check(d8.co && soTru >= 5 && d8.ten.includes('_coc') && d8.xuyen && /^sâu \d+,\d m$/.test(d8.nhan ?? ''),
+        `P.8 cống: nhóm _tai-san-chon có ${soTru} trụ + cọc, vẽ xuyên (depthTest false) ${d8.xuyen}, nhãn "${d8.nhan}"`);
+      // cọc: đầu trên đúng mặt đất (caoDoGoc → y cảnh 0 vì tuyến không có zMat)
+      const coc = await page.evaluate(() => {
+        const g = window.xem.stage.scene.getObjectByName('_tai-san-chon');
+        const l = g.children.find(o => o.name === '_coc' && o.isLine);
+        const a = l.geometry.attributes.position;
+        return [a.getY(0), a.getY(1)];
+      });
+      check(Math.abs(coc[1]) < 0.01 && coc[0] < coc[1], `P.8 cọc: đầu trên y ${coc[1].toFixed(2)} (mặt đất = 0), đầu dưới y ${coc[0].toFixed(2)}`);
+      check(await page.evaluate(() => !!document.querySelector('.db-ts__ngam')), 'P.8 thẻ cống có nút "Xem dưới đất"');
+      await nghi();
+      check(await chupP8('ngam-cong-3d.png'), 'P.8 chụp ngam-cong-3d.png');
+      // nút "Xem dưới đất": chế độ Ngầm, lớp ngam-thoat-mua nạp, lựa chọn giữ
+      await page.evaluate(() => document.querySelector('.db-ts__ngam').click());
+      await page.waitForFunction(() => window.xem.cauNoi.get().cheDoNhin === 'ngam' && !!window.xem.tiles['ngam-thoat-mua'], null, { timeout: 30_000 }).catch(() => {});
+      await page.waitForFunction(() => !window.xem.stage._fly, null, { timeout: 30_000 });
+      await nghi();
+      const n8 = await page.evaluate(() => {
+        const t = window.xem.cauNoi.get(), l = window.xem.tiles['ngam-thoat-mua'];
+        let mo = 0; l?.forEachLoadedModel(() => { mo++; });
+        return { cd: t.cheDoNhin, lop: t.lopNgam['thoat-mua'], mo, khoa: t.doiTuongChon?.khoa, nut: !!document.querySelector('.db-ts__ngam') };
+      });
+      const d8n = await dauP8();
+      check(n8.cd === 'ngam' && n8.lop === true && n8.mo > 0 && n8.khoa === congP8.k,
+        `P.8 "Xem dưới đất" → cheDoNhin ${n8.cd}, lớp ngam-thoat-mua nạp ${n8.mo} mô hình, doiTuongChon.khoa giữ (${n8.khoa})`);
+      check(d8n.co && d8n.ten.includes('_tru') && !n8.nut, `P.8 ở Ngầm: dấu chọn còn (${d8n.ten.length} phần), nút "Xem dưới đất" ẩn`);
+      check(await chupP8('ngam-cong-ngam.png'), 'P.8 chụp ngam-cong-ngam.png');
+      await page.evaluate(() => window.xem.cauNoi.lenh.datCheDoNhin('3d'));
+      await page.waitForFunction(() => window.xem.cauNoi.get().cheDoNhin === '3d', null, { timeout: 30_000 });
+    }
+    // hố ga chìm (đỉnh hộp thấp hơn mặt đất > 0,3 m): hộp nhìn xuyên + nhãn sâu; bỏ chọn → nhãn ẩn
+    const ctTm = await fetch(`${base}/3d/songkhoai/tai-san/chi-tiet-thoat-mua.json`).then(r => r.json());
+    const hgP8 = dmTs.taiSan.find(m => m.b === 'thoat-mua' && m.l === 'ho-ga' && Number.isFinite(ctTm[m.k]?.zMat) && m.v[2] + ctTm[m.k].kt[2] < ctTm[m.k].zMat - 0.3);
+    check(!!hgP8, `P.8 có hố ga thoát mưa chìm (${hgP8?.k})`);
+    if (hgP8) {
+      await page.evaluate(k => window.xem.cauNoi.lenh.bayToiTaiSan(k), hgP8.k);
+      await choThe(hgP8.k);
+      await page.waitForFunction(() => !!window.xem.stage.scene.getObjectByName('_tai-san-chon')?.getObjectByName('_hop') && !!document.querySelector('.xm-nhan--sau:not(.is-an)'), null, { timeout: 30_000 }).catch(() => {});
+      const dh = await dauP8();
+      check(dh.ten.includes('_hop') && dh.ten.includes('_coc') && dh.xuyen && /^sâu \d+,\d m$/.test(dh.nhan ?? ''), `P.8 hố ga ${hgP8.k}: hộp + cọc vẽ xuyên ${dh.xuyen}, nhãn "${dh.nhan}"`);
+      await boChonP();
+      check(await page.evaluate(() => !document.querySelector('.xm-nhan--sau:not(.is-an)') && !window.xem.stage.scene.getObjectByName('_tai-san-chon')), 'P.8 bỏ chọn → không dấu chọn, nhãn độ sâu ẩn');
+    }
+    await page.close();
+
     // ---- P.6: bản dựng cũ (v47: không có tai-san/, bim/) ----
     const REV_CU = 47;
     const vCu = path.join(DATA, 'tiles/songkhoai', `v${REV_CU}`);

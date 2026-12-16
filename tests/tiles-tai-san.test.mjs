@@ -184,6 +184,29 @@ test('lapDanhMuc: chiTiet theo bộ môn — thông số, hồ sơ đầy đủ,
   assert.ok(!chiTiet['cap-nuoc']['ifc:' + co.ma]);
 });
 
+test('lapDanhMuc: chiTiet tuyến có truc (mỗi đoạn #n một mảng đỉnh, 0,01 m) + banKinh lớn nhất; danh mục không có truc / banKinh', () => {
+  const { danhMuc, chiTiet } = lap();
+  const x = chiTiet['cap-nuoc']['ifc:X'];
+  // đoạn theo thứ tự #n tăng dần (đầu vào ong2 trước ong1)
+  assert.deepEqual(x.truc, [[[0, 0, 1.2], [12, 0, 1.2]], [[12, 0, 1.2], [20.5, 0, 1.1]]]);
+  assert.equal(x.banKinh, 0.11);
+  const m = theoK(danhMuc, 'ifc:X');
+  assert.ok(!('truc' in m) && !('banKinh' in m), 'danh mục gọn');
+  for (const mm of danhMuc.taiSan) assert.ok(!('truc' in mm), mm.k);
+  // làm tròn 0,01 m; đoạn trục hỏng bị bỏ; banKinh = lớn nhất
+  const ht = haTang();
+  ht['thoat-mua'].doiTuong.push(
+    { ...ong1, ma: 'C#1', loai: 'cong', khoaLoai: 'thoat-mua/C', truc: [[1.234, 2.345, -0.4567], [5.001, 2.349, -0.4]], banKinh: 1.626 },
+    { ...ong1, ma: 'C#2', loai: 'cong', khoaLoai: 'thoat-mua/C', truc: [[5, 2, -0.4], [9, 2, -0.5]], banKinh: 1.7853 },
+    { ...ong1, ma: 'C#3', loai: 'cong', khoaLoai: 'thoat-mua/C', truc: null, banKinh: 9 },
+  );
+  const c = lap({ haTang: ht }).chiTiet['thoat-mua']['ifc:C'];
+  assert.deepEqual(c.truc, [[[1.23, 2.35, -0.46], [5, 2.35, -0.4]], [[5, 2, -0.4], [9, 2, -0.5]]]);
+  assert.equal(c.banKinh, 1.79);
+  // điểm không có truc
+  assert.ok(!('truc' in chiTiet['cap-nuoc']['ifc:' + van.ma]) && !('banKinh' in chiTiet['cap-nuoc']['ifc:' + van.ma]));
+});
+
 test('lapDanhMuc: lô từ bảng công trình đặc biệt — bim /mo-hinh/, cd chỗ đặt, v = tâm lô, chỉ dòng có mẫu trong thư viện', () => {
   const { danhMuc, chiTiet } = lap();
   const lo = theoK(danhMuc, 'lo:HT-08');

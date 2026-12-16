@@ -88,9 +88,10 @@ test('tài sản: mặc định taiSan null, bimMo null', () => {
   assert.equal(t.bimMo, null);
 });
 
-test('sáu lệnh tài sản chưa đăng ký: mặc định không ném', async () => {
+test('bảy lệnh tài sản chưa đăng ký: mặc định không ném', async () => {
   const cn = taoCauNoi();
-  for (const ten of ['chiTietTaiSan', 'danhMucTaiSan', 'bayToiTaiSan', 'chonTaiSan', 'moBim', 'dongBim']) assert.equal(typeof cn.lenh[ten], 'function', ten);
+  for (const ten of ['chiTietTaiSan', 'danhMucTaiSan', 'bayToiTaiSan', 'chonTaiSan', 'xemDuoiDat', 'moBim', 'dongBim']) assert.equal(typeof cn.lenh[ten], 'function', ten);
+  assert.equal(await cn.lenh.xemDuoiDat('ifc:X'), false);
   assert.equal(await cn.lenh.chiTietTaiSan('ifc:X'), null);
   assert.equal(cn.lenh.danhMucTaiSan(), null);
   assert.equal(await cn.lenh.bayToiTaiSan('ifc:X'), false);

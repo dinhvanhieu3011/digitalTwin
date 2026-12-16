@@ -98,6 +98,93 @@ export function diemBay(muc) {
   return Array.isArray(v) && so(v[0]) != null && so(v[1]) != null ? [v[0], v[1]] : null;
 }
 
+// ---- đối tượng ngầm: dấu chọn nhìn xuyên, cọc + nhãn độ sâu ----
+/** Đỉnh hộp thấp hơn mặt đất quá mức này (m) mới coi là điểm ngầm (hố ga nắp ngang mặt đất vẫn là nổi). */
+export const NGUONG_NGAM = 0.3;
+const tuyenCua = muc => !!muc && (muc.d != null || LOAI_TUYEN.has(muc.l));
+const hopLe = ct => Array.isArray(ct?.truc) ? ct.truc.filter(t => Array.isArray(t) && t.length >= 2 && t.every(p => Array.isArray(p) && p.slice(0, 3).every(v => so(v) != null))) : [];
+
+/** Đỉnh hộp (cao độ IFC) của mục điểm: v[2] + kt[2] | null. */
+function dinhHop(muc, ct) {
+  const z = Array.isArray(muc?.v) ? so(muc.v[2]) : null;
+  const h = Array.isArray(ct?.kt) ? so(ct.kt[2]) : null;
+  return z != null && h != null && h >= 0 ? z + h : null;
+}
+
+/**
+ * Mục có nằm dưới đất không: tuyến (ống, cống, ống luồn) luôn ngầm; điểm ngầm khi có `zMat` và đỉnh hộp `v[2] + kt[2]` thấp hơn
+ * `zMat − 0,3` (hố ga chìm, cửa xả, van ngầm). Lô, mặt nước, đèn, cây, chưa có chi tiết → false (giữ dấu chọn cũ).
+ */
+export function laNgam(muc, chiTiet) {
+  if (!muc || muc.k?.startsWith('lo:') || muc.b === 'mat-nuoc') return false;
+  if (tuyenCua(muc)) return true;
+  const mat = so(chiTiet?.zMat), dinh = dinhHop(muc, chiTiet);
+  return mat != null && mat > -9999 && dinh != null && dinh < mat - NGUONG_NGAM;
+}
+
+/** Mặt đất + đỉnh (cao độ IFC) của đối tượng ngầm; tuyến: mặt đất = zMat | caoDoGoc, đỉnh = đáy + 2 × bán kính. */
+function matVaDinh(muc, ct, caoDoGoc) {
+  if (!laNgam(muc, ct)) return null;
+  if (!tuyenCua(muc)) return { mat: ct.zMat, dinh: dinhHop(muc, ct) };
+  const mat = so(ct?.zMat) ?? so(caoDoGoc);
+  const r = so(ct?.banKinh);
+  if (mat == null || r == null || r < 0) return null;
+  let day = so(ct?.caoDoDay);
+  if (day == null || day <= -9999) {
+    const zs = hopLe(ct).flat().map(p => p[2]);
+    if (!zs.length) return null;
+    day = Math.min(...zs) - r;
+  }
+  return { mat, dinh: day + 2 * r };
+}
+
+/** Độ sâu (m) = mặt đất − đỉnh đối tượng ngầm (≥ 0); không ngầm / thiếu số liệu → null. `caoDoGoc` = mặt đất khi tuyến không có zMat. */
+export function doSau(muc, chiTiet, caoDoGoc = null) {
+  const m = matVaDinh(muc, chiTiet, caoDoGoc);
+  return m ? Math.max(0, m.mat - m.dinh) : null;
+}
+
+/** Điểm gần (x, y) nhất trên các đoạn trục → [x, y] | null. */
+function ganNhatTrenTruc(truc, x, y) {
+  let tot = null, dTot = Infinity;
+  for (const t of truc) for (let i = 1; i < t.length; i++) {
+    const [ax, ay] = t[i - 1], [bx, by] = t[i];
+    const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+    const k = L2 > 0 ? Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / L2)) : 0;
+    const px = ax + dx * k, py = ay + dy * k, d = Math.hypot(px - x, py - y);
+    if (d < dTot) { dTot = d; tot = [px, py]; }
+  }
+  return tot;
+}
+
+/**
+ * Cọc đứng của đối tượng ngầm: { x, y (Đông, Bắc), zMat (đầu trên, mặt đất), zDinh (đầu dưới, đỉnh đối tượng; = zMat − doSau) } cao độ
+ * IFC | null. Điểm: tại v; tuyến: điểm trên trục gần `g` nhất (cọc chạm đúng ống, kể cả khi g rơi giữa các đoạn rời).
+ */
+export function cocNgam(muc, chiTiet, caoDoGoc = null) {
+  const m = matVaDinh(muc, chiTiet, caoDoGoc);
+  if (!m) return null;
+  let xy;
+  if (tuyenCua(muc)) {
+    const truc = hopLe(chiTiet);
+    if (!truc.length) return null;
+    const g = Array.isArray(muc.g) && so(muc.g[0]) != null && so(muc.g[1]) != null ? muc.g : truc[0][0];
+    xy = ganNhatTrenTruc(truc, g[0], g[1]);
+  } else xy = [muc.v[0], muc.v[1]];
+  if (!xy) return null;
+  return { x: xy[0], y: xy[1], zMat: m.mat, zDinh: Math.min(m.mat, m.dinh) };
+}
+
+const fmt1 = new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+/** Nhãn độ sâu 'sâu 0,4 m' | null. */
+export const nhanSau = d => (so(d) == null ? null : `sâu ${fmt1.format(d)} m`);
+
+/** Bộ môn danh mục → mã lớp ngầm (BO_MON của che-do-nhin.js): chiếu sáng nằm trong lớp điện hạ thế; không có lớp → null. */
+export function lopNgamCua(b) {
+  const ma = b === 'chieu-sang' ? 'dien-ha-the' : b;
+  return BO_MON.some(x => x.ma === ma) ? ma : null;
+}
+
 /**
  * Kho tài sản. `danhMuc` = nội dung danh-muc.json; `layChiTiet(boMon)` → object { [khoá]: chiTiet } của bộ môn (bất đồng bộ).
  */

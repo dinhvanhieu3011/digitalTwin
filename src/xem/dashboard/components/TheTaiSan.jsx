@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import Panel from './Panel.jsx';
 import { BO_MON } from '../../che-do-nhin.js';
-import { khoaCua, bimCua, noiDungThe } from '../../tai-san.js';
+import { khoaCua, bimCua, noiDungThe, laNgam } from '../../tai-san.js';
 
 const MAU_BO_MON = {
   ...Object.fromEntries(BO_MON.map((b) => [b.ma, b.mau])),
@@ -13,8 +13,9 @@ const NGAY_RE = /^\d{2}\/\d{2}\/\d{4}$/; // dòng lịch sử bảo trì của n
  * Thẻ tài sản của đối tượng đang chọn (cột đèn, cây, kênh / hồ, công trình lớn, thiết bị / ống hạ tầng). `kieu 'noi'`: panel nổi cạnh
  * bảng phải; `'panel'`: nhúng trong màn Tài sản (vị trí theo `style`). Hiện khi đối tượng có khoá hồ sơ (hoặc là hàng hạ tầng).
  * Bản dựng chưa có hồ sơ tài sản (chiTietTaiSan → null): thẻ dựng từ hàng thuộc tính của tile, nút BIM tắt.
+ * Đối tượng ngầm (tuyến; điểm chìm dưới mặt đất — laNgam) khi chưa ở chế độ Ngầm: thêm nút "Xem dưới đất".
  */
-export default function TheTaiSan({ cauNoi, doiTuongChon, kieu = 'noi', style }) {
+export default function TheTaiSan({ cauNoi, doiTuongChon, cheDoNhin = '3d', kieu = 'noi', style }) {
   const k = khoaCua(doiTuongChon);
   const hien = !!k || doiTuongChon?.cls === 'ha_tang';
   const xy = doiTuongChon?.xy;
@@ -33,6 +34,7 @@ export default function TheTaiSan({ cauNoi, doiTuongChon, kieu = 'noi', style })
     : noiDungThe({ muc: null, row: doiTuongChon.row });
   const bim = hs ? hs.bim : bimCua(null);
   const mau = MAU_BO_MON[hs?.muc?.b ?? doiTuongChon.row?.bo_mon] ?? '#8E949C';
+  const duoiDat = !!hs && cheDoNhin !== 'ngam' && laNgam(hs.muc, hs.chiTiet);
   const lop = `db-ts db-ts--${kieu === 'panel' ? 'panel' : 'noi'}`;
   return (
     <Panel style={style} className={lop} tieuDe="Thông tin tài sản">
@@ -89,6 +91,11 @@ export default function TheTaiSan({ cauNoi, doiTuongChon, kieu = 'noi', style })
         >
           Xem mô hình BIM
         </button>
+        {duoiDat ? (
+          <button type="button" className="db-nut db-ts__ngam" title="Sang chế độ Ngầm, bật lớp hạ tầng của bộ môn, nhìn chếch thấp tới đối tượng" onClick={() => { Promise.resolve(cauNoi.lenh.xemDuoiDat(k)).catch(() => {}); }}>
+            Xem dưới đất
+          </button>
+        ) : null}
       </div>
     </Panel>
   );
