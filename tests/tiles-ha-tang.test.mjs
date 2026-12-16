@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { NodeIO, Logger } from '@gltf-transform/core';
+import { NodeIO, Logger, Document } from '@gltf-transform/core';
+import { addBox, toGlb } from './helpers/make-glb.mjs';
 import { KHRMeshQuantization, EXTMeshoptCompression, EXTMeshGPUInstancing, EXTMeshFeatures, EXTStructuralMetadata } from '@gltf-transform/extensions';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { hinhTru, hinhKhoi, buildHaTangLayers, LOAI_NOI, LOAI_BO, HA_TANG_FEATURES, DOAN_TOI_DA } from '../server/tiles/layer-ha-tang.mjs';
@@ -146,7 +147,7 @@ async function docLop(dir) {
       for (const p of mesh.listPrimitives()) {
         const a = p.getAttribute('_FEATURE_ID_0');
         for (let i = 0; i < a.getCount(); i++) ids.add(a.getScalar(i));
-        tg += p.getAttribute('POSITION').getCount() / 3;
+        tg += (p.getIndices()?.getCount() ?? p.getAttribute('POSITION').getCount()) / 3; // bộ ghi hàn đỉnh → đếm theo chỉ số
         mats.add(p.getMaterial().getName());
         const pos = p.getAttribute('POSITION');
         for (let i = 0; i < pos.getCount(); i++) {
@@ -281,6 +282,57 @@ test('cùng đầu vào → cùng byte ra', async () => {
   }
 });
 
+// ---- cống hộp theo hình IFC thật (hinhCong: napHinhCong) ----
+/** Hình giả của cống hộp: hộp 4 × 3 × 20 (12 tam giác, toạ độ cảnh) tâm đáy (Đông x, Bắc y), đáy y cảnh −3. */
+function hinhGia(x, y) {
+  const t = hinhKhoi({ vt: [x, y, -0.9], kt: [4, 20, 3], xoay: 0 }, 2.1);
+  return { tamGiac: t, x, y, soTamGiac: t.length / 9, goc: 12 };
+}
+const congHop = (ma, extra = {}) => ong(ma, { loai: 'cong', tenLoai: 'CongNgang_So11', dn: 3252, vatLieu: 'BTCT', banKinh: 1.6, ...extra });
+
+test('cống hộp có hình IFC (hinhCong): mọi đoạn #n bỏ trụ, một hình GLB cùng fIndex / hàng của mã gốc; stats.hinhIfc', async () => {
+  const ht = { 'thoat-mua': doc(
+    congHop('CH#1', { truc: [[100, 50, 0.1], [106, 58, 0.2]], dai: 10 }), congHop('CH#2', { truc: [[98, 45, 0.1], [104, 44, 0.2]], dai: 6 }),
+    ong('O1', { loai: 'cong', tenLoai: 'Cong:D1000', dn: 1000 }),
+  ) };
+  const { layers, stats } = await build(ht, { hinhCong: new Map([['CH', hinhGia(101, 50)]]) });
+  const gs = await docLop(layers['ngam-thoat-mua'].dir);
+  assert.equal(gs.length, 1);
+  const g = gs[0];
+  const rows = g.rows;
+  assert.deepEqual(rows.map(r => r.ma).sort(), ['CH', 'O1']);
+  const ch = rows.find(r => r.ma === 'CH');
+  assert.equal(ch.loai, 'cong'); assert.equal(ch.ten_loai, 'CongNgang_So11'); assert.equal(ch.dn, 3252);
+  assert.ok(Math.abs(ch.chieu_dai - 16) < 1e-4, 'chiều dài cộng dồn mọi đoạn như cũ');
+  // 12 tam giác hình IFC + 32 tam giác trụ của O1 (không còn 2 × 32 trụ của CH)
+  assert.equal(g.tg, 12 + 32);
+  assert.equal(stats.theoLop['ngam-thoat-mua'], 12 + 32);
+  assert.equal(stats.hinhIfc, 1);
+  // hình đặt đúng chỗ: đỉnh nằm trong hộp của hinhGia (Đông 99–103, Bắc 40–60, y −3 … 0)
+  const xs = g.pos.map(p => p[0]), ys = g.pos.map(p => p[1]);
+  assert.ok(Math.min(...ys) < -2.9 && Math.min(...ys) > -3.1, String(Math.min(...ys)));
+  assert.ok(Math.min(...xs) < 99.1, 'có đỉnh của hình IFC');
+});
+
+test('cống hộp không có hình (thiếu trong hinhCong / không truyền) → trụ như cũ; Cong:D… luôn là trụ', async () => {
+  const ht = () => ({ 'thoat-mua': doc(congHop('CH#1'), congHop('CH#2', { truc: [[30, 20, 1], [40, 20, 1]] }), ong('D1', { loai: 'cong', tenLoai: 'Cong:D1000', dn: 1000 })) });
+  const a = await build(ht());
+  assert.equal(a.stats.theoLop['ngam-thoat-mua'], 3 * 32);
+  assert.equal(a.stats.hinhIfc, 0);
+  const b = await build(ht(), { hinhCong: new Map([['KHAC', hinhGia(0, 0)], ['D1', hinhGia(16, 20)]]) });
+  assert.equal(b.stats.theoLop['ngam-thoat-mua'], 3 * 32, 'Cong:D1000 có cỡ DN → trụ dù có hình');
+  assert.equal(b.stats.hinhIfc, 0);
+});
+
+test('cống hộp hình IFC ở lớp qh-: vật liệu ngam-qh, neo theo tâm hình', async () => {
+  const { layers } = await build({ 'thoat-mua': doc(congHop('Q#1', { trangThai: 'chua-lam' })) }, { hinhCong: new Map([['Q', hinhGia(500, 300)]]) });
+  const [g] = await docLop(layers['qh-thoat-mua'].dir);
+  assert.deepEqual(g.mats, ['ngam-qh']);
+  assert.equal(g.tg, 12);
+  const b = layers['qh-thoat-mua'].box;
+  assert.ok(b.min[0] > 497 && b.max[0] < 503, JSON.stringify(b));
+});
+
 // ---- publish.mjs ----
 const ok = async () => ({ errors: [], warnings: [] });
 async function project({ haTang = null, mang = null } = {}) {
@@ -332,6 +384,27 @@ test('có ha-tang: meta.haTang liệt kê lớp, mang/<bo-mon>.json được ch�
   assert.equal((await readJson(path.join(r.dir, 'ngam-cap-nuoc', 'tileset.json'))).root.transform.length, 16);
   assert.ok(Object.keys(meta.dauVao).some(k => k.endsWith('ifc/ha-tang/cap-nuoc.json')));
   assert.ok(Object.keys(meta.dauVao).some(k => k.endsWith('ifc/ha-tang/mang-cap-nuoc.json')));
+});
+
+test('publish: bim/danh-muc.json phanTu + GLB thô → cống hộp ở lớp ngầm là hình IFC (meta.haTang.stats.hinhIfc), GLB phần tử nén vẫn ở bim/phan-tu', async () => {
+  const root = await project({ haTang: { 'thoat-mua': { doiTuong: [congHop('CH#1', { truc: [[10, 20, 0.1], [22, 20, 0.1]] }), congHop('CH#2', { truc: [[10, 24, 0.1], [22, 24, 0.1]] }), congHop('KO#1', { truc: [[40, 20, 0.1], [50, 20, 0.1]] })] } } });
+  const bim = path.join(root, 'du-an', 'mau', 'bim');
+  await fs.mkdir(path.join(bim, 'phan-tu'), { recursive: true });
+  const d = new Document(); d.setLogger(new Logger(Logger.Verbosity.SILENT));
+  d.createScene('s').addChild(d.createNode('Phần 1').setMesh(addBox(d, d.createBuffer(), [12, 3.3, 8])).setTranslation([-6, 0, -4]));
+  await fs.writeFile(path.join(bim, 'phan-tu', 'thoat-mua--ch-1.glb'), await toGlb(d));
+  // KO: tệp thiếu → giữ trụ
+  await fs.writeFile(path.join(bim, 'danh-muc.json'), JSON.stringify({ loai: {}, loi: [], phanTu: {
+    'ifc:CH': { tep: 'thoat-mua--ch-1.glb', goc: [16, 22, -1.6], kt: [12, 3.3, 8] }, 'ifc:KO': { tep: 'thoat-mua--ko-1.glb', goc: [45, 20, -1.6] },
+  } }));
+  const r = await buildProject({ engineBuildings: true, dataRoot: root, duAn: 'mau', validate: ok });
+  assert.equal(r.loi, undefined, r.loi);
+  const meta = await readJson(path.join(r.dir, 'meta.json'));
+  assert.equal(meta.haTang.stats.hinhIfc, 1);
+  assert.equal(meta.haTang.stats.theoLop['ngam-thoat-mua'], 12 + 32, 'hộp IFC 12 tam giác + trụ của KO');
+  assert.ok(await exists(path.join(r.dir, 'bim', 'phan-tu', 'thoat-mua--ch-1.glb')), 'khung BIM / dấu chọn vẫn có GLB đầy đủ');
+  const rows = (await docLop(path.join(r.dir, 'ngam-thoat-mua'))).flatMap(g => g.rows).map(x => x.ma).sort();
+  assert.deepEqual(rows, ['CH', 'KO']);
 });
 
 test('ha-tang hỏng → lần dựng thất bại, nêu tên file, không công bố', async () => {

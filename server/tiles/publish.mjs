@@ -17,7 +17,8 @@ import { lapNhan } from './nhan.mjs';
 import { buildHaTangLayers } from './layer-ha-tang.mjs';
 import { cayDenIfcSources, demCayDenIfc } from './layer-cay-den-ifc.mjs';
 import { enuToEcef, ellipsoidHeight } from './georef.mjs';
-import { dungTaiSan } from './tai-san.mjs';
+import { dungTaiSan, docBimDm } from './tai-san.mjs';
+import { napHinhCong } from './hinh-cong-ifc.mjs';
 import { DANG_DUNG, inputMtimes, writeJsonAtomic } from './io.mjs';
 
 export { DANG_DUNG, inputMtimes, writeJsonAtomic };
@@ -289,8 +290,12 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
     await fs.writeFile(path.join(tmp, 'hien-trang-lo.json'), JSON.stringify(hienTrangLo));
     log(`hiện trạng lô: ${Object.keys(hienTrangLo).length}`);
     let haTang = null;
+    // bim/danh-muc.json đọc một lần: hình cống hộp của lớp ngầm (GLB phần tử thô, tối giản) + hồ sơ tài sản (GLB nén của bản dựng)
+    const bimDm = haTangDoc ? await docBimDm(dataRoot, duAn) : null;
     if (haTangDoc) {
-      const ht = await buildHaTangLayers(haTangDoc, { outDir: tmp, caoDoGoc });
+      const hc = bimDm?.phanTu ? await napHinhCong({ bimDir: path.join(dataRoot, 'du-an', duAn, 'bim'), phanTu: bimDm.phanTu, caoDoGoc }) : null;
+      for (const l of hc?.loi ?? []) log(`hình cống IFC: bỏ ${l.khoa} — ${l.loi} (giữ trụ)`);
+      const ht = await buildHaTangLayers(haTangDoc, { outDir: tmp, caoDoGoc, hinhCong: hc?.hinh ?? null });
       Object.assign(layers, ht.layers);
       // đồ thị mạng chép nguyên văn: <bản>/mang/<bộ môn>.json (máy chủ phục vụ mọi file dưới v<rev>)
       const mang = [];
@@ -304,10 +309,10 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
       // boMon / quyHoach: mã bộ môn có lớp ngam-<mã> / qh-<mã> (thiet-bi, qh-thiet-bi không thuộc bộ môn nào, tên cố định)
       const co = tien => Object.keys(ht.layers).filter(l => l.startsWith(tien) && l !== `${tien}thiet-bi`).map(l => l.slice(tien.length));
       haTang = { boMon: co('ngam-'), quyHoach: co('qh-'), mang, stats: ht.stats };
-      log(`hạ tầng ngầm: ${Object.keys(ht.layers).length} lớp, ${ht.stats.tamGiac} tam giác, bỏ qua ${ht.stats.boQua}`);
+      log(`hạ tầng ngầm: ${Object.keys(ht.layers).length} lớp, ${ht.stats.tamGiac} tam giác, bỏ qua ${ht.stats.boQua}; cống hộp theo hình IFC ${ht.stats.hinhIfc}`);
     }
     // hồ sơ tài sản: <bản>/tai-san/*.json + <bản>/bim/*.glb; không có ifc/ha-tang → null, không ghi gì. "Hôm nay" = ngày dựng.
-    const taiSan = await dungTaiSan({ dataRoot, duAn, outDir: tmp, haTang: haTangDoc, bang: bangCt, canh, proj, ngayDung, log });
+    const taiSan = await dungTaiSan({ dataRoot, duAn, outDir: tmp, haTang: haTangDoc, bang: bangCt, canh, proj, ngayDung, bimDm, log });
     if (!Object.keys(layers).length) throw new Error('không lớp nào có đối tượng');
 
     // transform ENU→ECEF ở gốc từng lớp

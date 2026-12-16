@@ -355,19 +355,29 @@ async function docJsonTuyChon(file, ten) {
 }
 
 /**
+ * Đọc `data/du-an/<duAn>/bim/danh-muc.json` (scripts/ifc/xuat_bim.py). Không có → null; không phải JSON / thiếu `loai` → Error.
+ * publish.mjs đọc một lần, dùng chung cho lớp ngầm (hình cống hộp) và dungTaiSan.
+ */
+export async function docBimDm(dataRoot, duAn) {
+  const bimDm = await docJsonTuyChon(path.join(dataRoot, 'du-an', duAn, 'bim', 'danh-muc.json'), 'bim/danh-muc.json');
+  if (bimDm !== null && (typeof bimDm !== 'object' || Array.isArray(bimDm) || typeof bimDm.loai !== 'object' || bimDm.loai === null || Array.isArray(bimDm.loai))) {
+    throw new Error('bim/danh-muc.json: cần { loai: { <khoá loại>: { tep } } }');
+  }
+  return bimDm;
+}
+
+/**
  * Ghi hồ sơ tài sản vào bản dựng `outDir`: tai-san/danh-muc.json, tai-san/chi-tiet-<bộ môn>.json, bim/*.glb (khi dự án có
  * bim/danh-muc.json). Không có `haTang` → null, không ghi gì. `homNay` = ngày dựng theo giờ Việt Nam (ngayVietNam(ngayDung)).
+ * `bimDm`: danh mục đã đọc (docBimDm; null = không có); bỏ trống (undefined) → tự đọc.
  * → meta.taiSan = { homNay, diem, tuyen, kmTuyen, lo, bim: { tep, bytes, loi } }.
  */
-export async function dungTaiSan({ dataRoot, duAn, outDir, haTang, bang, canh, proj, ngayDung, log = () => {} }) {
+export async function dungTaiSan({ dataRoot, duAn, outDir, haTang, bang, canh, proj, ngayDung, bimDm, log = () => {} }) {
   if (!haTang) return null;
   const dir = path.join(dataRoot, 'du-an', duAn);
   const homNay = ngayVietNam(ngayDung);
   const chuKy = docChuKy(await docJsonTuyChon(path.join(dir, 'chu-ky-bao-tri.json'), 'chu-ky-bao-tri.json'));
-  const bimDm = await docJsonTuyChon(path.join(dir, 'bim', 'danh-muc.json'), 'bim/danh-muc.json');
-  if (bimDm !== null && (typeof bimDm !== 'object' || Array.isArray(bimDm) || typeof bimDm.loai !== 'object' || bimDm.loai === null || Array.isArray(bimDm.loai))) {
-    throw new Error('bim/danh-muc.json: cần { loai: { <khoá loại>: { tep } } }');
-  }
+  if (bimDm === undefined) bimDm = await docBimDm(dataRoot, duAn);
   const bim = bimDm ? await nenBim({ srcDir: path.join(dir, 'bim'), outDir: path.join(outDir, 'bim'), bimDm }) : { tep: new Map(), phanTu: new Map(), bytes: 0, loi: [] };
   for (const l of bim.loi) log(`bim: bỏ ${l.khoa} — ${l.loi}`);
 

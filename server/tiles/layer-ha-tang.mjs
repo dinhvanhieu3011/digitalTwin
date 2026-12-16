@@ -1,6 +1,7 @@
 // Lớp 3D Tiles hạ tầng ngầm từ file trung gian (ha-tang-doc.mjs): `ngam-<bộ môn>` (đã thi công), `qh-<bộ môn>` (đang làm + chưa làm,
 // viewer vẽ mờ), `thiet-bi` / `qh-thiet-bi` (thiết bị nổi trên mặt đất). Hình DỰNG LẠI, không dùng lưới IFC (≈ 30 triệu tam giác):
-// ống / co / cống = hình trụ 8 cạnh theo trục + bán kính, thiết bị = hộp bao theo vt / kt / xoay.
+// ống / co / cống = hình trụ 8 cạnh theo trục + bán kính, thiết bị = hộp bao theo vt / kt / xoay. Riêng cống hộp (loại 'cong', tên loại
+// không có cỡ DN) có GLB phần tử (bim/phan-tu, `hinhCong` = hinh-cong-ifc.mjs napHinhCong): vẽ hình IFC thật đã tối giản thay mọi trụ.
 // Mỗi đối tượng một mã đối tượng (`fIndex` → _FEATURE_ID_0) và một hàng bảng thuộc tính `ha_tang`; các đoạn của một đối tượng
 // (`ma#1`, `ma#2` và các đoạn cắt ≤ 50 m) dùng chung một hàng theo mã gốc. Toạ độ cảnh: x = Đông, y = z − caoDoGoc, z = −Bắc.
 import path from 'node:path';
@@ -94,6 +95,10 @@ export function hinhKhoi(o, caoDoGoc) {
 
 const hh = v => typeof v === 'number' && Number.isFinite(v);
 const goc = ma => String(ma).split('#')[0];
+/** Cỡ DN trong tên loại ('HDPE_DN225', 'Cong:D1000') — cùng mẫu scripts/ifc/ha_tang.py doc_dn. */
+const CO_DN = /(?:DN|D)\s*(\d{2,4})/;
+/** Cống hộp (= scripts/ifc/xuat_bim.py la_cong_phan_tu): loại 'cong' mà tên loại không có cỡ DN — CongNgang_*, Than_Cong*, … */
+export const laCongHop = o => o?.loai === 'cong' && !CO_DN.test(String(o.tenLoai ?? '').normalize('NFC'));
 const dem = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
 
 /** Một đối tượng → các đơn vị dựng (đoạn trụ ≤ DOAN_TOI_DA m, hoặc một hộp). Neo = trung điểm đoạn (Đông, Bắc). */
@@ -126,7 +131,8 @@ function nguon(units, mat, caoDoGoc) {
         let k = idx.get(u.hang);
         if (k === undefined) { k = rows.length; idx.set(u.hang, k); rows.push(u.hang); }
         let t;
-        if (u.kieu === 'tru') {
+        if (u.kieu === 'ifc') t = u.t;
+        else if (u.kieu === 'tru') {
           const cs = p => [p[0], p[2] - caoDoGoc, -p[1]];
           t = hinhTru(cs(u.a), cs(u.b), u.r);
         } else t = hinhKhoi(u.o, caoDoGoc);
@@ -157,12 +163,15 @@ const vatLieu = name => {
  * Phân lớp: loại trong LOAI_BO bỏ; LOAI_NOI → thiet-bi; còn lại ngam-<bộ môn>. `trangThai` 'da-lam' → lớp chính, khác → `qh-` (đang làm,
  * chưa làm). Mỗi lớp lấy hộp bao các neo của chính nó làm `bounds` (đối tượng ngầm không cắt theo ranh khu).
  * `boQua`: trạm bơm là khối nhà (cạnh ngang > TRAM_BOM_LON) + đối tượng hỏng đã bị docHaTang bỏ. Trục dài cắt ≤ DOAN_TOI_DA m.
- * → { layers: { [lớp]: LayerInfo }, stats: { doiTuong (số hàng bảng), tamGiac, boQua, theoLop: { [lớp]: tamGiac } } }
+ * `hinhCong`: Map<GlobalId, { tamGiac (Float32Array cảnh), x, y (neo, Đông / Bắc), soTamGiac }> (napHinhCong) | null — cống hộp (laCongHop)
+ * có hình: mọi đoạn `#n` của mã đó bỏ trụ, một đơn vị hình IFC (lớp của đoạn gặp đầu tiên) cùng hàng bảng; không có → trụ như cũ.
+ * → { layers: { [lớp]: LayerInfo }, stats: { doiTuong (số hàng bảng), tamGiac, boQua, hinhIfc (số cống vẽ theo hình IFC), theoLop: { [lớp]: tamGiac } } }
  */
-export async function buildHaTangLayers(haTang, { outDir, caoDoGoc = 0 } = {}) {
+export async function buildHaTangLayers(haTang, { outDir, caoDoGoc = 0, hinhCong = null } = {}) {
   if (!outDir) throw new TypeError('buildHaTangLayers: thiếu outDir');
   const theoLop = new Map(); // lớp → { units, hangs: Map<mã gốc, hàng> }
   let boQua = 0;
+  const daVeIfc = new Set(); // mã gốc cống hộp đã có đơn vị hình IFC
   const lop = ten => { if (!theoLop.has(ten)) theoLop.set(ten, { units: [], hangs: new Map() }); return theoLop.get(ten); };
   for (const [ma, files] of Object.entries(BO_MON_LOP)) {
     for (const f of files) {
@@ -186,14 +195,19 @@ export async function buildHaTangLayers(haTang, { outDir, caoDoGoc = 0 } = {}) {
         if (!h.vatLieu && typeof o.vatLieu === 'string') h.vatLieu = o.vatLieu;
         if (hh(o.caoDoDay)) h.caoDoDay = h.caoDoDay === THIEU_CAO_DO ? o.caoDoDay : Math.min(h.caoDoDay, o.caoDoDay);
         if (Array.isArray(o.truc) && hh(o.dai)) h.chieuDai = (h.chieuDai === THIEU_DAI ? 0 : h.chieuDai) + o.dai;
-        L.units.push(...donVi(o, MAU_BO_MON[ma], h));
+        const hinh = laCongHop(o) ? hinhCong?.get(g) : null;
+        if (!hinh) L.units.push(...donVi(o, MAU_BO_MON[ma], h));
+        else if (!daVeIfc.has(g)) {
+          daVeIfc.add(g);
+          L.units.push({ x: hinh.x, y: hinh.y, kieu: 'ifc', t: hinh.tamGiac, mau: MAU_BO_MON[ma], hang: h, tamGiac: hinh.soTamGiac });
+        }
       }
     }
   }
   const mats = { ngam: vatLieu('ngam'), 'ngam-qh': vatLieu('ngam-qh') };
   const thuTu = [...Object.keys(BO_MON_LOP).map(m => `ngam-${m}`), ...Object.keys(BO_MON_LOP).map(m => `qh-${m}`), 'thiet-bi', 'qh-thiet-bi'];
   const layers = {};
-  const stats = { doiTuong: 0, tamGiac: 0, boQua, theoLop: {} };
+  const stats = { doiTuong: 0, tamGiac: 0, boQua, hinhIfc: daVeIfc.size, theoLop: {} };
   for (const ten of thuTu) {
     const L = theoLop.get(ten);
     if (!L?.units.length) continue;
