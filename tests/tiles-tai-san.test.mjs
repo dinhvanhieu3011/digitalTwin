@@ -207,6 +207,32 @@ test('lapDanhMuc: chiTiet tuyến có truc (mỗi đoạn #n một mảng đỉn
   assert.ok(!('truc' in chiTiet['cap-nuoc']['ifc:' + van.ma]) && !('banKinh' in chiTiet['cap-nuoc']['ifc:' + van.ma]));
 });
 
+test('lapDanhMuc: chiTiet tuyến có zMat của đoạn gần điểm giữa g nhất; không đoạn nào có zMat → vắng', () => {
+  const ht = haTang();
+  // X#1 (0..12) trung điểm 6, X#2 (12..20,5) trung điểm 16,25; g = 10,25 → gần X#1 hơn
+  ht['cap-nuoc'].doiTuong = [van, { ...ong1, zMat: 2.6 }, { ...ong2, zMat: 3.4 }];
+  assert.equal(lap({ haTang: ht }).chiTiet['cap-nuoc']['ifc:X'].zMat, 2.6);
+  // g nằm trên đoạn X#2 → zMat của X#2
+  ht['cap-nuoc'].doiTuong = [van, { ...ong1, truc: [[0, 0, 1], [2, 0, 1]], dai: 2, zMat: 2.6 }, { ...ong2, zMat: 3.4 }];
+  assert.equal(lap({ haTang: ht }).chiTiet['cap-nuoc']['ifc:X'].zMat, 3.4);
+  // một đoạn thiếu zMat → lấy đoạn còn lại
+  ht['cap-nuoc'].doiTuong = [van, ong1, { ...ong2, zMat: 3.4 }];
+  assert.equal(lap({ haTang: ht }).chiTiet['cap-nuoc']['ifc:X'].zMat, 3.4);
+  assert.ok(!('zMat' in lap().chiTiet['cap-nuoc']['ifc:X']));
+});
+
+test('lapDanhMuc: cống có GLB phần tử — mục có bim "phan-tu/<tệp>", chiTiet có bimGoc; loại điểm / cống không có → không', () => {
+  const ht = haTang();
+  const cong = { ...ong1, ma: 'CN#1', loai: 'cong', tenLoai: 'CongNgang_So11', khoaLoai: 'thoat-mua/CongNgang_So11', dn: 3252 };
+  ht['thoat-mua'].doiTuong.push(cong, { ...cong, ma: 'CN#2' }, { ...cong, ma: 'CK', tenLoai: 'Cong:D1000' });
+  const ptDm = new Map([['ifc:CN', { tep: 'thoat-mua--congngang-so11-1.glb', goc: [1.234, 2.345, -1.56] }]]);
+  const { danhMuc, chiTiet } = lap({ haTang: ht, phanTuDm: ptDm });
+  assert.equal(theoK(danhMuc, 'ifc:CN').bim, 'phan-tu/thoat-mua--congngang-so11-1.glb');
+  assert.deepEqual(chiTiet['thoat-mua']['ifc:CN'].bimGoc, [1.234, 2.345, -1.56]);
+  assert.ok(!('bim' in theoK(danhMuc, 'ifc:CK')) && !('bimGoc' in chiTiet['thoat-mua']['ifc:CK']));
+  assert.ok(!('bimGoc' in chiTiet['thoat-mua']['ifc:' + hoGa.ma]));
+});
+
 test('lapDanhMuc: lô từ bảng công trình đặc biệt — bim /mo-hinh/, cd chỗ đặt, v = tâm lô, chỉ dòng có mẫu trong thư viện', () => {
   const { danhMuc, chiTiet } = lap();
   const lo = theoK(danhMuc, 'lo:HT-08');
@@ -366,6 +392,26 @@ test('nenBim: quá toiDaTep → giản lược theo nấc cho tới khi vừa; v
   assert.deepEqual(r3.loi.map(l => l.khoa).sort(), ['cap-nuoc/Luoi', 'cap-nuoc/Van']);
   assert.ok(r3.loi.every(l => typeof l.loi === 'string' && l.loi.length > 0));
   assert.deepEqual(await fs.readdir(o3), []);
+});
+
+test('nenBim: phanTu (GLB phần tử cống) → <outDir>/phan-tu/<tệp>, Map phanTu k → { tep, goc }; tổng tính chung', async () => {
+  const { src, bimDm } = await srcBim([['cap-nuoc/Van', 'cap-nuoc--van-1.glb', docVatLieu()]]);
+  await fs.mkdir(path.join(src, 'phan-tu'));
+  await fs.writeFile(path.join(src, 'phan-tu', 'thoat-mua--cong-1.glb'), await toGlb(docHopKhongHan()));
+  bimDm.phanTu = {
+    'ifc:CN': { tep: 'thoat-mua--cong-1.glb', goc: [1, 2, -1.5], kt: [1, 3, 2], boMon: 'thoat-mua' },
+    'ifc:THIEU': { tep: 'thoat-mua--thieu-1.glb', goc: [0, 0, 0], boMon: 'thoat-mua' },
+    'ifc:LA': { tep: '../x.glb', goc: [0, 0, 0], boMon: 'thoat-mua' },
+    'ifc:KHONG_GOC': { tep: 'thoat-mua--cong-1.glb', boMon: 'thoat-mua' },
+  };
+  const out = await tmpDir();
+  const r = await nenBim({ srcDir: src, outDir: out, bimDm });
+  assert.deepEqual([...r.phanTu], [['ifc:CN', { tep: 'thoat-mua--cong-1.glb', goc: [1, 2, -1.5] }]]);
+  assert.deepEqual(r.loi.map(l => l.khoa).sort(), ['ifc:KHONG_GOC', 'ifc:LA', 'ifc:THIEU']);
+  const b = await fs.readFile(path.join(out, 'phan-tu', 'thoat-mua--cong-1.glb'));
+  assert.ok(splitGlb(b).json.extensionsUsed.includes('EXT_meshopt_compression'));
+  const sv = (await fs.stat(path.join(out, 'cap-nuoc--van-1.glb'))).size;
+  assert.equal(r.bytes, sv + b.length);
 });
 
 test('nenBim: tổng quá toiDaTong → ném lỗi nêu 60 MB; tệp nguồn thiếu / tên tệp lạ → loi', async () => {

@@ -91,17 +91,37 @@ def mat_dat_lo(lo, cao_do, to_xy):
                 kq.append((poly, float(e['z'])))
     return kq
 
+def diem_mat_dat(o):
+    """Điểm (x, y) lấy cao độ mặt đất của đối tượng: thiết bị → `vt`; tuyến (ống, cống) → trung điểm trục theo chiều dài; không có → None."""
+    if o.get('vt'):
+        return float(o['vt'][0]), float(o['vt'][1])
+    truc = o.get('truc') or []
+    if len(truc) < 2:
+        return None
+    canh = [(a, b, float(np.hypot(b[0] - a[0], b[1] - a[1]))) for a, b in zip(truc, truc[1:])]
+    con = sum(L for *_, L in canh) / 2
+    for a, b, L in canh:
+        if con <= L:
+            t = con / L if L > 0 else 0.0
+            return float(a[0] + (b[0] - a[0]) * t), float(a[1] + (b[1] - a[1]) * t)
+        con -= L
+    return float(truc[-1][0]), float(truc[-1][1])
+
+def gan_z_mat(ds, mat_dat):
+    """Thêm `zMat` (cao độ mặt đất thật, `mang.z_mat`) cho thiết bị (tại `vt`) và tuyến (tại trung điểm trục) — một lần gọi cho cả bộ môn."""
+    co = [(o, p) for o in ds for p in [diem_mat_dat(o)] if p is not None]
+    for (o, _), z in zip(co, mang.z_mat([p for _, p in co], *mat_dat)):
+        o['zMat'] = z
+
 def xuat_bo_mon(bo_mon, duong_ifc, local, manh, ngay, ra, ngo_ghep, ngo_thiet_bi, hc=None, mat_dat=None):
     """Một bộ môn: đọc IFC, hiệu chỉnh toạ độ, gán trạng thái, ghi `<bộ môn>.json` và (nếu có) `mang-<bộ môn>.json`. → dòng thống kê.
-    `mat_dat` = (ZSampler | None, [(đa giác lô, z)], caoDoGoc): gán `zMat` cho nút đồ thị; None → không gán."""
+    `mat_dat` = (ZSampler | None, [(đa giác lô, z)], caoDoGoc): gán `zMat` cho thiết bị, tuyến và nút đồ thị; None → không gán."""
     ds, tk = ha_tang.doc_doi_tuong(duong_ifc, bo_mon, local)
     if hc:
         hieu_chinh.dich(ds, hc['dx'], hc['dy'])
     trang_thai.gan(ds, manh)
-    if mat_dat:  # cao độ mặt đất tại thiết bị, một lần cho cả bộ môn
-        diem = [o for o in ds if o.get('vt')]
-        for o, z in zip(diem, mang.z_mat([(o['vt'][0], o['vt'][1]) for o in diem], *mat_dat)):
-            o['zMat'] = z
+    if mat_dat:  # cao độ mặt đất tại thiết bị / trung điểm tuyến, một lần cho cả bộ môn
+        gan_z_mat(ds, mat_dat)
     tk['theoTrangThai'] = dict(Counter(o['trangThai'] for o in ds))
     ghi_json(os.path.join(ra, f'{bo_mon}.json'),
              {'boMon': bo_mon, 'nguon': os.path.basename(duong_ifc), 'ngayXuat': ngay, 'hieuChinh': hc, 'doiTuong': ds, 'thongKe': tk})

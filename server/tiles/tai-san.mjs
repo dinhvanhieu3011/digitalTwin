@@ -70,6 +70,31 @@ export function diemGiuaTuyen(doan) {
   return [r2(q[0]), r2(q[1])];
 }
 
+/** Khoảng cách 2D từ (x, y) tới trục [[x, y, …], …]; trục hỏng → Infinity. */
+function cachTruc(truc, x, y) {
+  let d = Infinity;
+  const t = Array.isArray(truc) ? truc : [];
+  for (let i = 1; i < t.length; i++) {
+    const p = t[i - 1], q = t[i];
+    if (!so(p?.[0]) || !so(p?.[1]) || !so(q?.[0]) || !so(q?.[1])) continue;
+    const dx = q[0] - p[0], dy = q[1] - p[1], L2 = dx * dx + dy * dy;
+    const k = L2 > 0 ? Math.min(1, Math.max(0, ((x - p[0]) * dx + (y - p[1]) * dy) / L2)) : 0;
+    d = Math.min(d, Math.hypot(p[0] + dx * k - x, p[1] + dy * k - y));
+  }
+  return d;
+}
+
+/** zMat (mặt đất thật, scripts/ifc/xuat_ha_tang.py: tại trung điểm đoạn) của đoạn chứa / gần điểm giữa `g` nhất; không đoạn nào có → null. */
+function zMatTuyen(doan, g) {
+  let tot = null, dTot = Infinity;
+  for (const x of doan) {
+    if (!so(x.zMat)) continue;
+    const d = Array.isArray(g) ? cachTruc(x.truc, g[0], g[1]) : 0;
+    if (tot == null || d < dTot) { tot = x.zMat; dTot = d; }
+  }
+  return tot;
+}
+
 /** Ba trường hồ sơ đưa vào mục danh mục (ngày lập, hạn kế tiếp, tình trạng). */
 function ganHoSo(muc, hoSo) {
   gan(muc, 'n', hoSo.ngayLap);
@@ -82,11 +107,13 @@ const trangThaiLo = c => (c.nguon === 'hien-trang' ? 'da-lam' : c.hienTrang === 
 
 /**
  * Danh mục tài sản + chi tiết theo bộ môn (hàm thuần; cùng đầu vào → cùng JSON).
- * haTang: docHaTang; bimDm: Map<khoá loại, tên tệp GLB đã ghi vào bản dựng> (nenBim().tep) | null; bang: bảng công trình đặc biệt;
- * canh: { lo, thuVien, congTrinh }; proj: phép chiếu mét; homNay 'YYYY-MM-DD'; chuKy: docChuKy.
+ * haTang: docHaTang; bimDm: Map<khoá loại, tên tệp GLB đã ghi vào bản dựng> (nenBim().tep) | null; phanTuDm: Map<k, { tep, goc }>
+ * GLB phần tử cống đã ghi (nenBim().phanTu) | null → mục `bim` = 'phan-tu/<tệp>', chiTiet `bimGoc` = goc (tâm đáy hộp bao, toạ độ
+ * cục bộ [Đông, Bắc, cao độ IFC]); bang: bảng công trình đặc biệt; canh: { lo, thuVien, congTrinh }; proj: phép chiếu mét;
+ * homNay 'YYYY-MM-DD'; chuKy: docChuKy.
  * → { danhMuc: { phienBan, homNay, nguon, taiSan: Muc[] }, chiTiet: { [bộ môn | 'cong-trinh']: { [k]: object } } }.
  */
-export function lapDanhMuc({ haTang, bimDm = null, bang = null, canh = null, proj, homNay, chuKy }) {
+export function lapDanhMuc({ haTang, bimDm = null, phanTuDm = null, bang = null, canh = null, proj, homNay, chuKy }) {
   const taiSan = [];
   const chiTiet = {};
   const hoSoCua = o => sinhHoSo(o, { homNay, chuKy });
@@ -124,6 +151,8 @@ export function lapDanhMuc({ haTang, bimDm = null, bang = null, canh = null, pro
         gan(m, 'g', diemGiuaTuyen(doan));
       }
       if (!tuyen && o.khoaLoai != null) gan(m, 'bim', bimDm?.get(o.khoaLoai));
+      const pt = tuyen ? phanTuDm?.get(k) : null; // cống theo hình IFC thật (GLB riêng phần tử)
+      if (pt) m.bim = 'phan-tu/' + pt.tep;
       if (boMon === 'mat-nuoc') {
         // vanh = vành ngoài phần lớn nhất; vanhPhu = vành các phần còn lại (kênh nhiều phần rời, vd. Kênh 8)
         const vanh = r => r.map(p => [r2(p[0]), r2(p[1])]);
@@ -149,6 +178,8 @@ export function lapDanhMuc({ haTang, bimDm = null, bang = null, canh = null, pro
         if (coTruc.length) c.truc = coTruc.map(x => x.truc.map(p => [r2(p[0]), r2(p[1]), r2(p[2])]));
         const bk = coTruc.map(x => x.banKinh).filter(v => so(v) && v > 0);
         if (bk.length) c.banKinh = r2(Math.max(...bk));
+        gan(c, 'zMat', zMatTuyen(doan, m.g));
+        if (pt) c.bimGoc = pt.goc;
       }
       if (boMon === 'mat-nuoc') { gan(c, 'dienTich', o.dienTich); gan(c, 'chuVi', o.chuVi); gan(c, 'caoDo', o.caoDo); }
       gan(c, 'nguon', nguon);
@@ -264,22 +295,25 @@ export const TOI_DA_TONG_BIM = 60 * 2 ** 20;
 /** Lỗi tổng `bim/` vượt trần — nêu trần thật (mặc định: 'vượt 60 MB'). */
 export const loiVuotTong = (bytes, toiDa) => new Error(`bim: tổng ${(bytes / 2 ** 20).toFixed(1)} MB vượt ${Number((toiDa / 2 ** 20).toPrecision(3))} MB`);
 
+/** Thư mục con (nguồn và bản dựng) của GLB phần tử cống — = scripts/ifc/xuat_bim.py THU_MUC_PHAN_TU. */
+export const THU_MUC_PHAN_TU = 'phan-tu';
+const goc3 = g => Array.isArray(g) && g.length === 3 && g.every(so);
+
 /**
- * Nén GLB BIM thô `<srcDir>/<tep>` của mọi khoá loại trong `bimDm.loai` vào `<outDir>/<tep>` (giữ tên node — danh sách bộ phận).
+ * Nén GLB BIM thô `<srcDir>/<tep>` của mọi khoá loại trong `bimDm.loai` vào `<outDir>/<tep>` (giữ tên node — danh sách bộ phận), và
+ * GLB phần tử cống `bimDm.phanTu` (`<srcDir>/phan-tu/<tep>` → `<outDir>/phan-tu/<tep>`, cần `goc` 3 số).
  * GLB nén còn > toiDaTep → giản lược nấc 0,5 → 0,25 → 0,1 (từ bản gốc); vẫn quá, tệp nguồn thiếu / hỏng, tên tệp lạ → bỏ, ghi `loi`.
- * Tổng > toiDaTong → ném Error. → { tep: Map<khoá, tên tệp>, bytes, loi: [{ khoa, loi }] }.
+ * Tổng (cả phần tử) > toiDaTong → ném Error. → { tep: Map<khoá, tên tệp>, phanTu: Map<k, { tep, goc }>, bytes, loi: [{ khoa, loi }] }.
  */
 export async function nenBim({ srcDir, outDir, bimDm, toiDaTep = 2 * 2 ** 20, toiDaTong = TOI_DA_TONG_BIM }) {
   const io = await getIO();
-  const tep = new Map();
+  const tep = new Map(), phanTu = new Map();
   const loi = [];
   let bytes = 0;
-  const loai = bimDm?.loai && typeof bimDm.loai === 'object' ? bimDm.loai : {};
-  for (const khoa of Object.keys(loai).sort(soSanh)) {
-    const ten = loai[khoa]?.tep;
-    if (typeof ten !== 'string' || !TEN_GLB.test(ten)) { loi.push({ khoa, loi: `tên tệp không hợp lệ: ${ten}` }); continue; }
+  async function mot(khoa, ten, con) {
+    if (typeof ten !== 'string' || !TEN_GLB.test(ten)) { loi.push({ khoa, loi: `tên tệp không hợp lệ: ${ten}` }); return false; }
     let raw;
-    try { raw = await fs.readFile(path.join(srcDir, ten)); } catch (e) { loi.push({ khoa, loi: `không đọc được ${ten} (${e.code ?? e.message})` }); continue; }
+    try { raw = await fs.readFile(path.join(srcDir, ...con, ten)); } catch (e) { loi.push({ khoa, loi: `không đọc được ${ten} (${e.code ?? e.message})` }); return false; }
     let buf = null, coCuoi = 0;
     try {
       for (const ratio of NAC_GIAN_LUOC) {
@@ -287,15 +321,25 @@ export async function nenBim({ srcDir, outDir, bimDm, toiDaTep = 2 * 2 ** 20, to
         coCuoi = b.length;
         if (b.length <= toiDaTep) { buf = b; break; }
       }
-    } catch (e) { loi.push({ khoa, loi: `GLB hỏng: ${e.message}` }); continue; }
-    if (!buf) { loi.push({ khoa, loi: `quá ${toiDaTep} byte sau giản lược 0,1 (${coCuoi} byte)` }); continue; }
+    } catch (e) { loi.push({ khoa, loi: `GLB hỏng: ${e.message}` }); return false; }
+    if (!buf) { loi.push({ khoa, loi: `quá ${toiDaTep} byte sau giản lược 0,1 (${coCuoi} byte)` }); return false; }
     bytes += buf.length;
     if (bytes > toiDaTong) throw loiVuotTong(bytes, toiDaTong);
-    await fs.mkdir(outDir, { recursive: true });
-    await fs.writeFile(path.join(outDir, ten), buf);
-    tep.set(khoa, ten);
+    await fs.mkdir(path.join(outDir, ...con), { recursive: true });
+    await fs.writeFile(path.join(outDir, ...con, ten), buf);
+    return true;
   }
-  return { tep, bytes, loi };
+  const loai = bimDm?.loai && typeof bimDm.loai === 'object' ? bimDm.loai : {};
+  for (const khoa of Object.keys(loai).sort(soSanh)) {
+    if (await mot(khoa, loai[khoa]?.tep, [])) tep.set(khoa, loai[khoa].tep);
+  }
+  const pt = bimDm?.phanTu && typeof bimDm.phanTu === 'object' && !Array.isArray(bimDm.phanTu) ? bimDm.phanTu : {};
+  for (const k of Object.keys(pt).sort(soSanh)) {
+    const d = pt[k];
+    if (!goc3(d?.goc)) { loi.push({ khoa: k, loi: 'thiếu goc [x, y, z]' }); continue; }
+    if (await mot(k, d.tep, [THU_MUC_PHAN_TU])) phanTu.set(k, { tep: d.tep, goc: d.goc });
+  }
+  return { tep, phanTu, bytes, loi };
 }
 
 /** Độ lệch giờ Việt Nam so với UTC (ICT, không có giờ mùa hè). */
@@ -324,10 +368,10 @@ export async function dungTaiSan({ dataRoot, duAn, outDir, haTang, bang, canh, p
   if (bimDm !== null && (typeof bimDm !== 'object' || Array.isArray(bimDm) || typeof bimDm.loai !== 'object' || bimDm.loai === null || Array.isArray(bimDm.loai))) {
     throw new Error('bim/danh-muc.json: cần { loai: { <khoá loại>: { tep } } }');
   }
-  const bim = bimDm ? await nenBim({ srcDir: path.join(dir, 'bim'), outDir: path.join(outDir, 'bim'), bimDm }) : { tep: new Map(), bytes: 0, loi: [] };
+  const bim = bimDm ? await nenBim({ srcDir: path.join(dir, 'bim'), outDir: path.join(outDir, 'bim'), bimDm }) : { tep: new Map(), phanTu: new Map(), bytes: 0, loi: [] };
   for (const l of bim.loi) log(`bim: bỏ ${l.khoa} — ${l.loi}`);
 
-  const { danhMuc, chiTiet } = lapDanhMuc({ haTang, bimDm: bim.tep, bang, canh, proj, homNay, chuKy });
+  const { danhMuc, chiTiet } = lapDanhMuc({ haTang, bimDm: bim.tep, phanTuDm: bim.phanTu, bang, canh, proj, homNay, chuKy });
   await fs.mkdir(path.join(outDir, 'tai-san'), { recursive: true });
   await fs.writeFile(path.join(outDir, 'tai-san', 'danh-muc.json'), JSON.stringify(danhMuc));
   for (const [boMon, ct] of Object.entries(chiTiet)) {
@@ -341,6 +385,6 @@ export async function dungTaiSan({ dataRoot, duAn, outDir, haTang, bang, canh, p
     else diem++;
   }
   const meta = { homNay, diem, tuyen, kmTuyen: Math.round(m / 100) / 10, lo, bim: { tep: bim.tep.size, bytes: bim.bytes, loi: bim.loi } };
-  log(`tài sản: ${diem} điểm, ${tuyen} tuyến, ${lo} công trình; BIM ${bim.tep.size} tệp, ${(bim.bytes / 2 ** 20).toFixed(1)} MB`);
+  log(`tài sản: ${diem} điểm, ${tuyen} tuyến, ${lo} công trình; BIM ${bim.tep.size} tệp${bim.phanTu.size ? ` + ${bim.phanTu.size} phần tử cống` : ''}, ${(bim.bytes / 2 ** 20).toFixed(1)} MB`);
   return meta;
 }

@@ -23,3 +23,16 @@ def test_mat_dat_lo_bo_lo_nuoc_va_lo_khong_cao_do():
     kq = xuat_ha_tang.mat_dat_lo(lo, {'A': {'z': 2.4}, 'S': {'z': 1.0}, 'M': {'z': 3.1}}, dong)
     assert [z for _, z in kq] == [2.4, 3.1, 3.1]
     assert kq[0][0].area == 100 and kq[2][0].bounds == (80, 0, 90, 10)
+
+
+def test_gan_z_mat_tuyen_lay_trung_diem_truc():
+    """Thiết bị: tại vt; tuyến (ống, cống): tại trung điểm trục theo chiều dài; một lần gọi z_mat cho cả bộ môn."""
+    from shapely.geometry import box
+    lo = [(box(0, -1, 6, 1), 3.0), (box(100, 100, 110, 110), 4.5)]
+    ds = [{'ma': 'A', 'vt': [105, 105, 1.0]},
+          {'ma': 'B', 'truc': [[0, 0, 1.0], [10, 0, 1.2]]},           # trung điểm (5, 0) trong lô 3,0
+          {'ma': 'C', 'truc': [[0, 50, 1], [4, 50, 1], [4, 56, 1]]},  # dài 10 → trung điểm (4, 51): ngoài lô → caoDoGoc
+          {'ma': 'D'}]                                                # không vt, không trục: không gán
+    xuat_ha_tang.gan_z_mat(ds, (None, lo, 2.1))
+    assert [o.get('zMat') for o in ds] == [4.5, 3.0, 2.1, None]
+    assert xuat_ha_tang.diem_mat_dat({'truc': [[0, 50, 1], [4, 50, 1], [4, 56, 1]]}) == (4.0, 51.0)

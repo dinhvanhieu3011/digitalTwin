@@ -3,10 +3,13 @@
 Cách A: mỗi LOẠI (khoá `ho_so.khoa_loai`) một GLB lấy từ phần tử đại diện thật (nhiều tam giác nhất mà ≤ 300 000);
 mọi đối tượng cùng loại mở chung GLB đó. Tên node = tên phần (style IFC / chất liệu) để trình xem liệt kê bộ phận.
 Mặt nước: mỗi phần tử của `04_HoDieuHoa_Kenh.ifc` một GLB (khoá `mat-nuoc/<tên>`).
+Cống không có cỡ DN trong tên loại (`CongNgang_*`, `Than_Cong*` …: `la_cong_phan_tu`): mỗi PHẦN TỬ một GLB hình IFC thật →
+`bim/phan-tu/<tệp>`, gốc = tâm đáy hộp bao trong toạ độ cục bộ cảnh (`goc` [x Đông, y Bắc, z cao độ IFC], cùng `make_local` +
+`hieu-chinh.json` như ha_tang) → danh mục `phanTu: {'ifc:<GlobalId>': {tep, goc, kt, boPhan, boMon, …}}`; in bảng khớp với trục ha-tang.
 
-    python scripts/ifc/xuat_bim.py --du-an songkhoai [--data data] [--bo-mon cap-nuoc mat-nuoc …]
+    python scripts/ifc/xuat_bim.py --du-an songkhoai [--data data] [--bo-mon cap-nuoc mat-nuoc …] [--chi-phan-tu]
 
-Đầu ra: bim/<ten_tep>.glb + bim/danh-muc.json (gộp vào danh mục cũ khi chỉ xuất vài bộ môn). Một loại hỏng → ghi `loi`, làm tiếp.
+Đầu ra: bim/<ten_tep>.glb + bim/phan-tu/*.glb + bim/danh-muc.json (gộp vào danh mục cũ khi chỉ xuất vài bộ môn). Một loại hỏng → ghi `loi`, làm tiếp.
 Trục GLB: (x, y, z) IFC → (x, z, −y), tâm hộp bao 2D về 0, đáy về y = 0. Nén meshopt do bước Node sau đó làm.
 """
 import argparse
@@ -27,7 +30,9 @@ import ifcopenshell.geom
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import ha_tang
+import hieu_chinh
 import ho_so
+import ifc_geo
 import mat_nuoc
 
 BO_QUA = ('ong', 'ong-luon', 'cong', 'co', 'cay', 'bui')  # loại dựng bằng trục / mảng xanh: không có hồ sơ BIM
@@ -290,6 +295,80 @@ def _xuat_nhom(nhom, st, ra, nguon, canh_bao):
             kq['loi'].append({'khoa': khoa, 'loi': str(e)})
     return kq
 
+# ---------------------------------------------------------------- cống theo hình IFC thật (mỗi phần tử một GLB)
+
+THU_MUC_PHAN_TU = 'phan-tu'
+
+def la_cong_phan_tu(loai, ten_loai):
+    """Cống không có cỡ DN trong tên loại (cống hộp ngang đường, thân cống): vẽ theo hình IFC thật, không dựng trụ tròn."""
+    return loai == 'cong' and ha_tang.doc_dn(ten_loai) is None
+
+def _phan_cuc_bo(phan, local, hc):
+    """Đỉnh thế giới (VN-2000, m) của các phần → mét cục bộ cảnh (x Đông, y Bắc, z cao độ IFC), cộng hiệu chỉnh (dx, dy)."""
+    dx, dy = (hc['dx'], hc['dy']) if hc else (0.0, 0.0)
+    ra = []
+    for p in phan:
+        v = p['dinh']
+        x, y = local(v[:, 0], v[:, 1])
+        ra.append({**p, 'dinh': np.column_stack([np.asarray(x, float) + dx, np.asarray(y, float) + dy, v[:, 2]])})
+    return ra
+
+def xuat_phan_tu_cong(bo_mon, ifc_path, ra, local, hc=None, canh_bao=None):
+    """Mỗi cống `la_cong_phan_tu` một GLB hình IFC thật → `<ra>/phan-tu/<tệp>`. Gốc GLB = tâm đáy hộp bao của phần tử trong toạ độ
+    cục bộ cảnh (`goc` [x, y, z]), trục glTF (x, z, −y) như `ve_goc`. → {'phanTu': {'ifc:<GlobalId>': dòng}, 'loi': [{khoa, loi}]}."""
+    f = ifcopenshell.open(ifc_path)
+    st = ifcopenshell.geom.settings()
+    st.set('use-world-coords', True)
+    kq = {'phanTu': {}, 'loi': []}
+    for el in f.by_type('IfcElement'):
+        if el.is_a('IfcOpeningElement') or el.Representation is None:
+            continue
+        ten = el.Name or ''
+        tl = ha_tang.ten_loai(ten)
+        if not la_cong_phan_tu(ha_tang.phan_loai(bo_mon, el.is_a(), ten), tl):
+            continue
+        k = f'ifc:{el.GlobalId}'
+        try:
+            phan = _phan_cuc_bo(luoi_phan(st, el, canh_bao), local, hc)
+            v = np.vstack([p['dinh'] for p in phan])
+            lo, hi = v.min(0), v.max(0)
+            goc = [round(float(x), 4) for x in ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2])]
+            phan = ve_goc(phan)
+            tep = ten_tep(f'{bo_mon}/{tl} {el.GlobalId}')
+            ghi_glb(phan, os.path.join(ra, THU_MUC_PHAN_TU, tep), f'{bo_mon}/{tl}')
+            kq['phanTu'][k] = {'tep': tep, 'boMon': bo_mon, 'nguon': os.path.basename(ifc_path), 'goc': goc, 'kt': kich_thuoc(phan),
+                               'tamGiac': sum(len(p['tamGiac']) for p in phan), 'boPhan': [p['ten'] for p in phan]}
+        except Exception as e:
+            kq['loi'].append({'khoa': k, 'loi': str(e)})
+    return kq
+
+def bang_khop(phan_tu, doi_tuong):
+    """Kiểm khớp vị trí GLB phần tử với trục của ha-tang: mỗi phần tử → {k, tenLoai, soDoan, lechTam, lechTruc}.
+    lechTam = khoảng cách 2D tâm hộp bao GLB ↔ tâm hộp bao các đỉnh trục (cống chữ L / nhiều nhánh: trung bình trung điểm các đoạn dồn
+    về một phía nên không dùng); lechTruc = lớn nhất (qua các trung điểm đoạn) của khoảng cách 3D tới hộp bao GLB (0 khi nằm trong).
+    Trục PCA của ha_tang lấy theo hộp bao có hướng từng khối nên ngắn / lệch hơn mép hình thật vài dm — tâm có thể lệch tới ~1 m."""
+    nhom = defaultdict(list)
+    for o in doi_tuong:
+        if o.get('truc'):
+            nhom['ifc:' + o['ma'].split('#')[0]].append(o)
+    dong = []
+    for k, m in sorted(phan_tu.items()):
+        ds = nhom.get(k)
+        if not ds:
+            dong.append({'k': k, 'tenLoai': None, 'soDoan': 0, 'lechTam': None, 'lechTruc': None})
+            continue
+        gx, gy = m['goc'][0], m['goc'][1]
+        nx, nz = m['kt'][0] / 2, m['kt'][2] / 2  # glTF: x Đông, z = −Bắc
+        tg = np.array([[(a + b) / 2 for a, b in zip(o['truc'][0][:3], o['truc'][-1][:3])] for o in ds])
+        dau = np.array([p[:2] for o in ds for p in o['truc']], float)
+        tam = (dau.min(0) + dau.max(0)) / 2
+        z0, z1 = m['goc'][2], m['goc'][2] + m['kt'][1]  # glTF y = cao
+        ngoai = np.sqrt(np.maximum(np.abs(tg[:, 0] - gx) - nx, 0) ** 2 + np.maximum(np.abs(tg[:, 1] - gy) - nz, 0) ** 2
+                        + np.maximum(np.maximum(z0 - tg[:, 2], tg[:, 2] - z1), 0) ** 2)
+        dong.append({'k': k, 'tenLoai': ds[0].get('tenLoai'), 'soDoan': len(ds), 'lechTam': round(float(np.hypot(tam[0] - gx, tam[1] - gy)), 3),
+                     'lechTruc': round(float(ngoai.max()), 3)})
+    return dong
+
 def ghi_json(duong_dan, noi_dung):
     os.makedirs(os.path.dirname(duong_dan), exist_ok=True)
     tam = duong_dan + '.tmp'
@@ -297,29 +376,77 @@ def ghi_json(duong_dan, noi_dung):
         json.dump(noi_dung, fh, ensure_ascii=False, separators=(',', ':'))
     os.replace(tam, duong_dan)
 
-def gop_danh_muc(cu, moi, bo_mon_da_xuat, ngay):
-    """Danh mục cũ trừ các bộ môn vừa xuất lại (khoá bắt đầu `<bộ môn>/`) + kết quả mới."""
+def gop_danh_muc(cu, moi, bo_mon_da_xuat, ngay, chi_phan_tu=False):
+    """Danh mục cũ trừ các bộ môn vừa xuất lại (khoá bắt đầu `<bộ môn>/`; phần tử theo `boMon`) + kết quả mới.
+    `chi_phan_tu`: lần xuất chỉ có GLB phần tử → giữ nguyên `loai` / `loi` cũ."""
+    cu = cu or {}
     tien_to = tuple(f'{b}/' for b in bo_mon_da_xuat)
-    loai = {k: v for k, v in (cu or {}).get('loai', {}).items() if not k.startswith(tien_to)}
-    loi = [e for e in (cu or {}).get('loi', []) if not e['khoa'].startswith(tien_to)]
-    loai.update(moi['loai'])
-    loi += moi['loi']
-    return {'ngayXuat': ngay, 'loai': dict(sorted(loai.items())), 'loi': loi}
+    if chi_phan_tu:
+        loai, loi = dict(cu.get('loai', {})), list(cu.get('loi', []))
+    else:
+        loai = {k: v for k, v in cu.get('loai', {}).items() if not k.startswith(tien_to)}
+        loi = [e for e in cu.get('loi', []) if not e['khoa'].startswith(tien_to)]
+        loai.update(moi['loai'])
+        loi += moi['loi']
+    phan_tu = {k: v for k, v in cu.get('phanTu', {}).items() if v.get('boMon') not in bo_mon_da_xuat}
+    phan_tu.update(moi.get('phanTu', {}))
+    return {'ngayXuat': ngay, 'loai': dict(sorted(loai.items())), 'loi': loi, 'phanTu': dict(sorted(phan_tu.items()))}
+
+NGUONG_KHOP = 0.5  # m: tâm GLB phần tử ↔ trung điểm trục ha-tang
+
+def in_bang_khop(base, phan_tu):
+    """In bảng khớp vị trí GLB phần tử ↔ trục `ifc/ha-tang/<bộ môn>.json` (cần chạy xuat_ha_tang trước). Lệch = trung điểm một đoạn
+    trục nằm ngoài hộp bao GLB > 0,5 m (lechTruc: GLB không phủ chỗ trụ cũ); lệch tâm chỉ in để tham khảo. → số phần tử lệch."""
+    theo_bm = defaultdict(dict)
+    for k, m in phan_tu.items():
+        theo_bm[m['boMon']][k] = m
+    lech = 0
+    print(f'\n=== Khớp GLB phần tử ↔ trục ha-tang (ngưỡng {NGUONG_KHOP} m) ===')
+    print(f'{"khoá":34} {"tên loại":24} {"đoạn":>4} {"lệch tâm":>9} {"trục ra ngoài":>13}')
+    for bm, pt in sorted(theo_bm.items()):
+        p = os.path.join(base, 'ifc', 'ha-tang', f'{bm}.json')
+        if not os.path.exists(p):
+            print(f'[bỏ] {bm}: không có {p}')
+            continue
+        with open(p, encoding='utf-8') as fh:
+            doi_tuong = json.load(fh)['doiTuong']
+        for d in bang_khop(pt, doi_tuong):
+            hong = d['lechTruc'] is None or d['lechTruc'] > NGUONG_KHOP
+            lech += hong
+            lt = '—' if d['lechTam'] is None else f"{d['lechTam']:.3f}"
+            lr = '—' if d['lechTruc'] is None else f"{d['lechTruc']:.3f}"
+            print(f"{d['k'][:34]:34} {str(d['tenLoai'])[:24]:24} {d['soDoan']:>4} {lt:>9} {lr:>13}{'  ← LỆCH' if hong else ''}")
+    print(f'{len(phan_tu)} phần tử, {lech} có trục ra ngoài hộp bao GLB > {NGUONG_KHOP} m')
+    return lech
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--du-an', required=True)
     ap.add_argument('--data', default='data')
     ap.add_argument('--bo-mon', nargs='+', choices=sorted([*ha_tang.BO_MON, mat_nuoc.BO_MON]), help='chỉ xuất các bộ môn này (mặc định: tất cả)')
+    ap.add_argument('--chi-phan-tu', action='store_true', help='chỉ xuất GLB phần tử cống (bim/phan-tu/), giữ GLB loại cũ')
     a = ap.parse_args()
+    sys.stdout.reconfigure(encoding='utf-8')
+    sys.stderr.reconfigure(encoding='utf-8')
     base = os.path.join(a.data, 'du-an', a.du_an)
     ra = os.path.join(base, 'bim')
     ds = a.bo_mon or [*ha_tang.BO_MON, mat_nuoc.BO_MON]
-    ket_qua, canh_bao = {'loai': {}, 'loi': []}, []
+    with open(os.path.join(base, 'du-an.json'), encoding='utf-8') as fh:
+        local = ifc_geo.make_local(json.load(fh)['goc'])
+    bang_hc = hieu_chinh.doc()
+    ket_qua, canh_bao = {'loai': {}, 'loi': [], 'phanTu': {}}, []
     for bm in ds:
         duong = os.path.join(base, 'ifc', 'goc', mat_nuoc.FILE_IFC if bm == mat_nuoc.BO_MON else ha_tang.BO_MON[bm])
         if not os.path.exists(duong):
             print(f'[bỏ] {bm}: không có {duong}', file=sys.stderr)
+            continue
+        if bm != mat_nuoc.BO_MON:  # cống không DN: mỗi phần tử một GLB (chỉ thoát nước mưa có, nhưng xét mọi bộ môn)
+            r = xuat_phan_tu_cong(bm, duong, ra, local, hieu_chinh.lay(bang_hc, bm), canh_bao)
+            ket_qua['phanTu'].update(r['phanTu'])
+            ket_qua['loi'] += r['loi']
+            if r['phanTu'] or r['loi']:
+                print(f'{bm}: {len(r["phanTu"])} phần tử cống, {len(r["loi"])} lỗi', flush=True)
+        if a.chi_phan_tu:
             continue
         if bm == mat_nuoc.BO_MON:
             r = xuat_mat_nuoc(duong, ra, canh_bao)
@@ -333,11 +460,17 @@ def main():
     if os.path.exists(dm):
         with open(dm, encoding='utf-8') as fh:
             cu = json.load(fh)
-    ghi_json(dm, gop_danh_muc(cu, ket_qua, ds, datetime.date.today().isoformat()))
+    if a.chi_phan_tu:  # lỗi phần tử không vào `loi` của loại
+        ket_qua['loi'] = []
+    ghi_json(dm, gop_danh_muc(cu, ket_qua, ds, datetime.date.today().isoformat(), chi_phan_tu=a.chi_phan_tu))
     print(f'{"khoá":70} {"tam giác":>9} {"KB":>8}')
     for k, d in ket_qua['loai'].items():
         kb = os.path.getsize(os.path.join(ra, d['tep'])) / 1024
         print(f'{k[:70]:70} {d["tamGiac"]:>9} {kb:>8.0f}')
+    tong_pt = sum(os.path.getsize(os.path.join(ra, THU_MUC_PHAN_TU, d['tep'])) for d in ket_qua['phanTu'].values())
+    print(f'phần tử cống: {len(ket_qua["phanTu"])} GLB, {tong_pt / 2 ** 20:.1f} MB thô, '
+          f'{sum(d["tamGiac"] for d in ket_qua["phanTu"].values())} tam giác')
+    in_bang_khop(base, ket_qua['phanTu'])
     for e in ket_qua['loi']:
         print(f'[lỗi] {e["khoa"]}: {e["loi"]}', file=sys.stderr)
     for c in canh_bao:

@@ -96,3 +96,62 @@ def test_xuat_bo_mon_ifc_mau(ifc_mau, tmp_path):
     assert 'cap-nuoc/HoGaTham_TNM_D1000' in kq['loai']  # proxy 'khac' vẫn là loại điểm
     assert not any(k.startswith('cap-nuoc/HDPE') or 'Elbow' in k for k in kq['loai'])  # ống, co bỏ
     assert kq['loi'] == []
+
+def _doc_glb(duong_dan):
+    b = open(duong_dan, 'rb').read()
+    n = struct.unpack('<I', b[12:16])[0]
+    j = json.loads(b[20:20 + n].decode('utf-8'))
+    mn = np.min([a['min'] for a in j['accessors'] if 'min' in a], axis=0)
+    mx = np.max([a['max'] for a in j['accessors'] if 'max' in a], axis=0)
+    return j, mn, mx
+
+def test_la_cong_phan_tu():
+    assert xuat_bim.la_cong_phan_tu('cong', 'CongNgang_So11')
+    assert xuat_bim.la_cong_phan_tu('cong', 'Than_Cong_3000x3000')
+    assert not xuat_bim.la_cong_phan_tu('cong', 'Cong:D1000')
+    assert not xuat_bim.la_cong_phan_tu('cong', 'CONG_D600:Cong_D600')
+    assert not xuat_bim.la_cong_phan_tu('ong', 'CongNgang_So11')
+
+def test_xuat_phan_tu_cong(ifc_mau_nhieu_phan, tmp_path):
+    """Mỗi cống không có DN một GLB hình IFC thật; gốc = tâm đáy hộp bao trong toạ độ cục bộ (+ hiệu chỉnh), trục glTF (x, z, −y)."""
+    from conftest import local_tinh_tien
+    ra = str(tmp_path / 'bim')
+    f = ifcopenshell.open(ifc_mau_nhieu_phan)
+    gid = {e.Name.split(':')[0]: e.GlobalId for e in f.by_type('IfcBuildingElementProxy')}
+    kq = xuat_bim.xuat_phan_tu_cong('thoat-mua', ifc_mau_nhieu_phan, ra, local_tinh_tien)
+    assert set(kq['phanTu']) == {'ifc:' + gid['CongNgang_So99'], 'ifc:' + gid['CongNgang_So98']}  # Cong:D1000 có DN → giữ trụ
+    assert kq['loi'] == []
+    m = kq['phanTu']['ifc:' + gid['CongNgang_So99']]
+    # chữ L: khúc A x 0..5, y 0..0,4; khúc B x 4,6..5, y 0,2..5,2; z 0,5..0,9
+    assert m['goc'] == pytest.approx([2.5, 2.6, 0.5], abs=1e-3)
+    assert m['kt'] == pytest.approx([5.0, 0.4, 5.2], abs=1e-3)  # glTF: x, cao, sâu
+    assert m['boMon'] == 'thoat-mua' and m['nguon'] == 'nhieu-phan.ifc' and m['boPhan']
+    assert re.fullmatch(r'thoat-mua--congngang-so99-[a-z0-9-]+\.glb', m['tep'])
+    j, mn, mx = _doc_glb(os.path.join(ra, 'phan-tu', m['tep']))
+    assert mn == pytest.approx([-2.5, 0, -2.6], abs=1e-3) and mx == pytest.approx([2.5, 0.4, 2.6], abs=1e-3)
+    # khúc B (Bắc) nằm ở z glTF âm: điểm (4,8; 5,2) cục bộ → (2,3; −2,6)
+    # hiệu chỉnh toạ độ dịch gốc
+    kq2 = xuat_bim.xuat_phan_tu_cong('thoat-mua', ifc_mau_nhieu_phan, str(tmp_path / 'b2'), local_tinh_tien, hc={'dx': 10, 'dy': -3})
+    assert kq2['phanTu']['ifc:' + gid['CongNgang_So99']]['goc'] == pytest.approx([12.5, -0.4, 0.5], abs=1e-3)
+
+def test_gop_danh_muc_phan_tu():
+    cu = {'loai': {'thoat-mua/A': {'tep': 'a'}}, 'loi': [],
+          'phanTu': {'ifc:X': {'boMon': 'thoat-mua', 'tep': 'x'}, 'ifc:Y': {'boMon': 'thoat-thai', 'tep': 'y'}}}
+    moi = {'loai': {}, 'loi': [], 'phanTu': {'ifc:Z': {'boMon': 'thoat-mua', 'tep': 'z'}}}
+    dm = xuat_bim.gop_danh_muc(cu, moi, ['thoat-mua'], '2026-12-16', chi_phan_tu=True)
+    assert dm['loai'] == cu['loai'], 'chỉ xuất phần tử: giữ danh mục loại cũ'
+    assert set(dm['phanTu']) == {'ifc:Y', 'ifc:Z'}
+    dm2 = xuat_bim.gop_danh_muc(cu, {'loai': {}, 'loi': []}, ['cap-nuoc'], '2026-12-16')
+    assert set(dm2['phanTu']) == {'ifc:X', 'ifc:Y'}
+
+def test_bang_khop():
+    pt = {'ifc:A': {'goc': [10, 20, 0], 'kt': [4, 1, 2]}, 'ifc:B': {'goc': [0, 0, 0], 'kt': [1, 1, 1]}}
+    ds = [{'ma': 'A#1', 'tenLoai': 'CongNgang_So1', 'truc': [[9, 20, 0], [11, 20, 0]]},
+          {'ma': 'A#2', 'tenLoai': 'CongNgang_So1', 'truc': [[12, 19, 0], [14, 19, 0]]},  # trung điểm (13, 19): ra ngoài hộp 1 m theo x
+          {'ma': 'A#3', 'tenLoai': 'CongNgang_So1', 'truc': [[10, 20, 3], [10, 20, 3]]},  # trung điểm trên đỉnh hộp (cao 1) 2 m
+          {'ma': 'C', 'vt': [0, 0, 0]}]
+    a, b = xuat_bim.bang_khop(pt, ds)
+    assert a['k'] == 'ifc:A' and a['soDoan'] == 3 and a['tenLoai'] == 'CongNgang_So1'
+    assert a['lechTam'] == pytest.approx(np.hypot(1.5, 0.5), abs=1e-3)  # hộp bao đỉnh trục x 9..14, y 19..20 → tâm (11,5; 19,5)
+    assert a['lechTruc'] == pytest.approx(2.0, abs=1e-3)
+    assert b['soDoan'] == 0 and b['lechTam'] is None
