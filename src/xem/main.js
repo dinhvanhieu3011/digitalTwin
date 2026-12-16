@@ -657,9 +657,11 @@ function hinhCongXuyen(gltf, goc) {
   nguon.updateMatrixWorld(true);
   nguon.traverse(m => {
     if (!m.isMesh) return;
+    // KHÔNG gộp ma trận node vào hình: GLB nén lượng tử hoá đỉnh (int16 chuẩn hoá, node co giãn ×cạnh) — applyMatrix4 ghi lại vào
+    // thuộc tính chuẩn hoá sẽ kẹp về [−1; 1]. Giữ ma trận ở mesh.
     const geo = m.geometry.clone();
-    geo.applyMatrix4(m.matrixWorld); // node của GLB (lượng tử hoá meshopt có thể có ma trận) → gộp vào hình
     const mesh = new THREE.Mesh(geo, hiXuyenMat);
+    mesh.applyMatrix4(m.matrixWorld);
     mesh.name = '_cong';
     mesh.renderOrder = 9;
     mesh.raycast = () => {};
