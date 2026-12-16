@@ -10,6 +10,7 @@ import LotGrid from '../components/LotGrid.jsx';
 import { layDuLieu } from '../du-lieu.js';
 import { bangMauLo, locLoTrong } from '../logic.js';
 import { LOC_MAC_DINH, locReducer, thamSoLoc, sapLoTrong } from '../dat-dai.js';
+import { boTri } from '../bo-tri.js';
 
 // Dữ liệu tĩnh: tính một lần ở mức module (tham chiếu ổn định cho useMemo của con).
 const KPI = layDuLieu('dat-dai-kpi');
@@ -17,9 +18,10 @@ const QUY_DAT = layDuLieu('quy-dat');
 const LO_TRONG = sapLoTrong(layDuLieu('lo-trong'));
 const BANG_MAU = bangMauLo(layDuLieu('thong-tin-lo'));
 
-/** Màn Đất đai & Quy hoạch (toạ độ theo mẫu 02-DatDai, đã bỏ cột công cụ trái). Gắn → tô màu lô theo trạng thái; gỡ → trả màu gốc. */
-export default function DatDai({ cauNoi }) {
+/** Màn Đất đai & Quy hoạch (toạ độ theo khung ở bo-tri.js; k2520 theo mẫu 02-DatDai, đã bỏ cột công cụ trái). Gắn → tô màu lô theo trạng thái; gỡ → trả màu gốc. */
+export default function DatDai({ cauNoi, khung }) {
   const tt = useSyncExternalStore(cauNoi.subscribe, cauNoi.get);
+  const B = boTri('dat-dai', khung);
   const [loc, dispatch] = useReducer(locReducer, LOC_MAC_DINH);
 
   useEffect(() => {
@@ -40,16 +42,16 @@ export default function DatDai({ cauNoi }) {
 
   return (
     <>
-      <KpiBar icon="dat-dai" tieuDe="Đất đai & Quy hoạch" phu="Khu công nghiệp" items={KPI} style={{ left: 16, top: 64, width: 2052, height: 80 }} />
-      <Panel tieuDe="Quỹ đất" phu="theo trạng thái" className="db-dd-trai" style={{ left: 16, top: 156, width: 352, bottom: 16 }}>
+      <KpiBar icon="dat-dai" tieuDe="Đất đai & Quy hoạch" phu="Khu công nghiệp" items={KPI} style={B.kpi} />
+      <Panel tieuDe="Quỹ đất" phu="theo trạng thái" className="db-dd-trai" style={B.trai}>
         <LandMix quyDat={QUY_DAT} />
         <LandFilters loc={loc} dispatch={dispatch} />
       </Panel>
-      <LotInfo loChon={tt.loChon} lopLo={tt.lopLo} hienTrangLo={tt.hienTrangLo} style={{ right: 16, top: 64, width: 420, height: 1000 }} />
-      <LopNgam kieu="panel" lopNgam={tt.lopNgam} quyHoach={tt.quyHoach} haTang={tt.haTang} onBatLop={(ma, b) => cauNoi.lenh.batLopNgam(ma, b)} onBatQuyHoach={(b) => cauNoi.lenh.batQuyHoach(b)} style={{ left: 384, top: 156, width: 300 }} />
+      <LotInfo loChon={tt.loChon} lopLo={tt.lopLo} hienTrangLo={tt.hienTrangLo} style={B.phai} />
+      <LopNgam kieu="panel" lopNgam={tt.lopNgam} quyHoach={tt.quyHoach} haTang={tt.haTang} onBatLop={(ma, b) => cauNoi.lenh.batLopNgam(ma, b)} onBatQuyHoach={(b) => cauNoi.lenh.batQuyHoach(b)} style={B.lopNgam} />
       {tt.cheDoNhin === 'mat-cat'
-        ? <TracDoc matCat={tt.matCat} style={{ left: 384, bottom: 16, width: 1676, height: 280 }} />
-        : <LotGrid ds={ds} maChon={tt.loChon?.ma ?? null} onChon={chon} style={{ left: 384, bottom: 16, width: 1676, height: 168 }} />}
+        ? <TracDoc matCat={tt.matCat} style={B.duoiMatCat} />
+        : <LotGrid ds={ds} maChon={tt.loChon?.ma ?? null} onChon={chon} style={B.duoi} />}
     </>
   );
 }

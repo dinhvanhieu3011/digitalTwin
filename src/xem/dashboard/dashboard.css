@@ -402,3 +402,62 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 .db-bt__ma { margin-left: 8px; font-size: 11px; color: var(--db-phu); font-variant-numeric: tabular-nums; }
 .db-bt__ngay { font-variant-numeric: tabular-nums; }
 .db-bt__chip { display: inline-block; padding: 1px 8px; border: 1px solid; border-radius: 5px; font-size: 11.5px; font-weight: 600; }
+
+/* ---- Khung kiểu rộng nhỏ hơn: k1920 (1920×1080), k1440 (1440×900) — toạ độ panel ở bo-tri.js ---- */
+/* Dải ô chỉ số: k2520 như cũ (display: contents — các ô là con trực tiếp của thanh); khung nhỏ → dải cuộn ngang, khối tiêu đề luôn thấy.
+   Đầu phải thanh chừa chỗ cho 4 nút chế độ nhìn (.db-cdn, rộng ~210 px). */
+.db-kpi__ds { display: contents; }
+.db-khung--k1920 .db-kpi, .db-khung--k1440 .db-kpi { padding-right: 234px; }
+.db-khung--k1920 .db-kpi__ds, .db-khung--k1440 .db-kpi__ds {
+  display: flex; align-items: center; align-self: stretch; flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+.db-khung--k1920 .db-kpi__o, .db-khung--k1440 .db-kpi__o { flex: none; }
+.db-khung--k1920 .db-kpi__o:last-child, .db-khung--k1440 .db-kpi__o:last-child { margin-right: 28px; }
+.db-khung--k1440 .db-kpi__dau { gap: 10px; padding: 0 16px 0 14px; }
+.db-khung--k1440 .db-kpi__bieu { width: 38px; height: 38px; }
+.db-khung--k1440 .db-kpi__td { font-size: 15px; }
+.db-khung--k1440 .db-kpi__o { padding: 0 14px; }
+.db-khung--k1440 .db-kpi__so { font-size: 19px; }
+
+/* Nút chế độ nhìn: đầu phải thanh chỉ số (cách mép phải thanh 12 px, giữa theo chiều cao thanh). */
+.db-khung--k1920 > .db-cdn { right: 424px; top: 85px; }
+.db-khung--k1440 > .db-cdn { right: 384px; top: 81px; }
+
+/* Thẻ tài sản nổi: bên trái cột phải (cách 16 px), dưới thanh chỉ số, không xuống tới panel dưới. */
+.db-khung--k1920 > .db-ts--noi { right: 412px; top: 156px; width: 360px; max-height: 740px; }
+.db-khung--k1440 > .db-ts--noi { right: 372px; top: 152px; width: 320px; max-height: 560px; }
+/* Mặt cắt: trắc dọc (cao hơn panel dưới) thay panel dưới → thẻ thấp lại, dừng trên trắc dọc 16 px. */
+.db-khung--k1920:has(.db-td) > .db-ts--noi { max-height: 652px; }
+.db-khung--k1440:has(.db-td) > .db-ts--noi { max-height: 496px; }
+
+/* Cột trái Tổng quan (Trạng thái hệ thống) có chiều cao tối đa ở khung nhỏ: cuộn bên trong. */
+.db-khung--k1920 .db-tq-trai, .db-khung--k1440 .db-tq-trai { overflow-y: auto; }
+.db-khung--k1440 .db-tt { padding: 6px 0; }
+
+/* Thanh trên gọn: phân hệ chưa làm gom vào "Phân hệ khác ▾" (menu thả, các mục mờ như ở k2520). */
+.db-nav__khac { position: relative; }
+.db-nav__nut-khac { gap: 6px; }
+.db-nav__nut-khac.is-mo { background: rgba(255, 255, 255, 0.07); color: var(--db-chu); }
+.db-nav__menu {
+  position: absolute; left: 0; top: calc(100% + 6px); z-index: 60; min-width: 220px; display: flex; flex-direction: column; gap: 2px; padding: 6px;
+  border-radius: 10px; background: #16181b; border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+.db-nav__menu .db-nav__m { height: 34px; }
+.db-khung--k1440 .db-top { gap: 4px; padding: 0 14px 0 12px; }
+.db-khung--k1440 .db-brand { padding-right: 8px; }
+.db-khung--k1440 .db-nav__m { padding: 0 10px; }
+.db-khung--k1440 .db-gio input { width: 90px; }
+.db-khung--k1920 > .db-top, .db-khung--k1440 > .db-top { z-index: 40; } /* menu thả nằm trên panel phía dưới */
+
+/* Tiêu đề panel ở khung nhỏ: tên không xuống dòng; dòng phụ xuống dưới khi hết chỗ. */
+.db-khung--k1920 .db-panel__dau, .db-khung--k1440 .db-panel__dau { flex-wrap: wrap; row-gap: 2px; }
+.db-khung--k1920 .db-panel__td, .db-khung--k1440 .db-panel__td { white-space: nowrap; }
+/* k1440: Trạng thái hệ thống bỏ dòng chi tiết thứ 2 (vừa 8 phân hệ trong cột); Dòng thời gian bỏ chú thích dài (vừa một dòng). */
+.db-khung--k1440 .db-tt__d2 { display: none; }
+.db-khung--k1440 .db-tl__dau > .db-panel__phu { display: none; }
+.db-khung--k1440 .db-tl__dau { flex-wrap: nowrap; }
+.db-khung--k1440 .db-tl__ngay { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.db-khung--k1920 .db-tl__dau > .db-panel__td, .db-khung--k1440 .db-tl__dau > .db-panel__td { flex: none; white-space: nowrap; }

@@ -1,0 +1,126 @@
+// bo-tri.js: bảng toạ độ panel theo màn × khung kiểu rộng (spec §5). Hộp nằm trong khung, dưới thanh trên, không chồng nhau.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { BO_TRI, hopCua, boTri } from '../src/xem/dashboard/bo-tri.js';
+import { KHUNG } from '../src/xem/dashboard/khung.js';
+
+const RONG = ['k2520', 'k1920', 'k1440'];
+const MAN = ['tong-quan', 'dat-dai', 'tai-san'];
+const THAY_NHAU = new Set(['duoi', 'duoiMatCat']); // panel dưới và trắc dọc không cùng hiện
+
+const chong = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+test('BO_TRI: 3 màn, mỗi màn đủ 3 khung kiểu rộng, cùng bộ khoá', () => {
+  assert.deepEqual(Object.keys(BO_TRI), MAN);
+  const khoa = {
+    'tong-quan': ['kpi', 'trai', 'lop', 'phai', 'duoi', 'duoiMatCat'],
+    'dat-dai': ['kpi', 'trai', 'lopNgam', 'phai', 'duoi', 'duoiMatCat'],
+    'tai-san': ['kpi', 'trai', 'phai', 'duoi'],
+  };
+  for (const man of MAN) {
+    for (const k of RONG) assert.deepEqual(Object.keys(BO_TRI[man][k]).sort(), [...khoa[man]].sort(), `${man} ${k}`);
+  }
+});
+
+test('BO_TRI.k2520 khớp đúng toạ độ cũ của 3 màn (kể cả thứ tự khoá)', () => {
+  const kpi = { left: 16, top: 64, width: 2052, height: 80 };
+  const phai = { right: 16, top: 64, width: 420, height: 1000 };
+  const cu = {
+    'tong-quan': {
+      kpi, phai,
+      trai: { left: 16, top: 156, width: 352 },
+      lop: { left: 16, bottom: 16, width: 352, maxHeight: 296 },
+      duoi: { left: 384, bottom: 16, width: 1676, height: 128 },
+      duoiMatCat: { left: 384, bottom: 16, width: 1676, height: 280 },
+    },
+    'dat-dai': {
+      kpi, phai,
+      trai: { left: 16, top: 156, width: 352, bottom: 16 },
+      lopNgam: { left: 384, top: 156, width: 300 },
+      duoi: { left: 384, bottom: 16, width: 1676, height: 168 },
+      duoiMatCat: { left: 384, bottom: 16, width: 1676, height: 280 },
+    },
+    'tai-san': {
+      kpi, phai,
+      trai: { left: 16, top: 156, width: 352, bottom: 16 },
+      duoi: { left: 384, bottom: 16, width: 1676, height: 178 },
+    },
+  };
+  for (const man of MAN) {
+    for (const [ten, st] of Object.entries(cu[man])) {
+      assert.deepEqual(BO_TRI[man].k2520[ten], st, `${man} ${ten}`);
+      assert.deepEqual(Object.keys(BO_TRI[man].k2520[ten]), Object.keys(st), `${man} ${ten}: thứ tự khoá (style giữ y)`);
+    }
+  }
+});
+
+test('hopCua: left/right, top/bottom, height/maxHeight', () => {
+  assert.deepEqual(hopCua({ left: 16, top: 64, width: 100, height: 80 }, 'k1920'), { x0: 16, y0: 64, x1: 116, y1: 144 });
+  assert.deepEqual(hopCua({ right: 16, top: 64, width: 380, height: 1000 }, 'k1920'), { x0: 1524, y0: 64, x1: 1904, y1: 1064 });
+  assert.deepEqual(hopCua({ left: 16, bottom: 16, width: 300, maxHeight: 296 }, 'k1920'), { x0: 16, y0: 768, x1: 316, y1: 1064 });
+  assert.deepEqual(hopCua({ left: 16, top: 152, width: 280, bottom: 16 }, 'k1440'), { x0: 16, y0: 152, x1: 296, y1: 884 });
+  // không có chiều cao: cao theo nội dung → hộp dẹt tại top (chỉ dùng cho k2520 giữ y cũ)
+  assert.deepEqual(hopCua({ left: 16, top: 156, width: 352 }, 'k2520'), { x0: 16, y0: 156, x1: 368, y1: 156 });
+});
+
+test('mọi hộp nằm trong khung, dưới thanh trên (y0 ≥ 56), cách mép ≥ 16', () => {
+  for (const man of MAN) {
+    for (const k of RONG) {
+      const { w, h } = KHUNG[k];
+      for (const [ten, st] of Object.entries(BO_TRI[man][k])) {
+        const b = hopCua(st, k);
+        const ma = `${man} ${k} ${ten} ${JSON.stringify(b)}`;
+        assert.ok(b.x0 >= 16 && b.x1 <= w - 16, `${ma}: ngang`);
+        assert.ok(b.y0 >= 56 && b.y1 <= h - 16, `${ma}: dọc`);
+        assert.ok(b.x1 > b.x0 && b.y1 >= b.y0, `${ma}: cỡ dương`);
+      }
+    }
+  }
+});
+
+test('k1920 / k1440: mọi hộp có chiều cao xác định (height, maxHeight hoặc top + bottom)', () => {
+  for (const man of MAN) {
+    for (const k of ['k1920', 'k1440']) {
+      for (const [ten, st] of Object.entries(BO_TRI[man][k])) {
+        const b = hopCua(st, k);
+        assert.ok(b.y1 > b.y0, `${man} ${k} ${ten}`);
+      }
+    }
+  }
+});
+
+test('các hộp không chồng nhau (trừ panel dưới / trắc dọc thay nhau)', () => {
+  for (const man of MAN) {
+    for (const k of RONG) {
+      const ds = Object.entries(BO_TRI[man][k]).map(([ten, st]) => [ten, hopCua(st, k)]);
+      for (let i = 0; i < ds.length; i++) {
+        for (let j = i + 1; j < ds.length; j++) {
+          const [a, ha] = ds[i], [b, hb] = ds[j];
+          if (THAY_NHAU.has(a) && THAY_NHAU.has(b)) continue;
+          assert.ok(!chong(ha, hb), `${man} ${k}: ${a} ${JSON.stringify(ha)} chồng ${b} ${JSON.stringify(hb)}`);
+        }
+      }
+    }
+  }
+});
+
+test('cột trái / phải theo spec: k1920 300 / 380, k1440 280 / 340; panel dưới nằm giữa hai cột, thanh chỉ số tới trước cột phải', () => {
+  const cot = { k1920: [300, 380], k1440: [280, 340] };
+  for (const man of MAN) {
+    for (const [k, [trai, phai]] of Object.entries(cot)) {
+      const B = BO_TRI[man][k];
+      assert.equal(B.trai.width, trai, `${man} ${k} trái`);
+      assert.equal(B.phai.width, phai, `${man} ${k} phải`);
+      const ht = hopCua(B.trai, k), hp = hopCua(B.phai, k), hd = hopCua(B.duoi, k), hk = hopCua(B.kpi, k);
+      assert.equal(hd.x0, ht.x1 + 16, `${man} ${k}: dưới bắt đầu sau cột trái 16 px`);
+      assert.equal(hd.x1, hp.x0 - 16, `${man} ${k}: dưới kết thúc trước cột phải 16 px`);
+      assert.equal(hk.x1, hp.x0 - 16, `${man} ${k}: thanh chỉ số tới trước cột phải 16 px`);
+    }
+  }
+});
+
+test('boTri: khung chưa có bố trí riêng → k2520', () => {
+  assert.equal(boTri('tong-quan', 'k1920'), BO_TRI['tong-quan'].k1920);
+  assert.equal(boTri('dat-dai', 'k1180'), BO_TRI['dat-dai'].k2520);
+  assert.equal(boTri('tai-san', undefined), BO_TRI['tai-san'].k2520);
+});

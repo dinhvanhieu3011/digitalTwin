@@ -3,7 +3,10 @@ import { fmtSo, MUC_DO } from '../logic.js';
 
 const kep = (v) => Math.max(0, Math.min(1, v));
 
-/** Thanh KPI ngang: khối tiêu đề phân hệ + các chỉ số (giá trị lớn, đơn vị, dòng phụ, thanh tiến độ 3 px). `phai` là vùng bên phải. */
+/**
+ * Thanh KPI ngang: khối tiêu đề phân hệ + các chỉ số (giá trị lớn, đơn vị, dòng phụ, thanh tiến độ 3 px). `phai` là vùng bên phải.
+ * Các ô nằm trong dải `.db-kpi__ds`: thanh hẹp (khung nhỏ) → dải cuộn ngang, khối tiêu đề luôn thấy.
+ */
 export default function KpiBar({ icon, tieuDe, phu, items = [], phai, className = '', style }) {
   return (
     <section className={`db-kpi${className ? ` ${className}` : ''}`} style={style} aria-label="Tiêu đề phân hệ và chỉ số">
@@ -14,22 +17,24 @@ export default function KpiBar({ icon, tieuDe, phu, items = [], phai, className 
           {phu ? <span className="db-kpi__ph">{phu}</span> : null}
         </div>
       </div>
-      {items.map((k, i) => {
-        const mau = MUC_DO[k.mucDo];
-        return (
-          <div className="db-kpi__o" key={`${k.nhan}-${i}`}>
-            <span className="db-kpi__nhan">{k.nhan}</span>
-            <span className="db-kpi__gt">
-              <span className="db-kpi__so">{typeof k.giaTri === 'number' ? fmtSo(k.giaTri) : (k.giaTri ?? '—')}</span>
-              {k.donVi ? <span className="db-kpi__dv">{k.donVi}</span> : null}
-            </span>
-            {k.phu ? <span className="db-kpi__phu" style={mau ? { color: mau } : undefined}>{k.phu}</span> : null}
-            {typeof k.thanh === 'number' && Number.isFinite(k.thanh) ? (
-              <div className="db-kpi__thanh"><div style={{ width: `${(kep(k.thanh) * 100).toFixed(1)}%`, background: mau ?? MUC_DO['theo-doi'] }} /></div>
-            ) : null}
-          </div>
-        );
-      })}
+      <div className="db-kpi__ds">
+        {items.map((k, i) => {
+          const mau = MUC_DO[k.mucDo];
+          return (
+            <div className="db-kpi__o" key={`${k.nhan}-${i}`}>
+              <span className="db-kpi__nhan">{k.nhan}</span>
+              <span className="db-kpi__gt">
+                <span className="db-kpi__so">{typeof k.giaTri === 'number' ? fmtSo(k.giaTri) : (k.giaTri ?? '—')}</span>
+                {k.donVi ? <span className="db-kpi__dv">{k.donVi}</span> : null}
+              </span>
+              {k.phu ? <span className="db-kpi__phu" style={mau ? { color: mau } : undefined}>{k.phu}</span> : null}
+              {typeof k.thanh === 'number' && Number.isFinite(k.thanh) ? (
+                <div className="db-kpi__thanh"><div style={{ width: `${(kep(k.thanh) * 100).toFixed(1)}%`, background: mau ?? MUC_DO['theo-doi'] }} /></div>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
       {phai ? <><span className="db-kpi__co" /><div className="db-kpi__phai">{phai}</div></> : null}
     </section>
   );

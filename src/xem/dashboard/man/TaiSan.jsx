@@ -6,10 +6,12 @@ import DsBaoTri from '../components/DsBaoTri.jsx';
 import TheTaiSan from '../components/TheTaiSan.jsx';
 import { khoaCua } from '../../tai-san.js';
 import { thongKeTaiSan, ngayVN } from '../tai-san.js';
+import { boTri } from '../bo-tri.js';
 
-/** Màn Tài sản & Bảo trì (toạ độ theo mẫu 11-TaiSan, bỏ cột công cụ trái). Bản dựng chưa có danh mục → chỉ thông báo dựng lại tile. */
-export default function TaiSan({ cauNoi }) {
+/** Màn Tài sản & Bảo trì (toạ độ theo khung ở bo-tri.js; k2520 theo mẫu 11-TaiSan, bỏ cột công cụ trái). Bản dựng chưa có danh mục → chỉ thông báo dựng lại tile. */
+export default function TaiSan({ cauNoi, khung }) {
   const tt = useSyncExternalStore(cauNoi.subscribe, cauNoi.get);
+  const B = boTri('tai-san', khung);
   const ds = tt.taiSan ? cauNoi.lenh.danhMucTaiSan() : null; // tham chiếu ổn định (kho tạo một lần)
   const homNay = tt.taiSan?.homNay ?? null;
   const theoKhoa = useMemo(() => { const m = new Map((ds ?? []).map((x) => [x.k, x])); return (k) => m.get(k) ?? null; }, [ds]);
@@ -28,17 +30,17 @@ export default function TaiSan({ cauNoi }) {
 
   return (
     <>
-      <KpiBar icon="tai-san" tieuDe="Tài sản & Bảo trì" phu={homNay ? `GIS → BIM → thiết bị · tính đến ${ngayVN(homNay)}` : 'GIS → BIM → thiết bị'} items={items} style={{ left: 16, top: 64, width: 2052, height: 80 }} />
-      <CayTaiSan ds={ds} theoKhoa={theoKhoa} khoaChon={khoaChon} onBay={bay} style={{ left: 16, top: 156, width: 352, bottom: 16 }} />
+      <KpiBar icon="tai-san" tieuDe="Tài sản & Bảo trì" phu={homNay ? `GIS → BIM → thiết bị · tính đến ${ngayVN(homNay)}` : 'GIS → BIM → thiết bị'} items={items} style={B.kpi} />
+      <CayTaiSan ds={ds} theoKhoa={theoKhoa} khoaChon={khoaChon} onBay={bay} style={B.trai} />
       {ds ? (
-        <TheTaiSan cauNoi={cauNoi} doiTuongChon={tt.doiTuongChon} cheDoNhin={tt.cheDoNhin} kieu="panel" style={{ right: 16, top: 64, width: 420, height: 1000 }} />
+        <TheTaiSan cauNoi={cauNoi} doiTuongChon={tt.doiTuongChon} cheDoNhin={tt.cheDoNhin} kieu="panel" style={B.phai} />
       ) : null}
       {!ds || !(khoaChon || tt.doiTuongChon?.cls === 'ha_tang') ? (
-        <Panel tieuDe="Thông tin tài sản" className="db-ts-rong" style={{ right: 16, top: 64, width: 420, height: 1000 }}>
+        <Panel tieuDe="Thông tin tài sản" className="db-ts-rong" style={B.phai}>
           <div className="db-ts-trong">{ds ? 'Bấm một đối tượng trên bản đồ hoặc trong cây tài sản' : 'Bản dựng chưa có danh mục tài sản — dựng lại tile'}</div>
         </Panel>
       ) : null}
-      <DsBaoTri ds={ds} homNay={homNay} khoaChon={khoaChon} onBay={bay} style={{ left: 384, bottom: 16, width: 1676, height: 178 }} />
+      <DsBaoTri ds={ds} homNay={homNay} khoaChon={khoaChon} onBay={bay} style={B.duoi} />
     </>
   );
 }

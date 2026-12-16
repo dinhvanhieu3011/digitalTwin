@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { PHAN_HE } from './logic.js';
 import { KHUNG, tyLeKhung } from './khung.js';
 import Seg from './components/Seg.jsx';
@@ -20,19 +20,50 @@ export function useCauNoi(cauNoi) {
   return useSyncExternalStore(cauNoi.subscribe, cauNoi.get);
 }
 
-function ModuleNav({ phanHe, onChon }) {
+const coMan = (m) => m.coMan && Object.hasOwn(MAN, m.ma);
+const MUC_TAT = (m) => <span key={m.ma} className="db-nav__m is-off" aria-disabled="true" title="Chưa làm">{m.nhan}</span>;
+const BAO_CAO = <span className="db-nav__m is-off" aria-disabled="true" title="Chưa có trong đợt này">Báo cáo</span>;
+
+/** Nút "Phân hệ khác ▾": danh sách các phân hệ chưa làm (mờ, như trên thanh ở k2520). Bấm ngoài / Esc → đóng. */
+function PhanHeKhac({ ds }) {
+  const [mo, setMo] = useState(false);
+  const goc = useRef(null);
+  useEffect(() => {
+    if (!mo) return undefined;
+    const ngoai = (e) => { if (!goc.current?.contains(e.target)) setMo(false); };
+    const esc = (e) => { if (e.key === 'Escape') setMo(false); };
+    document.addEventListener('pointerdown', ngoai);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', ngoai); document.removeEventListener('keydown', esc); };
+  }, [mo]);
+  return (
+    <div className="db-nav__khac" ref={goc}>
+      <button type="button" className={`db-nav__m db-nav__nut-khac${mo ? ' is-mo' : ''}`} aria-expanded={mo} aria-haspopup="true" onClick={() => setMo((v) => !v)}>
+        Phân hệ khác <span aria-hidden="true">▾</span>
+      </button>
+      {mo ? <div className="db-nav__menu" role="group" aria-label="Phân hệ khác">{ds.map(MUC_TAT)}{BAO_CAO}</div> : null}
+    </div>
+  );
+}
+
+/** Thanh phân hệ. `gon` (k1920 / k1440): phân hệ chưa làm gom vào "Phân hệ khác ▾"; k2520: đủ 11 mục + Báo cáo trên thanh. */
+function ModuleNav({ phanHe, onChon, gon = false }) {
+  const nut = (m) => {
+    const act = m.ma === phanHe;
+    return <button key={m.ma} type="button" className={`db-nav__m${act ? ' is-act' : ''}`} aria-current={act ? 'page' : undefined} onClick={() => onChon(m.ma)}>{m.nhan}</button>;
+  };
+  if (gon) {
+    return (
+      <nav className="db-nav" aria-label="Phân hệ">
+        {PHAN_HE.filter(coMan).map(nut)}
+        <PhanHeKhac ds={PHAN_HE.filter((m) => !coMan(m))} />
+      </nav>
+    );
+  }
   return (
     <nav className="db-nav" aria-label="Phân hệ">
-      {PHAN_HE.map((m) => {
-        const duoc = m.coMan && Object.hasOwn(MAN, m.ma);
-        const act = duoc && m.ma === phanHe;
-        return duoc ? (
-          <button key={m.ma} type="button" className={`db-nav__m${act ? ' is-act' : ''}`} aria-current={act ? 'page' : undefined} onClick={() => onChon(m.ma)}>{m.nhan}</button>
-        ) : (
-          <span key={m.ma} className="db-nav__m is-off" aria-disabled="true" title="Chưa làm">{m.nhan}</span>
-        );
-      })}
-      <span className="db-nav__m is-off" aria-disabled="true" title="Chưa có trong đợt này">Báo cáo</span>
+      {PHAN_HE.map((m) => (coMan(m) ? nut(m) : MUC_TAT(m)))}
+      {BAO_CAO}
     </nav>
   );
 }
@@ -94,10 +125,10 @@ export default function App({ cauNoi }) {
           </span>
         </div>
         <div className="db-top__sep" />
-        <ModuleNav phanHe={tt.phanHe} onChon={(phanHe) => cauNoi.set({ phanHe })} />
+        <ModuleNav phanHe={tt.phanHe} onChon={(phanHe) => cauNoi.set({ phanHe })} gon={ma !== 'k2520'} />
         <span className="db-top__co" />
         <CongCuCanh tt={tt} lenh={cauNoi.lenh} />
-        <DongHo />
+        {ma !== 'k1440' ? <DongHo /> : null}
       </header>
       <Suspense fallback={null}><Man cauNoi={cauNoi} khung={ma} /></Suspense>
       <CheDoNhin cheDoNhin={tt.cheDoNhin} haTang={tt.haTang} onChon={(ma) => cauNoi.lenh.datCheDoNhin(ma)} />
