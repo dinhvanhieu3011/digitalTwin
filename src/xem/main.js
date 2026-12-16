@@ -9,6 +9,7 @@ import '../font/inter.css';
 import './xem.css';
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'; // bộ nạp tile đã kéo vào gói: không tăng cỡ
 import { LRUCache, DEFAULT_LRU_CACHE } from '3d-tiles-renderer/core';
 import { TilesRenderer } from '3d-tiles-renderer/three';
 import { GLTFExtensionsPlugin } from '3d-tiles-renderer/three/plugins';
@@ -29,7 +30,7 @@ import { taoCauNoi } from './dashboard/cau-noi.js';
 import { CHE_DO_NHIN, BO_MON, cauHinhCanh, phaiBoChon } from './che-do-nhin.js';
 import { taoNgam } from './ngam.js';
 import { taoMatCat, viecBamMatCat } from './mat-cat.js';
-import { taoKhoTaiSan, khoaCua, bimCua, cacVanh, diemBay, laNgam, cocNgam, nhanSau, lopNgamCua } from './tai-san.js';
+import { taoKhoTaiSan, khoaCua, bimCua, cacVanh, diemBay, laNgam, cocNgam, nhanSau, lopNgamCua, ketNoi } from './tai-san.js';
 import { viecChon } from './chon-tai-san.js';
 import { docPhanHe, duRong } from './dashboard/logic.js';
 import { layDuLieu } from './dashboard/du-lieu.js';
@@ -40,7 +41,7 @@ const host = $('stage');
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;      // = server/index.mjs ID_RE
 const DU_AN_MAC_DINH = 'songkhoai';
 const LOP_RE = /\/(duong-nuoc|nha|cay-den|cong-trinh|mat-phang|lo|ngam-[a-z-]+|qh-[a-z-]+|thiet-bi)\/tileset\.json$/;
-const EDGE_SODO = '#b4ae9f', HILITE = '#ff7a45';
+const EDGE_SODO = '#b4ae9f', HILITE = '#ff7a45', MAU_NOI = '#F2A93B';
 // cao độ IFC của mặt đất tile (y cảnh = z IFC − caoDoGoc) đọc từ meta.caoDoGoc; bản dựng cũ (≤ v26) không có trường đó → 2,1
 // (= du-an.json ifc.caoDoGoc của Sông Khoai). Dùng cho trắc dọc: mặt đất khi đồ thị không có zMat.
 const CAO_DO_GOC_CU = 2.1;
@@ -186,6 +187,7 @@ const mats = makeMats();
 let stage = null, imagery = null, groupMatrix = null, base = '', meta = null, provider = null;
 let lotEdgeMat = null, hiFillMat = null, hiNgamMat = null, hiLineMat = null, hiVongMat = null, hilite = null, lo3d = null;
 let hiXuyenMat = null, hiXuyenVienMat = null; // dấu chọn nhìn xuyên của đối tượng ngầm (vẽ đè, không bị đất / nhà che)
+let hiNoiMat = null, hiNoiVienMat = null; // tài sản nối hai đầu tuyến (vàng, nhạt hơn đối tượng chính)
 let caoDoGoc = CAO_DO_GOC_CU, khoTaiSan = null;
 let homePts = [];
 const pending = { building: false };
@@ -602,19 +604,19 @@ function themTruNgam(g, ct) {
     }
   }
 }
-/** Điểm ngầm: hộp đúng kt (theo trục riêng), xoay quanh trục đứng, tâm đáy v. */
-function themHopNgam(g, muc, ct) {
+/** Điểm ngầm: hộp đúng kt (theo trục riêng), xoay quanh trục đứng, tâm đáy v. Tuỳ chọn: vật liệu / viền / tên / thứ tự vẽ (đầu nối). */
+function themHopNgam(g, muc, ct, { vatLieu = hiXuyenMat, vien = hiXuyenVienMat, ten = '_hop', thuTu = 9 } = {}) {
   const [dx, dy, dz] = ct.kt;
   const geo = new THREE.BoxGeometry(Math.max(dx, 0.1), Math.max(dz, 0.1), Math.max(dy, 0.1));
   geo.translate(0, Math.max(dz, 0.1) / 2, 0);
-  const m = new THREE.Mesh(geo, hiXuyenMat);
-  m.name = '_hop';
+  const m = new THREE.Mesh(geo, vatLieu);
+  m.name = ten;
   m.position.copy(diemCanh(muc.v[0], muc.v[1], muc.v[2]));
   m.rotation.y = Number.isFinite(ct.xoay) ? ct.xoay : 0; // (Đông, Bắc) ngược kim đồng hồ = quay +y của cảnh (z = −Bắc)
-  m.renderOrder = 9;
+  m.renderOrder = thuTu;
   m.raycast = () => {};
-  const l = new THREE.LineSegments(new THREE.EdgesGeometry(geo), hiXuyenVienMat);
-  l.renderOrder = 10;
+  const l = new THREE.LineSegments(new THREE.EdgesGeometry(geo), vien);
+  l.renderOrder = thuTu + 1;
   l.raycast = () => {};
   m.add(l);
   g.add(m);
@@ -630,7 +632,71 @@ function themCocNgam(g, muc, ct) {
   g.add(l);
   datNhanSau(tren, nhanSau(c.zMat - c.zDinh));
 }
-/** Tuyến (ống, cống, ống luồn): nhóm rỗng ngay (thay dấu cũ), vẽ trụ + cọc khi chi tiết (trục) về. */
+// GLB phần tử cống (hình IFC thật, nén meshopt): bộ đệm theo url suốt phiên; dấu chọn dùng bản sao hình học (clearHilite dispose bản sao)
+const demGlbPhanTu = new Map();
+let boNapGlb = null;
+function napGlbPhanTu(url) {
+  let p = demGlbPhanTu.get(url);
+  if (!p) {
+    boNapGlb ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    p = boNapGlb.loadAsync(url);
+    p.catch(() => { if (demGlbPhanTu.get(url) === p) demGlbPhanTu.delete(url); });
+    demGlbPhanTu.set(url, p);
+  }
+  return p;
+}
+/**
+ * Hình IFC thật của cống (GLB phần tử) nhìn xuyên: gốc GLB = tâm đáy hộp bao `bimGoc` [Đông, Bắc, cao độ IFC], trục glTF (x Đông, y lên,
+ * z = −Bắc) trùng trục cảnh → chỉ tịnh tiến. Mọi mesh: vật liệu nhìn xuyên cam + viền (cạnh gãy ≥ 30°). → Group.
+ */
+function hinhCongXuyen(gltf, goc) {
+  const o = new THREE.Group();
+  o.name = '_cong';
+  o.position.copy(diemCanh(goc[0], goc[1], goc[2]));
+  const nguon = gltf.scene;
+  nguon.updateMatrixWorld(true);
+  nguon.traverse(m => {
+    if (!m.isMesh) return;
+    const geo = m.geometry.clone();
+    geo.applyMatrix4(m.matrixWorld); // node của GLB (lượng tử hoá meshopt có thể có ma trận) → gộp vào hình
+    const mesh = new THREE.Mesh(geo, hiXuyenMat);
+    mesh.name = '_cong';
+    mesh.renderOrder = 9;
+    mesh.raycast = () => {};
+    const l = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), hiXuyenVienMat);
+    l.renderOrder = 10;
+    l.raycast = () => {};
+    mesh.add(l);
+    o.add(mesh);
+  });
+  return o;
+}
+/** Bỏ các trụ tạm (`_tru`) của nhóm dấu chọn. */
+function boTru(g) {
+  for (const o of g.children.filter(c => c.name === '_tru')) { g.remove(o); o.traverse(x => x.geometry?.dispose()); }
+}
+/** Tài sản nối hai đầu tuyến: hộp vàng nhìn xuyên đúng kt / xoay (điểm), viền vành (kênh / hồ). Chi tiết của đầu nối nạp trễ. */
+function themKetNoi(g, ds) {
+  for (const m of ds) {
+    if (m.b === 'mat-nuoc') {
+      const z = Number.isFinite(m.v?.[2]) ? m.v[2] : caoDoGoc;
+      for (const r of cacVanh(m)) {
+        const l = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(r.map(([x, y]) => diemCanh(x, y, z))), hiNoiVienMat);
+        l.name = '_noi'; l.renderOrder = 8; l.raycast = () => {};
+        g.add(l);
+      }
+      continue;
+    }
+    khoTaiSan.chiTiet(m.k).then(ct => {
+      if (hilite !== g || !Array.isArray(ct?.kt)) return;
+      themHopNgam(g, m, ct, { vatLieu: hiNoiMat, vien: hiNoiVienMat, ten: '_noi', thuTu: 8 });
+    }, () => {});
+  }
+}
+/**
+ * Tuyến (ống, cống, ống luồn): nhóm rỗng ngay (thay dấu cũ); chi tiết về → trụ theo trục + cọc độ sâu + hộp vàng các tài sản nối hai
+ * đầu. Cống có GLB phần tử (`muc.bim` 'phan-tu/…', chi tiết `bimGoc`): trụ chỉ là hình tạm, GLB về thì thay bằng hình IFC thật.
+ */
 function dauChonTuyen(muc) {
   const g = new THREE.Group();
   datDauChon(g);
@@ -638,6 +704,14 @@ function dauChonTuyen(muc) {
     if (hilite !== g || !ct) return;
     themTruNgam(g, ct);
     themCocNgam(g, muc, ct);
+    themKetNoi(g, ketNoi(khoTaiSan, muc, ct));
+    const goc = ct.bimGoc;
+    if (typeof muc.bim !== 'string' || !muc.bim.startsWith('phan-tu/') || !Array.isArray(goc) || !goc.every(Number.isFinite)) return;
+    napGlbPhanTu(`${base}/bim/${muc.bim}`).then(gltf => {
+      if (hilite !== g) return; // đổi / bỏ chọn trước khi GLB về
+      boTru(g);
+      g.add(hinhCongXuyen(gltf, goc));
+    }, () => {}); // GLB lỗi: giữ trụ tạm
   }, () => {});
 }
 
@@ -741,7 +815,10 @@ cauNoi.subscribe(() => {
 });
 let chieuLL = null; // phép chiếu mét ↔ kinh / vĩ độ quanh gốc (tạo khi cần)
 cauNoi.dangKyLenh({
-  /** Hồ sơ của tài sản k: { muc, chiTiet, lonLat, nguonTep, bim } | null (bản dựng cũ / không có khoá). `xy` = điểm bấm khi mục không có v. */
+  /**
+   * Hồ sơ của tài sản k: { muc, chiTiet, lonLat, nguonTep, bim, ketNoi } | null (bản dựng cũ / không có khoá). `xy` = điểm bấm khi mục
+   * không có v. `ketNoi` = tài sản nối hai đầu tuyến (tai-san.js ketNoi; điểm → []).
+   */
   async chiTietTaiSan(k, xy) {
     const muc = khoTaiSan?.theoKhoa(k);
     if (!muc) return null;
@@ -752,7 +829,7 @@ cauNoi.dangKyLenh({
       chieuLL ??= makeEllipsoidProjection(meta.goc.lat, meta.goc.lon);
       lonLat = chieuLL.toLL(p[0], p[1]);
     }
-    return { muc, chiTiet, lonLat, nguonTep: khoTaiSan.nguonTep(muc.b), bim: bimCua(muc, base, chiTiet) };
+    return { muc, chiTiet, lonLat, nguonTep: khoTaiSan.nguonTep(muc.b), bim: bimCua(muc, base, chiTiet), ketNoi: ketNoi(khoTaiSan, muc, chiTiet) };
   },
   danhMucTaiSan: () => khoTaiSan?.ds ?? null,
   /**
@@ -1062,6 +1139,8 @@ async function load() {
   hiVongMat = new THREE.MeshBasicMaterial({ color: HILITE, transparent: true, opacity: 0.9, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
   hiXuyenMat = new THREE.MeshBasicMaterial({ color: HILITE, transparent: true, opacity: 0.85, depthTest: false, depthWrite: false });
   hiXuyenVienMat = new THREE.LineBasicMaterial({ color: '#ffc2a6', transparent: true, depthTest: false, depthWrite: false });
+  hiNoiMat = new THREE.MeshBasicMaterial({ color: MAU_NOI, transparent: true, opacity: 0.5, depthTest: false, depthWrite: false });
+  hiNoiVienMat = new THREE.LineBasicMaterial({ color: MAU_NOI, transparent: true, depthTest: false, depthWrite: false });
   caoDoGoc = Number.isFinite(meta.caoDoGoc) ? meta.caoDoGoc : CAO_DO_GOC_CU;
 
   // khung: bán kính theo hộp vùng (thay bằng vùng xe chạy khi lớp duong-nuoc nạp), toàn cảnh theo hộp lô

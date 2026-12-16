@@ -270,6 +270,15 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 .db-ts__lsn { color: var(--db-phu); font-variant-numeric: tabular-nums; }
 .db-ts__lsv { min-width: 0; overflow-wrap: anywhere; }
 .db-ts__nut { flex: none; display: flex; gap: 8px; margin-top: 12px; }
+/* nhóm "Kết nối": mỗi dòng là nút bay tới tài sản nối (chấm vàng = hộp vàng trên cảnh) */
+.db-ts__noi {
+  display: flex; width: 100%; align-items: baseline; gap: 10px; padding: 7px 0; border: 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: none; color: inherit; font: inherit; font-size: 12.5px; text-align: left; cursor: pointer;
+}
+.db-ts__noi:hover .db-ts__gt { color: #F2A93B; }
+.db-ts__noi:focus-visible { outline: 2px solid var(--db-xanh); outline-offset: 1px; }
+.db-ts__noi .db-li__nhan::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 2px; background: #F2A93B; }
+.db-ts__noi .db-ts__gt { margin-left: auto; text-align: right; }
 .db-nut:focus-visible { outline: 2px solid var(--db-xanh); outline-offset: 1px; }
 
 /* Bảng trắc dọc: thay bảng dưới của màn khi ở chế độ Mặt cắt. */

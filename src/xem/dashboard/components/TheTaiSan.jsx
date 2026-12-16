@@ -30,7 +30,7 @@ export default function TheTaiSan({ cauNoi, doiTuongChon, cheDoNhin = '3d', kieu
   const dangTai = !!k && kq?.k !== k;
   const hs = !dangTai && k ? kq.hs : null;
   const the = hs
-    ? noiDungThe({ muc: hs.muc, chiTiet: hs.chiTiet, row: doiTuongChon.row, lonLat: hs.lonLat, nguonTep: hs.nguonTep, xy })
+    ? noiDungThe({ muc: hs.muc, chiTiet: hs.chiTiet, row: doiTuongChon.row, lonLat: hs.lonLat, nguonTep: hs.nguonTep, xy, ketNoi: hs.ketNoi })
     : noiDungThe({ muc: null, row: doiTuongChon.row });
   const bim = hs ? hs.bim : bimCua(null);
   const mau = MAU_BO_MON[hs?.muc?.b ?? doiTuongChon.row?.bo_mon] ?? '#8E949C';
@@ -59,7 +59,13 @@ export default function TheTaiSan({ cauNoi, doiTuongChon, cheDoNhin = '3d', kieu
                   <span className="db-ts__ntt">{g.ten}</span>
                   {g.nguon ? <span className={`db-ts__nguon${g.minhHoa ? ' db-ts__nguon--mh' : ''}`}>{g.nguon}</span> : null}
                 </div>
-                {thuong.map(([nhan, gia], i) => (
+                {g.khoa ? g.dong.map(([nhan, gia], i) => (
+                  <button type="button" className="db-ts__noi" key={g.khoa[i]} title="Bay tới tài sản này"
+                    onClick={() => { Promise.resolve(cauNoi.lenh.bayToiTaiSan(g.khoa[i])).catch(() => {}); }}>
+                    <span className="db-li__nhan">{nhan}</span>
+                    <span className="db-li__gt db-ts__gt">{gia}</span>
+                  </button>
+                )) : thuong.map(([nhan, gia], i) => (
                   <div className="db-li__d" key={i}>
                     <span className="db-li__nhan">{nhan}</span>
                     <span className="db-li__gt db-ts__gt">{gia}</span>

@@ -179,6 +179,39 @@ const fmt1 = new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 1, maximumF
 /** Nhãn độ sâu 'sâu 0,4 m' | null. */
 export const nhanSau = d => (so(d) == null ? null : `sâu ${fmt1.format(d)} m`);
 
+// ---- kết nối của tuyến: tài sản điểm / mặt nước ở hai đầu (suy từ hình học IFC, IFC không có quan hệ nối giữa cống và hố ga) ----
+/** Hai đầu mút trùng nhau khi cách ≤ mức này (m): khe giữa các đoạn `#n` của cùng một tuyến. */
+export const NGUONG_TRUNG_DAU = 0.3;
+/** Loại tài sản điểm có thể là đầu nối của tuyến. */
+export const LOAI_DAU_NOI = Object.freeze(['ho-ga', 'cua-xa', 'tram-bom', 'van', 'tru-cuu-hoa']);
+/** Bán kính bắt đầu nối = max(kt[0], kt[1]) / 2 + mức này (m); thiết bị chưa có kt → BAN_KINH_KHONG_KT. */
+const LE_DAU_NOI = 1.0, BAN_KINH_KHONG_KT = 3;
+
+/**
+ * Đầu mút của tuyến (chiTiet.truc: mỗi đoạn một mảng đỉnh): đỉnh đầu / cuối của từng đoạn mà không trùng (≤ 0,3 m, mặt bằng) đầu mút
+ * của đoạn khác cùng tuyến. → [[x, y, z], …] theo thứ tự đoạn.
+ */
+export function dauTuyen(chiTiet) {
+  const doan = hopLe(chiTiet);
+  const dau = doan.flatMap((t, i) => [{ p: t[0], i }, { p: t[t.length - 1], i }]);
+  return dau.filter(a => !dau.some(b => b.i !== a.i && Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1]) <= NGUONG_TRUNG_DAU)).map(a => a.p.slice(0, 3));
+}
+
+/**
+ * Tài sản nối vào hai đầu tuyến `muc`: với mỗi đầu mút (dauTuyen), tài sản điểm cùng bộ môn loại LOAI_DAU_NOI gần nhất có tâm trong
+ * bán kính max(kt[0], kt[1]) / 2 + 1 m (kt từ chi tiết đã nạp; chưa có → 3 m); không có thì kênh / hồ chứa đầu mút (cống ngang đường
+ * nối kênh với hồ). Không trùng. → Muc[].
+ */
+export function ketNoi(kho, muc, chiTiet) {
+  if (!kho || !muc) return [];
+  const ra = [];
+  for (const [x, y] of dauTuyen(chiTiet)) {
+    const m = kho.dauNoiGan(x, y, muc.b) ?? kho.timMatNuoc(x, y);
+    if (m && m.k !== muc.k && !ra.includes(m)) ra.push(m);
+  }
+  return ra;
+}
+
 /** Bộ môn danh mục → mã lớp ngầm (BO_MON của che-do-nhin.js): chiếu sáng nằm trong lớp điện hạ thế; không có lớp → null. */
 export function lopNgamCua(b) {
   const ma = b === 'chieu-sang' ? 'dien-ha-the' : b;
@@ -207,15 +240,18 @@ export function taoKhoTaiSan(danhMuc, { layChiTiet } = {}) {
     }
   }
   const dem = new Map(); // bộ môn → Promise<object | null>
+  const daNap = new Map(); // bộ môn → object chi tiết đã về (tra đồng bộ: kt của đầu nối)
 
   function nap(b) {
     let p = dem.get(b);
     if (!p) {
-      p = Promise.resolve().then(() => layChiTiet(b)).then(o => o ?? {}, () => { dem.delete(b); return null; });
+      p = Promise.resolve().then(() => layChiTiet(b)).then(o => { daNap.set(b, o ?? {}); return o ?? {}; }, () => { dem.delete(b); return null; });
       dem.set(b, p);
     }
     return p;
   }
+  const DAU_NOI = new Set(LOAI_DAU_NOI);
+  const TIM_XA = 30; // m: bán kính quét lưới khi tìm đầu nối (trạm bơm lớn); từng mục còn kiểm bán kính riêng
 
   return {
     homNay: danhMuc?.homNay ?? null,
@@ -234,6 +270,26 @@ export function taoKhoTaiSan(danhMuc, { layChiTiet } = {}) {
           if (!loai.has(m.l)) continue;
           const d = Math.hypot(m.v[0] - x, m.v[1] - y);
           if (d > bk) continue;
+          if (d < dTot || (d === dTot && m.k < tot.k)) { tot = m; dTot = d; }
+        }
+      }
+      return tot;
+    },
+    /**
+     * Đầu nối của tuyến tại (x, y): mục điểm bộ môn `b`, loại LOAI_DAU_NOI, cách ≤ max(kt[0], kt[1]) / 2 + 1 m (kt của chi tiết đã nạp;
+     * chưa có → 3 m); gần nhất, hoà → `k` nhỏ hơn. → Muc | null.
+     */
+    dauNoiGan(x, y, b) {
+      const ct = daNap.get(b) ?? {};
+      const n = Math.ceil(TIM_XA / O), ix = Math.floor(x / O), iy = Math.floor(y / O);
+      let tot = null, dTot = Infinity;
+      for (let i = ix - n; i <= ix + n; i++) for (let j = iy - n; j <= iy + n; j++) {
+        for (const m of luoi.get(`${i},${j}`) ?? []) {
+          if (m.b !== b || !DAU_NOI.has(m.l)) continue;
+          const kt = ct[m.k]?.kt;
+          const bk = Array.isArray(kt) && so(kt[0]) != null && so(kt[1]) != null ? Math.max(kt[0], kt[1]) / 2 + LE_DAU_NOI : BAN_KINH_KHONG_KT;
+          const d = Math.hypot(m.v[0] - x, m.v[1] - y);
+          if (d > Math.min(bk, TIM_XA)) continue;
           if (d < dTot || (d === dTot && m.k < tot.k)) { tot = m; dTot = d; }
         }
       }
@@ -275,7 +331,7 @@ export function bimCua(muc, base, chiTiet) {
   const bim = chu(muc.bim);
   if (bim != null) {
     const nguon = { kieu: 'glb', url: bim.startsWith('/mo-hinh/') ? bim : `${base}/bim/${bim}` };
-    if (muc.b === 'mat-nuoc') nguon.coGian = false;
+    if (muc.b === 'mat-nuoc' || bim.startsWith('phan-tu/')) nguon.coGian = false; // mặt nước, cống theo hình IFC: GLB là chính phần tử
     return nguon;
   }
   if (muc.d != null || LOAI_TUYEN.has(muc.l)) return { kieu: 'ong', dn: so(chiTiet?.dn), dai: so(muc.d) };
@@ -286,10 +342,11 @@ export function bimCua(muc, base, chiTiet) {
 const them = (dong, nhan, gt) => { if (gt != null && gt !== '') dong.push([nhan, gt]); };
 
 /**
- * Nội dung thẻ thông tin. `xy` (tuỳ chọn) = toạ độ cục bộ điểm bấm, dùng khi mục không phải điểm (tuyến, lô, mặt nước).
- * → { tieuDe, phu, nhom: [{ ten, nguon, minhHoa, dong: [[nhãn, giá trị]] }] }; giá trị thiếu → bỏ dòng.
+ * Nội dung thẻ thông tin. `xy` (tuỳ chọn) = toạ độ cục bộ điểm bấm, dùng khi mục không phải điểm (tuyến, lô, mặt nước). `ketNoi`
+ * (tuỳ chọn, Muc[] của ketNoi) → nhóm "Kết nối": dòng [tên loại, 'tên · mã ngắn'], `khoa` song song từng dòng (bấm → bay tới).
+ * → { tieuDe, phu, nhom: [{ ten, nguon, minhHoa, dong: [[nhãn, giá trị]], khoa? }] }; giá trị thiếu → bỏ dòng.
  */
-export function noiDungThe({ muc, chiTiet, row, lonLat, nguonTep, xy } = {}) {
+export function noiDungThe({ muc, chiTiet, row, lonLat, nguonTep, xy, ketNoi: dsNoi } = {}) {
   if (!muc) {
     const h = hangDoiTuong(row);
     return { tieuDe: h.tieuDe, phu: null, nhom: [{ ten: 'Thông số', nguon: null, minhHoa: false, dong: h.dong }] };
@@ -348,7 +405,10 @@ export function noiDungThe({ muc, chiTiet, row, lonLat, nguonTep, xy } = {}) {
     const dayOk = day != null && day > -9999, matOk = mat != null && mat > -9999;
     if (dayOk) them(vt, 'Cao độ đáy', caoDo(day));
     if (matOk) them(vt, 'Cao độ mặt đất', caoDo(mat));
-    if (dayOk && matOk && (tuyen || LOAI_CO_CHIEU_SAU.has(muc.l)) && mat >= day) them(vt, 'Chiều sâu', `${fmt2.format(mat - day)} m`);
+    // tuyến: đỉnh ống (đáy + 2 × bán kính) tới mặt đất, như nhãn độ sâu trên cảnh; thiếu bán kính → đáy tới mặt đất (như hố ga)
+    const sauTuyen = tuyen && matOk && so(ct.banKinh) != null ? doSau(muc, ct) : null;
+    if (sauTuyen != null) them(vt, 'Chiều sâu', `${fmt2.format(sauTuyen)} m`);
+    else if (dayOk && matOk && (tuyen || LOAI_CO_CHIEU_SAU.has(muc.l)) && mat >= day) them(vt, 'Chiều sâu', `${fmt2.format(mat - day)} m`);
   }
 
   // Nhóm 3: lắp đặt & bảo trì (minh hoạ)
@@ -379,6 +439,17 @@ export function noiDungThe({ muc, chiTiet, row, lonLat, nguonTep, xy } = {}) {
 
   const nhom = [{ ten: lo ? 'Thông số' : 'Thông số (IFC)', nguon: nguonNhom, minhHoa: false, dong: ts }];
   if (vt.length) nhom.push({ ten: 'Vị trí & cao độ', nguon: nguonNhom, minhHoa: false, dong: vt });
+  const noi = Array.isArray(dsNoi) ? dsNoi.filter(m => typeof m?.k === 'string') : [];
+  if (noi.length) {
+    nhom.push({
+      ten: 'Kết nối', nguon: 'suy từ hình học IFC', minhHoa: false,
+      dong: noi.map(m => {
+        const maN = m.k.slice(m.k.indexOf(':') + 1).slice(0, 8);
+        return [TEN_LOAI[m.l] ?? m.l ?? 'Tài sản', [chu(m.b === 'mat-nuoc' ? m.ten ?? m.t : m.t), maN].filter(Boolean).join(' · ')];
+      }),
+      khoa: noi.map(m => m.k),
+    });
+  }
   if (bt.length) nhom.push({ ten: 'Lắp đặt & bảo trì', nguon: 'minh hoạ', minhHoa: true, dong: bt });
   return { tieuDe, phu, nhom };
 }

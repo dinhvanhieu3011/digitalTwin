@@ -312,3 +312,81 @@ test('phaiBoChon: tài sản (cls tai-san, lop tat-ca) không bị bỏ chọn k
   assert.equal(phaiBoChon({ cls: 'tai-san', lop: 'tat-ca', khoa: 'ifc:CONG' }, []), false);
   assert.equal(phaiBoChon({ cls: 'tai-san', lop: 'tat-ca', khoa: 'ifc:CONG' }, ['ngam-thoat-mua']), false);
 });
+
+// ---- đợt 2: mặt đất thật của tuyến, cống theo GLB phần tử, kết nối hai đầu ----
+test('doSau / cocNgam tuyến: dùng chiTiet.zMat (mặt đất thật), thiếu mới lùi về caoDoGoc', async () => {
+  const { doSau, cocNgam } = await import('../src/xem/tai-san.js');
+  const ct = { ...CT_CONG, zMat: 4.2 };
+  assert.ok(Math.abs(doSau(CONG, ct, 2.1) - (4.2 - 1.74)) < 1e-9);
+  const c = cocNgam(CONG, ct, 2.1);
+  assert.equal(c.zMat, 4.2);
+  assert.ok(Math.abs(c.zMat - c.zDinh - (4.2 - 1.74)) < 1e-9);
+  assert.equal(cocNgam(CONG, CT_CONG, 2.1).zMat, 2.1);
+});
+
+test('noiDungThe: tuyến — "Cao độ mặt đất" và "Chiều sâu" = mặt đất − đỉnh ống (đáy + 2 × bán kính)', () => {
+  const the = noiDungThe({ muc: CONG, chiTiet: { caoDoDay: -1.84, banKinh: 1.79, zMat: 4.2, truc: CT_CONG.truc, hoSo: {} } });
+  const vt = the.nhom.find(n => n.ten === 'Vị trí & cao độ');
+  assert.equal(dongCua(vt, 'Cao độ mặt đất')['Cao độ mặt đất'], '+4,20 m');
+  assert.equal(dongCua(vt, 'Chiều sâu')['Chiều sâu'], '2,46 m');
+  assert.equal(dongCua(vt, 'Cao độ đáy')['Cao độ đáy'], '−1,84 m');
+});
+
+test('bimCua: cống có GLB phần tử (bim "phan-tu/…") → glb không co giãn', () => {
+  assert.deepEqual(bimCua({ ...CONG, bim: 'phan-tu/thoat-mua--cong-1.glb' }, '/b', { dn: 3252 }),
+    { kieu: 'glb', url: '/b/bim/phan-tu/thoat-mua--cong-1.glb', coGian: false });
+});
+
+test('dauTuyen: đầu mút các đoạn không trùng (≤ 0,3 m) đầu mút đoạn khác của cùng tuyến', async () => {
+  const { dauTuyen } = await import('../src/xem/tai-san.js');
+  assert.deepEqual(dauTuyen({ truc: [[[0, 0, 1], [10, 0, 1]]] }), [[0, 0, 1], [10, 0, 1]]);
+  // ba đoạn nối nhau (khe 0,2 m) → chỉ hai đầu ngoài
+  assert.deepEqual(dauTuyen({ truc: [[[0, 0, 1], [10, 0, 1]], [[10.2, 0, 1], [20, 0, 1]], [[20, 0.1, 1], [20, 9, 1]]] }), [[0, 0, 1], [20, 9, 1]]);
+  // khe 0,5 m → đầu mút riêng
+  assert.equal(dauTuyen({ truc: [[[0, 0, 1], [10, 0, 1]], [[10.5, 0, 1], [20, 0, 1]]] }).length, 4);
+  // trục nhiều đỉnh: chỉ đỉnh đầu và cuối là đầu mút
+  assert.deepEqual(dauTuyen({ truc: [[[0, 0, 1], [5, 5, 1], [10, 0, 1]]] }), [[0, 0, 1], [10, 0, 1]]);
+  assert.deepEqual(dauTuyen(null), []);
+  assert.deepEqual(dauTuyen({ truc: [[[0, 0]]] }), []);
+});
+
+test('ketNoi: hố ga / cửa xả / trạm bơm / van / trụ cứu hoả cùng bộ môn ở đầu mút — bán kính max(kt[0], kt[1]) / 2 + 1 m; kênh / hồ chứa đầu mút', async () => {
+  const { ketNoi } = await import('../src/xem/tai-san.js');
+  const P = (k, l, x, y, b = 'thoat-mua') => ({ k, b, l, v: [x, y, -1] });
+  const ds = [
+    P('ifc:HG_A', 'ho-ga', -1.5, 0), P('ifc:HG_B', 'ho-ga', 21.5, 0),  // hai đầu tuyến T (0..20)
+    P('ifc:HG_XA', 'ho-ga', 42.5, 0),                                   // cách đầu 40 m 2,5 m > 1,5/2 + 1
+    P('ifc:CX', 'cua-xa', 61.9, 0),                                     // kt 3 → bán kính 2,5: cách 1,9 m → có
+    P('ifc:VAN_CN', 'van', 80, 0.5, 'cap-nuoc'),                        // khác bộ môn → không
+    P('ifc:DEN', 'den', 100, 0),                                        // loại khác → không
+    P('ifc:HG_TT', 'ho-ga', 120.8, 0),                                  // không có kt → bán kính 3 m (timGan)
+    { k: 'ifc:KENH', b: 'mat-nuoc', l: 'kenh', ten: 'Kênh 2', vanh: [[150, -10], [170, -10], [170, 10], [150, 10]] },
+  ];
+  const ct = { 'ifc:HG_A': { kt: [1.5, 1.5, 2] }, 'ifc:HG_B': { kt: [1.5, 1.5, 2] }, 'ifc:HG_XA': { kt: [1.5, 1.5, 2] }, 'ifc:CX': { kt: [3, 2, 2] } };
+  const kho = taoKhoTaiSan({ taiSan: ds }, { layChiTiet: async () => ct });
+  await kho.chiTiet('ifc:HG_A'); // nạp chi tiết bộ môn (như khi chọn tuyến)
+  const T = { k: 'ifc:T', b: 'thoat-mua', l: 'cong' };
+  const ks = (truc) => ketNoi(kho, T, { truc }).map(m => m.k);
+  assert.deepEqual(ks([[[0, 0, 0], [20, 0, 0]]]), ['ifc:HG_A', 'ifc:HG_B'], 'hai đầu hai hố ga');
+  assert.deepEqual(ks([[[20, 0, 0], [40, 0, 0]]]), ['ifc:HG_B'], 'một đầu trống (HG_XA ngoài bán kính)');
+  assert.deepEqual(ks([[[0, 0, 0], [10, 0, 0]], [[10.1, 0, 0], [20, 0, 0]]]), ['ifc:HG_A', 'ifc:HG_B'], 'nhiều đoạn nối nhau: chỉ hai đầu ngoài');
+  assert.deepEqual(ks([[[60, 0, 0], [70, 0, 0]]]), ['ifc:CX'], 'cửa xả bán kính theo kt lớn');
+  assert.deepEqual(ks([[[41.76, 0, 0], [41, 9, 0]]]), ['ifc:HG_XA'], 'biên: cách 0,74 ≤ 1,75');
+  assert.deepEqual(ks([[[40.7, 0, 0], [40, 9, 0]]]), [], 'biên: cách 1,8 > 1,75');
+  assert.deepEqual(ks([[[80, 0, 0], [90, 0, 0]], [[100, 0, 0], [110, 0, 0]]]), [], 'khác bộ môn, khác loại');
+  assert.deepEqual(ks([[[118, 0, 0], [130, 0, 0]]]), ['ifc:HG_TT'], 'không kt → 3 m');
+  assert.deepEqual(ks([[[0, 0.2, 0], [0, 9, 0]], [[0, -0.2, 0], [0, -9, 0]]]), ['ifc:HG_A'], 'không trùng');
+  assert.deepEqual(ks([[[140, 0, 0], [160, 0, 0]]]), ['ifc:KENH'], 'đầu mút nằm trong kênh');
+  assert.deepEqual(ketNoi(kho, T, null), []);
+  assert.deepEqual(ketNoi(null, T, { truc: [[[0, 0, 0], [20, 0, 0]]] }), []);
+});
+
+test('noiDungThe: nhóm "Kết nối" (nguồn suy từ hình học IFC) — tên loại · mã ngắn; khoá của từng dòng', () => {
+  const ketNoiDs = [{ k: 'ifc:05Vnpsk9P3Mut6U7viGtht', b: 'thoat-mua', l: 'ho-ga', t: 'HoGaThu_TNM_D400' }, { k: 'ifc:KENH2XXXXXX', b: 'mat-nuoc', l: 'kenh', ten: 'Kênh 2' }];
+  const the = noiDungThe({ muc: CONG, chiTiet: { hoSo: {} }, ketNoi: ketNoiDs });
+  const kn = the.nhom.find(n => n.ten === 'Kết nối');
+  assert.equal(kn.nguon, 'suy từ hình học IFC');
+  assert.deepEqual(kn.dong, [['Hố ga', 'HoGaThu_TNM_D400 · 05Vnpsk9'], ['Kênh', 'Kênh 2 · KENH2XXX']]);
+  assert.deepEqual(kn.khoa, ['ifc:05Vnpsk9P3Mut6U7viGtht', 'ifc:KENH2XXXXXX']);
+  assert.ok(!noiDungThe({ muc: CONG, chiTiet: {} }).nhom.some(n => n.ten === 'Kết nối'));
+});
