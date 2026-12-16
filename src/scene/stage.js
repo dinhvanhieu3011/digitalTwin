@@ -400,10 +400,23 @@ export class Stage {
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     this.persp.aspect = w / h;
-    this.persp.updateProjectionMatrix();
     const R = this.radius * 1.15;
     this.ortho.left = -R * w / h; this.ortho.right = R * w / h; this.ortho.top = R; this.ortho.bottom = -R;
-    this.ortho.updateProjectionMatrix();
+    const lech = Math.round(this._lechTam ?? 0);
+    for (const c of [this.persp, this.ortho]) {
+      if (lech) c.setViewOffset(w, h, 0, lech, w, h); else c.clearViewOffset();
+      c.updateProjectionMatrix();
+    }
+  }
+  /**
+   * Dời tâm hình chiếu lên trên `px` px (màn hình) — phần dưới cảnh bị panel che cố định (tấm thẻ khung bảng dọc): tâm điều khiển (bay tới,
+   * toàn cảnh, xoay) nằm giữa phần cảnh còn thấy. Chỉ đổi ma trận chiếu (setViewOffset), tia chọn / chiếu nhãn dùng chung ma trận nên vẫn đúng.
+   */
+  setLechTam(px) {
+    const v = Math.max(0, Math.round(px || 0));
+    if (v === Math.round(this._lechTam ?? 0)) return;
+    this._lechTam = v;
+    this.resize();
   }
 
   // ---------------- mưa ----------------

@@ -10,6 +10,7 @@ import LotGrid from '../components/LotGrid.jsx';
 import TheTaiSan from '../components/TheTaiSan.jsx';
 import NganKeo, { useNganTheoChon } from '../components/NganKeo.jsx';
 import DaiDuoi from '../components/DaiDuoi.jsx';
+import TamThe, { useTabTheoChon } from '../components/TamThe.jsx';
 import { tomTatTracDoc } from '../components/trac-doc.js';
 import { KHUNG } from '../khung.js';
 import { khoaCua } from '../../tai-san.js';
@@ -27,7 +28,8 @@ const BANG_MAU = bangMauLo(layDuLieu('thong-tin-lo'));
 /**
  * Màn Đất đai & Quy hoạch (toạ độ theo khung ở bo-tri.js; k2520 theo mẫu 02-DatDai, đã bỏ cột công cụ trái). Gắn → tô màu lô theo trạng
  * thái; gỡ → trả màu gốc. Khung bảng ngang (k1180): Quỹ đất + Mạng ngầm → ngăn kéo trái; Thông tin lô / thẻ tài sản → ngăn kéo phải
- * (tự mở khi chọn); Lô trống / Trắc dọc → dải dưới gập.
+ * (tự mở khi chọn); Lô trống / Trắc dọc → dải dưới gập. Khung bảng dọc (k820): tấm thẻ có tab — Chỉ số / Danh sách (Mạng ngầm +
+ * Quỹ đất) / Thông tin (lô hoặc thẻ tài sản; tự chuyển khi chọn) / Dưới (Lô trống hoặc Trắc dọc).
  */
 export default function DatDai({ cauNoi, khung }) {
   const tt = useSyncExternalStore(cauNoi.subscribe, cauNoi.get);
@@ -36,6 +38,7 @@ export default function DatDai({ cauNoi, khung }) {
   const [moTrai, setMoTrai] = useState(false);
   const [moPhai, setMoPhai] = useNganTheoChon(tt.doiTuongChon, tt.loChon);
   const [moDuoi, setMoDuoi] = useState(false);
+  const doc = useTabTheoChon(tt.doiTuongChon, tt.loChon);
 
   useEffect(() => {
     // Lớp lô là lõi của màn này (tô màu + chọn lô); màn không có công tắc lớp → ép bật, ghi đè lựa chọn "Ranh lô" ở Tổng quan.
@@ -63,6 +66,21 @@ export default function DatDai({ cauNoi, khung }) {
   );
   const lopNgam = (st) => <LopNgam kieu="panel" lopNgam={tt.lopNgam} quyHoach={tt.quyHoach} haTang={tt.haTang} onBatLop={(ma, b) => cauNoi.lenh.batLopNgam(ma, b)} onBatQuyHoach={(b) => cauNoi.lenh.batQuyHoach(b)} style={st} />;
   const loGrid = (st) => <LotGrid ds={ds} maChon={tt.loChon?.ma ?? null} onChon={chon} style={st} />;
+
+  if (KHUNG[khung]?.kieu === 'bang-doc') {
+    const coThe = !!khoaCua(tt.doiTuongChon) || tt.doiTuongChon?.cls === 'ha_tang';
+    return (
+      <TamThe tab={doc.tab} onTab={doc.setTab} mo={doc.mo} onDoi={doc.setMo} style={B.the} styleGap={B.theGap} tabs={[
+        { ma: 'chi-so', nhan: 'Chỉ số', noiDung: kpi },
+        { ma: 'danh-sach', nhan: 'Danh sách', noiDung: <>{lopNgam()}{quyDat(undefined, 'db-dd-quy')}</> },
+        { ma: 'thong-tin', nhan: 'Thông tin', noiDung: coThe
+          ? <TheTaiSan cauNoi={cauNoi} doiTuongChon={tt.doiTuongChon} cheDoNhin={tt.cheDoNhin} kieu="panel" />
+          : <LotInfo loChon={tt.loChon} lopLo={tt.lopLo} hienTrangLo={tt.hienTrangLo} /> },
+        { ma: 'duoi', nhan: 'Dưới', title: matCat ? 'Trắc dọc' : 'Lô trống sẵn sàng cho thuê',
+          noiDung: matCat ? <TracDoc matCat={tt.matCat} /> : loGrid() },
+      ]} />
+    );
+  }
 
   if (KHUNG[khung]?.kieu === 'bang-ngang') {
     const coThe = !!khoaCua(tt.doiTuongChon) || tt.doiTuongChon?.cls === 'ha_tang';

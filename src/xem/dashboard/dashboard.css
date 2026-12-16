@@ -465,8 +465,8 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 /* k2520 Mặt cắt: trắc dọc (y 784–1064) thay panel dưới → thẻ nổi (top 156) dừng trên trắc dọc 16 px. */
 .db-khung--k2520:has(.db-td) > .db-ts--noi { max-height: 612px; }
 
-/* ---- Khung bảng ngang k1180 (1180×820): thanh trên gọn, ngăn kéo trái / phải, dải dưới gập — toạ độ ở bo-tri.js ---- */
-.db-khung--bang-ngang > .db-top { z-index: 40; gap: 8px; padding: 0 12px; }
+/* ---- Khung bảng ngang k1180 (1180×820; thanh trên gọn dùng chung với bảng dọc k820): thanh trên gọn, ngăn kéo trái / phải, dải dưới gập — toạ độ ở bo-tri.js ---- */
+.db-khung--bang-ngang > .db-top, .db-khung--bang-doc > .db-top { z-index: 40; gap: 8px; padding: 0 12px; }
 .db-brand--gon { gap: 9px; padding-right: 6px; }
 .db-brand--gon .db-brand__ten { font-size: 14px; white-space: nowrap; }
 .db-gon__menu { position: relative; display: flex; align-items: center; }
@@ -502,23 +502,23 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 /* Nút chế độ nhìn: đầu phải thanh chỉ số (cách mép phải thanh 12 px, giữa theo chiều cao thanh y 64–136). */
 .db-khung--k1180 > .db-cdn { right: 28px; top: 78px; }
 
-/* Vùng chạm ≥ 36 px (cảm ứng). Công tắc 26×14 giữ hình, vùng chạm nới bằng ::after. */
-.db-khung--bang-ngang .db-seg__n { height: 36px; padding: 0 13px; }
-.db-khung--bang-ngang .db-cdn .db-seg__n { height: 36px; }
-.db-khung--bang-ngang .db-btn { height: 40px; }
-.db-khung--bang-ngang .db-nut { height: 44px; }
-.db-khung--bang-ngang .db-tg::after { content: ''; position: absolute; inset: -11px -8px; }
-.db-khung--bang-ngang .db-lop { height: 36px; }
-.db-khung--bang-ngang .db-ln__gap { height: 36px; }
-.db-khung--bang-ngang .db-lf__cb { height: 36px; }
-.db-khung--bang-ngang .db-lf__in { height: 36px; }
-.db-khung--bang-ngang .db-tn { height: 36px; }
-.db-khung--bang-ngang .db-ts-chip { height: 36px; padding: 0 12px; border-radius: 18px; font-size: 12px; }
-.db-khung--bang-ngang .db-bt__d { height: 36px; }
-.db-khung--bang-ngang .db-ts__dong { width: 36px; height: 36px; margin: -8px -10px 0 0; }
-.db-khung--bang-ngang .db-ts__noi { min-height: 36px; }
-.db-khung--bang-ngang .db-panel__dau { flex-wrap: wrap; row-gap: 2px; }
-.db-khung--bang-ngang .db-panel__td { white-space: nowrap; }
+/* Vùng chạm ≥ 36 px (cảm ứng, k1180 + k820). Công tắc 26×14 giữ hình, vùng chạm nới bằng ::after. */
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-seg__n { height: 36px; padding: 0 13px; }
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-cdn .db-seg__n { height: 36px; }
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-btn { height: 40px; }
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-nut { height: 44px; }
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-tg::after { content: ''; position: absolute; inset: -11px -8px; }
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-lop { height: 36px; }
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-ln__gap { height: 36px; }
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-lf__cb { height: 36px; }
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-lf__in { height: 36px; }
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-tn { height: 36px; }
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-ts-chip { height: 36px; padding: 0 12px; border-radius: 18px; font-size: 12px; }
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-bt__d { height: 36px; }
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-ts__dong { width: 36px; height: 36px; margin: -8px -10px 0 0; }
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-ts__noi { min-height: 36px; }
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-panel__dau { flex-wrap: wrap; row-gap: 2px; }
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-panel__td { white-space: nowrap; }
 
 /* Ngăn kéo: tay cầm dọc ở mép khung (đóng); tấm đè cảnh trượt vào 180 ms (mở). Hộp ngoài đứng yên, chỉ lớp trong chạy transform. */
 .db-khung > .db-ngan-tay {
@@ -590,4 +590,82 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 .db-dai .db-bt__tab { position: static; align-self: flex-start; margin-bottom: 8px; } /* nút tab 36 px: xuống dòng dưới tiêu đề */
 
 /* Chú thích "Dữ liệu minh hoạ": khe giữa ngăn kéo và dải dưới chỉ 16 px → đặt trên thanh trên, trái nút ⚙. */
-.db-khung--bang-ngang > .db-minh-hoa { top: 18px; bottom: auto; right: 72px; z-index: 41; }
+.db-khung--bang-ngang > .db-minh-hoa, .db-khung--bang-doc > .db-minh-hoa { top: 18px; bottom: auto; right: 72px; z-index: 41; }
+
+/* ---- Khung bảng dọc k820 (820×1180): cảnh 3D phần trên, tấm thẻ có tab đè phần dưới — toạ độ ở bo-tri.js (the / theGap) ---- */
+/* Nút chế độ nhìn: góc trên phải của cảnh, ngay dưới thanh trên. */
+.db-khung--k820 > .db-cdn { right: 16px; top: 72px; }
+
+.db-khung > .db-the {
+  position: absolute; z-index: 20; display: flex; flex-direction: column; box-sizing: border-box; overflow: hidden;
+  border-radius: 16px; background: rgba(18, 20, 23, 0.94); border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 -10px 32px rgba(0, 0, 0, 0.4); backdrop-filter: blur(14px);
+}
+.db-the__vach { position: absolute; left: 50%; top: 5px; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: rgba(255, 255, 255, 0.18); pointer-events: none; }
+.db-the__dau { flex: none; display: flex; align-items: center; gap: 8px; height: 54px; box-sizing: border-box; padding: 8px 8px 4px 10px; touch-action: none; }
+.db-the__tabs { flex: 1; min-width: 0; display: flex; gap: 4px; }
+.db-the__tab {
+  height: 40px; padding: 0 18px; border: 0; border-radius: 9px; background: transparent; color: #A3A8B0;
+  font: inherit; font-size: 13.5px; font-weight: 500; white-space: nowrap; cursor: pointer;
+}
+.db-the__tab:hover { background: rgba(255, 255, 255, 0.05); color: var(--db-chu); }
+.db-the__tab.is-act { background: rgba(91, 163, 245, 0.18); color: var(--db-chu); font-weight: 600; box-shadow: inset 0 -2px 0 var(--db-xanh); }
+.db-the__keo {
+  flex: none; width: 48px; height: 40px; padding: 0; border: 0; border-radius: 9px; background: rgba(255, 255, 255, 0.07);
+  color: var(--db-chu); font: inherit; font-size: 16px; cursor: pointer;
+}
+.db-the__keo:hover { background: rgba(255, 255, 255, 0.13); }
+.db-the__tab:focus-visible, .db-the__keo:focus-visible { outline: 2px solid var(--db-xanh); outline-offset: 1px; }
+.db-the__than { position: relative; flex: 1 1 auto; min-height: 0; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.db-the__than[hidden] { display: none; }
+.db-the__nd {
+  position: absolute; inset: 0; box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 12px;
+  overflow-y: auto; overscroll-behavior: contain; animation: db-the-vao 140ms ease-out;
+}
+.db-the__nd[hidden] { display: none; }
+@keyframes db-the-vao { from { opacity: 0.4; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .db-the__nd { animation: none; } }
+/* hai cột (Danh sách của Tổng quan / Đất đai): mỗi cột cao theo nội dung, cả tab cuộn */
+.db-the__nd--hai { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; align-content: start; }
+/* Panel trong tấm thẻ: theo dòng (không tuyệt đối), nền nhạt trên tấm. */
+.db-the__nd > .db-panel, .db-the__nd > .db-ln, .db-the__nd > .db-kpi {
+  position: relative; flex: none; background: rgba(255, 255, 255, 0.025); border-color: rgba(255, 255, 255, 0.07); backdrop-filter: none;
+}
+/* Panel có danh sách / biểu đồ riêng: lấp đầy tab, cuộn bên trong. */
+.db-the__nd > .db-cbl, .db-the__nd > .db-ts-cay, .db-the__nd > .db-tl, .db-the__nd > .db-td, .db-the__nd > .db-bt, .db-the__nd > .db-lg { flex: 1 1 auto; min-height: 0; }
+.db-the__nd > .db-ts { flex: 0 1 auto; min-height: 0; }
+.db-the__nd > .db-ts-rong { flex: 1 1 auto; min-height: 200px; }
+.db-the__nd > .db-lopds { overflow: visible; }
+.db-the .db-bt__tab { position: static; align-self: flex-start; margin-bottom: 8px; }
+
+/* Tab Chỉ số: khối tiêu đề trên, các ô chỉ số lưới 2 cột. */
+.db-the .db-kpi { flex-direction: column; align-items: stretch; padding: 14px; border-radius: 12px; }
+.db-the .db-kpi__dau { padding: 0 2px 14px; }
+.db-the .db-kpi__ds { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.db-the .db-kpi__o {
+  gap: 3px; padding: 12px 14px; border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 10px; background: rgba(255, 255, 255, 0.03);
+}
+.db-the .db-kpi__nhan { font-size: 12px; }
+.db-the .db-kpi__so { font-size: 22px; }
+.db-the .db-kpi__nhan, .db-the .db-kpi__phu { overflow: hidden; text-overflow: ellipsis; }
+.db-the .db-kpi__co, .db-the .db-kpi__phai { display: none; }
+
+/* Quỹ đất (Đất đai, tab Danh sách): biểu đồ tròn trái, bộ lọc phải. */
+.db-the .db-dd-quy { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; align-items: start; }
+.db-the .db-dd-quy > .db-panel__dau { grid-column: 1 / -1; }
+.db-the .db-dd-quy > .db-lf { margin-top: 0; padding: 0 0 0 24px; border-top: 0; border-left: 1px solid rgba(255, 255, 255, 0.08); }
+.db-the .db-dd-quy .db-lf__td:first-child { margin-top: 0; }
+
+/* Lô trống: lưới 3 cột, cuộn dọc (thay dải cuộn ngang). */
+.db-the .db-lg__ds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; overflow-x: hidden; overflow-y: auto; }
+.db-the .db-lt { width: auto; }
+
+/* Khung BIM 360° bảng dọc: trình xem phía trên (~55 %), bảng thông số phía dưới (cuộn); thanh nút xuống dòng khi chật. */
+.db-khung--bang-doc > .db-bim { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 11fr) minmax(0, 9fr); gap: 12px; padding: 16px; }
+.db-khung--bang-doc .db-bim__thanh { left: 10px; right: 10px; top: 10px; flex-wrap: wrap; }
+.db-khung--bang-doc .db-bim__nut { height: 40px; }
+.db-khung--bang-doc .db-bim__dong { width: 40px; }
+.db-khung--bang-doc .db-bim__ti { width: 120px; height: 36px; }
+.db-khung--bang-doc .db-bim__bp { left: 10px; bottom: 10px; width: 260px; max-height: 40%; }
+.db-khung--bang-doc .db-bim__bpn { min-height: 36px; }
+.db-khung--bang-doc .db-bim__phai { padding: 14px 16px 12px; }

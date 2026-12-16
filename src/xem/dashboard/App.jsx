@@ -143,8 +143,8 @@ export default function App({ cauNoi }) {
       </header>
       <Suspense fallback={null}><Man cauNoi={cauNoi} khung={ma} /></Suspense>
       <CheDoNhin cheDoNhin={tt.cheDoNhin} haTang={tt.haTang} onChon={(ma) => cauNoi.lenh.datCheDoNhin(ma)} />
-      {/* thẻ nổi: kiểu bảng ngang đặt thẻ trong ngăn kéo phải của màn */}
-      {tt.phanHe !== 'tai-san' && K.kieu !== 'bang-ngang' ? <TheTaiSan cauNoi={cauNoi} doiTuongChon={tt.doiTuongChon} cheDoNhin={tt.cheDoNhin} kieu="noi" /> : null}
+      {/* thẻ nổi chỉ ở kiểu rộng: bảng ngang đặt thẻ trong ngăn kéo phải, bảng dọc trong tab "Thông tin" của tấm thẻ */}
+      {tt.phanHe !== 'tai-san' && K.kieu === 'rong' ? <TheTaiSan cauNoi={cauNoi} doiTuongChon={tt.doiTuongChon} cheDoNhin={tt.cheDoNhin} kieu="noi" /> : null}
       <div className="db-minh-hoa">Dữ liệu minh hoạ</div>
       {tt.bimMo ? <Suspense fallback={null}><KhungBim key={tt.bimMo.k} cauNoi={cauNoi} k={tt.bimMo.k} /></Suspense> : null}
     </div>

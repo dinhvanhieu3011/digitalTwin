@@ -119,10 +119,10 @@ test('cột trái / phải theo spec: k1920 300 / 380, k1440 280 / 340; panel d�
   }
 });
 
-test('boTri: khung chưa có bố trí riêng → k2520', () => {
+test('boTri: khung có bố trí riêng → bảng của khung đó; khung lạ → k2520', () => {
   assert.equal(boTri('tong-quan', 'k1920'), BO_TRI['tong-quan'].k1920);
   assert.equal(boTri('dat-dai', 'k1180'), BO_TRI['dat-dai'].k1180);
-  assert.equal(boTri('dat-dai', 'k820'), BO_TRI['dat-dai'].k2520);
+  assert.equal(boTri('dat-dai', 'k820'), BO_TRI['dat-dai'].k820);
   assert.equal(boTri('tai-san', undefined), BO_TRI['tai-san'].k2520);
 });
 
@@ -180,5 +180,34 @@ test('hopDaiDuoi (k1180): gập → duoiGap; mở → duoi, hẹp lại tránh n
     if (trai) assert.ok(!chong(d, hopCua(B.nganTrai, 'k1180')), 'tránh ngăn trái');
     if (phai) assert.ok(!chong(d, hopCua(B.nganPhai, 'k1180')), 'tránh ngăn phải');
     assert.ok(d.x0 >= 16 && d.x1 <= 1164 && d.x1 - d.x0 >= 400, JSON.stringify(d));
+  }
+});
+
+// ---- k820 (bảng dọc): cảnh 3D phần trên, tấm thẻ có tab ~45 % dưới; thu gọn còn thanh tab ----
+test('k820: 3 màn có tấm thẻ mở / thu gọn; hộp trong khung, dưới thanh trên, cách mép 16', () => {
+  const { w, h } = KHUNG.k820;
+  for (const man of MAN) {
+    const B = BO_TRI[man].k820;
+    assert.ok(B, `${man} có k820`);
+    assert.deepEqual(Object.keys(B).sort(), ['the', 'theGap'], man);
+    for (const ten of ['the', 'theGap']) {
+      const b = hopCua(B[ten], 'k820');
+      const ma = `${man} ${ten} ${JSON.stringify(b)}`;
+      assert.ok(b.x0 >= 16 && b.x1 <= w - 16, `${ma}: ngang`);
+      assert.ok(b.y0 >= 56 && b.y1 <= h - 16, `${ma}: dọc`);
+      assert.ok(b.x1 > b.x0 && b.y1 > b.y0, `${ma}: cỡ dương`);
+    }
+  }
+});
+
+test('k820: tấm thẻ mở cao ~45 % khung, thu gọn ~56 (thanh tab), cùng đáy; cảnh phía trên ≥ 50 % khung', () => {
+  for (const man of MAN) {
+    const B = BO_TRI[man].k820;
+    const mo = hopCua(B.the, 'k820'), gap = hopCua(B.theGap, 'k820');
+    assert.ok(Math.abs((mo.y1 - mo.y0) - KHUNG.k820.h * 0.45) <= 12, `${man}: cao ${mo.y1 - mo.y0}`);
+    assert.equal(gap.y1 - gap.y0, 56, `${man}: thu gọn cao 56`);
+    assert.equal(gap.y1, mo.y1, `${man}: cùng đáy`);
+    assert.deepEqual([gap.x0, gap.x1], [mo.x0, mo.x1], `${man}: cùng bề ngang`);
+    assert.ok(mo.y0 - 56 >= KHUNG.k820.h * 0.5 - 56, `${man}: cảnh trên tấm thẻ`);
   }
 });

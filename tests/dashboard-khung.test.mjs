@@ -40,3 +40,24 @@ test('nganPhaiTuMo: có chọn đối tượng hoặc lô → mở; bỏ chọn 
   assert.equal(nganPhaiTuMo(null, null), false);
   assert.equal(nganPhaiTuMo(undefined, undefined), false);
 });
+
+test('khoaChon: khoá lựa chọn để biết "chọn mới" (lô / đối tượng; cùng nội dung khác tham chiếu → cùng khoá)', async () => {
+  const { khoaChon } = await import('../src/xem/dashboard/khung.js');
+  assert.equal(khoaChon(null, null), null);
+  assert.equal(khoaChon(undefined, undefined), null);
+  assert.equal(khoaChon(null, { ma: 'CN-01', hang: null }), 'lo:CN-01');
+  assert.equal(khoaChon({ cls: 'tai-san', khoa: 'den:1' }, null), khoaChon({ cls: 'tai-san', khoa: 'den:1', xy: [1, 2] }, null));
+  assert.notEqual(khoaChon({ cls: 'tai-san', khoa: 'den:1' }, null), khoaChon({ cls: 'tai-san', khoa: 'den:2' }, null));
+  assert.notEqual(khoaChon({ cls: 'ha_tang', row: { ma: 'A#1' } }, null), khoaChon({ cls: 'ha_tang', row: { ma: 'B#1' } }, null));
+  assert.notEqual(khoaChon(null, { ma: 'CN-01' }), khoaChon(null, { ma: 'CN-02' }));
+});
+
+test('tabTuChon (k820): chọn đối tượng / lô → "thong-tin"; bỏ chọn → giữ tab hiện tại', async () => {
+  const { tabTuChon } = await import('../src/xem/dashboard/khung.js');
+  assert.equal(tabTuChon({ cls: 'tai-san', khoa: 'den:1' }, null, 'chi-so'), 'thong-tin');
+  assert.equal(tabTuChon(null, { ma: 'CN-01', hang: null }, 'duoi'), 'thong-tin');
+  assert.equal(tabTuChon({ cls: 'ha_tang', row: { ma: 'X' } }, null, 'thong-tin'), 'thong-tin');
+  assert.equal(tabTuChon(null, null, 'danh-sach'), 'danh-sach');
+  assert.equal(tabTuChon(undefined, undefined, 'duoi'), 'duoi');
+  assert.equal(tabTuChon(null, null, 'thong-tin'), 'thong-tin');
+});

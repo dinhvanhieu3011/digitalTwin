@@ -33,7 +33,8 @@ import { taoMatCat, viecBamMatCat } from './mat-cat.js';
 import { taoKhoTaiSan, khoaCua, bimCua, cacVanh, diemBay, laNgam, cocNgam, nhanSau, lopNgamCua, ketNoi } from './tai-san.js';
 import { viecChon } from './chon-tai-san.js';
 import { docPhanHe } from './dashboard/logic.js';
-import { chonKhung } from './dashboard/khung.js';
+import { chonKhung, KHUNG, tyLeKhung } from './dashboard/khung.js';
+import { BO_TRI } from './dashboard/bo-tri.js';
 import { laCham, dongMoiNgan } from './dashboard/ngan.js';
 import { layDuLieu } from './dashboard/du-lieu.js';
 import { moDashboard } from './dashboard/index.jsx';
@@ -113,7 +114,23 @@ function ghiUrl() { // giữ phan-he trên thanh địa chỉ
 }
 cauNoi.subscribe(() => { ghiUrl(); apDungCheDo(); });
 // Đổi khung chỉ khi resize / orientationchange (không mỗi khung hình); chỉ đổi mã khung — lựa chọn, khung BIM, chế độ nhìn giữ nguyên.
-function doiKhung() { cauNoi.set({ khung: chonKhung(innerWidth, innerHeight) }); apDungCheDo(); }
+function doiKhung() { cauNoi.set({ khung: chonKhung(innerWidth, innerHeight) }); apDungCheDo(); datVungCanh(); }
+/**
+ * Khung bảng dọc (k820): tấm thẻ mở che cố định phần dưới cảnh → dời tâm hình chiếu lên giữa phần cảnh còn thấy (dưới thanh trên 56,
+ * trên đỉnh tấm thẻ mở) để toàn cảnh / bay tới / xoay quanh nằm ở chỗ nhìn được. Tính theo cỡ cửa sổ + bảng bố trí (không đo DOM: React
+ * dựng sau), không đổi khi thu gọn tấm thẻ (cảnh không giật). Khung khác → không dời. `vungCanh` = [đỉnh, đáy] px vùng thấy (cho home()).
+ */
+let vungCanh = null;
+function datVungCanh() {
+  const ma = cauNoi.get().khung, K = KHUNG[ma];
+  const B = BO_TRI['tong-quan'][ma];
+  if (!K || K.kieu !== 'bang-doc' || !B?.the) { vungCanh = null; stage?.setLechTam(0); host.style.removeProperty('--xm-che-duoi'); return; }
+  const s = tyLeKhung(ma, innerWidth, innerHeight), dinh = innerHeight / 2 - (K.h / 2) * s;
+  const theY = K.h - B.the.bottom - B.the.height;
+  vungCanh = [dinh + 56 * s, dinh + theY * s];
+  stage?.setLechTam(innerHeight / 2 - (vungCanh[0] + vungCanh[1]) / 2);
+  host.style.setProperty('--xm-che-duoi', `${Math.round(innerHeight - vungCanh[1])}px`); // dòng ghi nguồn nền / phiên bản nằm trên tấm thẻ
+}
 window.addEventListener('resize', doiKhung);
 window.addEventListener('orientationchange', doiKhung);
 apDungCheDo();
@@ -480,9 +497,13 @@ function home() {
     cam.updateMatrixWorld();
   };
   const pv = new THREE.Vector3();
+  // vùng thấy theo chiều dọc (NDC): cả màn, hoặc phần trên tấm thẻ ở khung bảng dọc (datVungCanh)
+  const hh = host.clientHeight || innerHeight;
+  const [y0, y1] = vungCanh ? [1 - 2 * vungCanh[1] / hh, 1 - 2 * vungCanh[0] / hh] : [-1, 1];
+  const ym = (y0 + y1) / 2, yr = (y1 - y0) / 2 * 0.92;
   const fits = d => {
     place(d);
-    for (const [x, y] of homePts) { pv.set(x, 0, -y).project(cam); if (pv.z >= 1 || Math.abs(pv.x) > 0.92 || Math.abs(pv.y) > 0.92) return false; }
+    for (const [x, y] of homePts) { pv.set(x, 0, -y).project(cam); if (pv.z >= 1 || Math.abs(pv.x) > 0.92 || Math.abs(pv.y - ym) > yr) return false; }
     return true;
   };
   let lo = stage.controls.minDistance, hi = Math.max(lo * 2, stage.controls.maxDistance);
@@ -1128,6 +1149,7 @@ async function load() {
 
   openMask();
   stage = new Stage(host, { onFrame });
+  datVungCanh();
   ganMoiTruong(mats, stage.scene.environment); // nước phản chiếu trời (môi trường cảnh yếu để bóng rõ)
   stage.tick = tick;
   xem.stage = stage;

@@ -1,4 +1,4 @@
-// Bảng toạ độ panel của 3 màn theo khung kiểu rộng (spec §5). Mỗi mục là object style tuyệt đối trong khung thiết kế (px).
+// Bảng toạ độ panel của 3 màn theo khung (spec §5). Mỗi mục là object style tuyệt đối trong khung thiết kế (px).
 // k2520 = đúng toạ độ cũ (mẫu sample_html ở 2520×1080). k1920: cột trái 300, phải 380. k1440: cột trái 280, phải 340, thanh chỉ số
 // thấp 72. Lề / khe 16 px; panel dưới nằm giữa hai cột; thanh chỉ số tới trước cột phải. Thuần JS, test được trong Node.
 import { KHUNG } from './khung.js';
@@ -21,6 +21,12 @@ const BANG_NGANG = Object.freeze({
   nganPhai: { right: 16, top: 152, width: 360, bottom: 76 },
   duoi: { left: 16, bottom: 16, width: 1148, height: 328 },
   duoiGap: { left: 16, bottom: 16, width: 1148, height: 44 },
+});
+// k820 (820×1180, bảng dọc): cảnh 3D phần trên (y 56–634, ~54 % khung); tấm thẻ có tab đè phần dưới: mở cao 530 (~45 % khung,
+// y 634–1164), thu gọn còn thanh tab 56 (y 1108–1164); cùng đáy, lề 16. Nội dung tab cuộn trong tấm thẻ.
+const BANG_DOC = Object.freeze({
+  the: { left: 16, bottom: 16, width: 788, height: 530 },
+  theGap: { left: 16, bottom: 16, width: 788, height: 56 },
 });
 
 export const BO_TRI = Object.freeze({
@@ -50,6 +56,7 @@ export const BO_TRI = Object.freeze({
       duoiMatCat: { left: 312, bottom: 16, width: 756, height: 220 },
     },
     k1180: BANG_NGANG,
+    k820: BANG_DOC,
   },
   'dat-dai': {
     k2520: {
@@ -77,6 +84,7 @@ export const BO_TRI = Object.freeze({
       duoiMatCat: { left: 312, bottom: 16, width: 756, height: 220 },
     },
     k1180: BANG_NGANG,
+    k820: BANG_DOC,
   },
   'tai-san': {
     k2520: {
@@ -98,10 +106,11 @@ export const BO_TRI = Object.freeze({
       duoi: { left: 312, bottom: 16, width: 756, height: 156 },
     },
     k1180: BANG_NGANG,
+    k820: BANG_DOC,
   },
 });
 
-/** Bố trí của màn `man` ở khung `khung`; khung chưa có bố trí riêng (bảng dọc k820 — Task 4) → k2520. */
+/** Bố trí của màn `man` ở khung `khung`; khung không có trong bảng → k2520. */
 export const boTri = (man, khung) => BO_TRI[man]?.[khung] ?? BO_TRI[man]?.k2520 ?? BO_TRI['tong-quan'].k2520;
 
 /**

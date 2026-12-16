@@ -6,6 +6,7 @@ import DsBaoTri from '../components/DsBaoTri.jsx';
 import TheTaiSan from '../components/TheTaiSan.jsx';
 import NganKeo, { useNganTheoChon } from '../components/NganKeo.jsx';
 import DaiDuoi from '../components/DaiDuoi.jsx';
+import TamThe, { useTabTheoChon } from '../components/TamThe.jsx';
 import { KHUNG } from '../khung.js';
 import { khoaCua } from '../../tai-san.js';
 import { thongKeTaiSan, ngayVN } from '../tai-san.js';
@@ -14,7 +15,8 @@ import { boTri, hopDaiDuoi } from '../bo-tri.js';
 /**
  * Màn Tài sản & Bảo trì (toạ độ theo khung ở bo-tri.js; k2520 theo mẫu 11-TaiSan, bỏ cột công cụ trái). Bản dựng chưa có danh mục → chỉ
  * thông báo dựng lại tile. Khung bảng ngang (k1180): Cây tài sản → ngăn kéo trái; thẻ tài sản → ngăn kéo phải (tự mở khi chọn); Lịch
- * bảo trì → dải dưới gập.
+ * bảo trì → dải dưới gập. Khung bảng dọc (k820): tấm thẻ có tab — Chỉ số (ẩn khi chưa có danh mục) / Danh sách (Cây tài sản) /
+ * Thông tin (thẻ tài sản; tự chuyển khi chọn) / Dưới (Lịch bảo trì).
  */
 export default function TaiSan({ cauNoi, khung }) {
   const tt = useSyncExternalStore(cauNoi.subscribe, cauNoi.get);
@@ -28,6 +30,7 @@ export default function TaiSan({ cauNoi, khung }) {
   const [moTrai, setMoTrai] = useState(false);
   const [moPhai, setMoPhai] = useNganTheoChon(tt.doiTuongChon, tt.loChon);
   const [moDuoi, setMoDuoi] = useState(false);
+  const doc = useTabTheoChon(tt.doiTuongChon, tt.loChon);
 
   const items = tk ? [
     { nhan: 'Tổng tài sản', giaTri: tk.tong, phu: 'IFC + bảng công trình' },
@@ -48,6 +51,17 @@ export default function TaiSan({ cauNoi, khung }) {
     </Panel>
   ) : null);
   const baoTri = (st) => <DsBaoTri ds={ds} homNay={homNay} khoaChon={khoaChon} onBay={bay} style={st} />;
+
+  if (KHUNG[khung]?.kieu === 'bang-doc') {
+    return (
+      <TamThe tab={doc.tab} onTab={doc.setTab} mo={doc.mo} onDoi={doc.setMo} style={B.the} styleGap={B.theGap} tabs={[
+        { ma: 'chi-so', nhan: 'Chỉ số', noiDung: items.length ? kpi : null },
+        { ma: 'danh-sach', nhan: 'Danh sách', noiDung: cay() },
+        { ma: 'thong-tin', nhan: 'Thông tin', noiDung: <>{the()}{rong()}</> },
+        { ma: 'duoi', nhan: 'Dưới', title: 'Lịch bảo trì', noiDung: baoTri() },
+      ]} />
+    );
+  }
 
   if (KHUNG[khung]?.kieu === 'bang-ngang') {
     return (

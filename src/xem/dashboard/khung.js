@@ -22,3 +22,17 @@ export function chonKhung(w, h) {
 
 /** Kiểu bảng ngang (k1180): ngăn kéo phải mở khi đang chọn đối tượng hoặc lô, đóng khi bỏ chọn (spec §5). */
 export const nganPhaiTuMo = (doiTuongChon, loChon) => !!(doiTuongChon || loChon);
+
+/**
+ * Khoá của lựa chọn hiện hành (lô hoặc đối tượng) để nhận ra "chọn mới": cùng nội dung khác tham chiếu → cùng khoá. Không chọn → null.
+ * Đối tượng: khoá hồ sơ `khoa`, không có thì lớp + mã hàng (hạ tầng chưa có hồ sơ).
+ */
+export function khoaChon(doiTuongChon, loChon) {
+  if (loChon) return `lo:${loChon.ma ?? ''}`;
+  if (!doiTuongChon) return null;
+  const d = doiTuongChon;
+  return `dt:${d.cls ?? ''}:${d.khoa ?? d.row?.ma ?? d.row?.id ?? ''}:${d.lop ?? ''}`;
+}
+
+/** Kiểu bảng dọc (k820): đang chọn đối tượng / lô → tab "Thông tin" của tấm thẻ; bỏ chọn → giữ tab hiện tại (spec §5). */
+export const tabTuChon = (doiTuongChon, loChon, tabHienTai) => (doiTuongChon || loChon ? 'thong-tin' : tabHienTai);
