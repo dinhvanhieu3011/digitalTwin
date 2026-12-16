@@ -1225,6 +1225,63 @@ try {
       await boChonP();
       check(await page.evaluate(() => !document.querySelector('.xm-nhan--sau:not(.is-an)') && !window.xem.stage.scene.getObjectByName('_tai-san-chon')), 'P.8 bỏ chọn → không dấu chọn, nhãn độ sâu ẩn');
     }
+
+    // ---- P.9: lớp ngầm vẽ cống hộp theo hình IFC thật đã tối giản (không còn trụ 8 cạnh chéo); bấm vào hình → chọn đúng cống ----
+    const ct9 = congP8 ? ctTm[congP8.k] : null;
+    check(Array.isArray(ct9?.bimGoc) && Array.isArray(ct9?.truc), `P.9 CongNgang_So11 có bimGoc + ${ct9?.truc?.length} đoạn trục`);
+    if (ct9?.bimGoc && meta.haTang?.stats?.hinhIfc) {
+      const ma9 = congP8.k.slice(4), [gx, gy, gz] = ct9.bimGoc;
+      check(meta.haTang.stats.hinhIfc >= 100, `P.9 meta.haTang.stats.hinhIfc = ${meta.haTang.stats.hinhIfc} cống hộp vẽ theo hình IFC`);
+      await page.evaluate(() => window.xem.cauNoi.lenh.datCheDoNhin('ngam'));
+      await page.waitForFunction(() => window.xem.cauNoi.get().cheDoNhin === 'ngam' && !!window.xem.tiles['ngam-thoat-mua'], null, { timeout: 30_000 });
+      await camP(gx, gz - CAO_DO_GOC, -gy, 45, 30); await nghi();
+      /** Tam giác của mã `ma` trong các ô ngam-thoat-mua đã nạp: số tam giác, hộp bao, trọng tâm các tam giác (hệ cảnh). */
+      const hinh9 = await page.evaluate(ma => {
+        const l = window.xem.tiles['ngam-thoat-mua'], V = window.xem.stage.camera.position.constructor;
+        const out = { tri: 0, lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity], tam: [] };
+        l?.forEachLoadedModel(sc => {
+          sc.updateMatrixWorld(true);
+          sc.traverse(o => {
+            const info = o.userData?.meshFeatures?.getFeatureInfo?.()?.[0], sm = o.userData?.structuralMetadata;
+            const fid = o.geometry?.getAttribute('_feature_id_0');
+            if (!o.isMesh || !info || !sm || !fid) return;
+            const t = sm.tableAccessors?.[info.propertyTable];
+            let id = -1;
+            for (let i = 0; i < (t?.count ?? 0); i++) if (sm.getPropertyTableData(info.propertyTable, i).ma === ma) { id = i; break; }
+            if (id < 0) return;
+            const pos = o.geometry.getAttribute('position'), idx = o.geometry.index, n = idx ? idx.count : pos.count;
+            const p = [new V(), new V(), new V()];
+            for (let k = 0; k < n; k += 3) {
+              const v = [0, 1, 2].map(j => (idx ? idx.getX(k + j) : k + j));
+              if (Math.round(fid.getX(v[0])) !== id) continue;
+              out.tri++;
+              v.forEach((vi, j) => { p[j].fromBufferAttribute(pos, vi).applyMatrix4(o.matrixWorld); ['x', 'y', 'z'].forEach((c, q) => { out.lo[q] = Math.min(out.lo[q], p[j][c]); out.hi[q] = Math.max(out.hi[q], p[j][c]); }); });
+              out.tam.push([(p[0].x + p[1].x + p[2].x) / 3, (p[0].y + p[1].y + p[2].y) / 3, (p[0].z + p[1].z + p[2].z) / 3]);
+            }
+          });
+        });
+        return out;
+      }, ma9);
+      const soDoan9 = ct9.truc.length;
+      check(hinh9.tri > 12 && hinh9.tri !== 32 * soDoan9 && hinh9.tri <= 400,
+        `P.9 lớp ngầm: ${ma9} có ${hinh9.tri} tam giác (hình IFC tối giản, không phải ${soDoan9} trụ × 32 = ${32 * soDoan9})`);
+      // hộp bao trên cảnh khớp bimGoc: tâm 2D ±(nửa cạnh), đáy y = cao độ goc − caoDoGoc (± 0,05 m)
+      const tam9 = [(hinh9.lo[0] + hinh9.hi[0]) / 2, -(hinh9.lo[2] + hinh9.hi[2]) / 2];
+      check(Math.abs(hinh9.lo[1] - (gz - CAO_DO_GOC)) <= 0.05 && Math.hypot(tam9[0] - gx, tam9[1] - gy) <= 1,
+        `P.9 hình đặt đúng chỗ: đáy y ${hinh9.lo[1].toFixed(2)} (goc ${(gz - CAO_DO_GOC).toFixed(2)}), tâm (${tam9.map(v => v.toFixed(1)).join('; ')}) ≈ goc (${gx.toFixed(1)}; ${gy.toFixed(1)})`);
+      // bấm: điểm của hình gần hình chiếu tâm bimGoc + nửa chiều cao nhất (tâm hộp bao có thể rơi vào khoảng trống giữa hai cánh)
+      const dich = [gx, gz - CAO_DO_GOC + (hinh9.hi[1] - hinh9.lo[1]) / 2, -gy];
+      const diem = hinh9.tam.reduce((b, p) => (Math.hypot(p[0] - dich[0], p[2] - dich[2]) < Math.hypot(b[0] - dich[0], b[2] - dich[2]) ? p : b), hinh9.tam[0] ?? dich);
+      await boChonP().catch(() => {});
+      const [sx, sy] = await manHinhP(diem);
+      await page.evaluate(([x, y]) => window.xem.pick(x, y), [sx, sy]);
+      await page.waitForFunction(() => !!window.xem.cauNoi.get().doiTuongChon, null, { timeout: 15_000 }).catch(() => {});
+      const dt9 = (await ttP()).dt;
+      check(dt9?.cls === 'ha_tang' && dt9?.row?.ma === ma9 && dt9?.khoa === congP8.k && dt9?.lop === 'ngam-thoat-mua',
+        `P.9 bấm hình cống trên lớp ngầm (${Math.round(sx)}, ${Math.round(sy)}) → cls ${dt9?.cls}, row.ma ${dt9?.row?.ma}, khoa ${dt9?.khoa}, lớp ${dt9?.lop}`);
+      await boChonP().catch(() => {});
+      await page.evaluate(() => window.xem.cauNoi.lenh.datCheDoNhin('3d'));
+    } else if (ct9?.bimGoc) console.log('  · Bỏ qua P.9: bản dựng chưa có meta.haTang.stats.hinhIfc (dựng lại tile)');
     await page.close();
 
     // ---- P.6: bản dựng cũ (v47: không có tai-san/, bim/) ----
