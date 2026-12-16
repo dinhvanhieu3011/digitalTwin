@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { nganPhaiTuMo } from '../khung.js';
+import { dangKyNganMo } from '../ngan.js';
 
 const THOI_GIAN_DONG = 240; // ms — dự phòng khi không có animationend (giảm chuyển động); animation db-ngan-ra-* 180 ms
 
@@ -23,8 +24,9 @@ export function useNganTheoChon(doiTuongChon, loChon) {
  * Ngăn kéo (khung bảng ngang k1180): đóng → chỉ còn tay cầm dọc ở mép khung (rộng 40 px); mở → tấm đè lên cảnh tại `style`
  * (bo-tri.js nganTrai / nganPhai), trượt vào 180 ms (chỉ transform của lớp trong; hộp ngoài đứng yên nên `doOChan` đo đúng ngay).
  * Đóng hẳn → hộp ngoài `hidden` (không chặn nhãn, không nhận chạm); tay cầm hiện lại cùng lúc đó (thêm / bớt phần tử con → main.js
- * đo lại vùng che nhãn sau khi ngăn đã ẩn). `dongNgoai`: chạm lên cảnh 3D khi đang mở → đóng ngăn và NUỐT
- * lần chạm đó (không chọn / không xoay cảnh). Con dựng từ lần mở đầu và giữ khi đóng (trạng thái lọc, cây mở… không mất).
+ * đo lại vùng che nhãn sau khi ngăn đã ẩn). `dongNgoai`: khi mở, ngăn đăng ký vào ngan.js → main.js đóng nó khi CHẠM lên cảnh
+ * (một ngón, dời ≤ 4 px; lần chạm đó không chọn đối tượng) hoặc bấm Esc. Kéo / chụm trên cảnh vẫn xoay / lia / thu phóng, ngăn giữ
+ * nguyên. Con dựng từ lần mở đầu và giữ khi đóng (trạng thái lọc, cây mở… không mất).
  */
 export default function NganKeo({ ben = 'trai', tieuDe, mo, onDoi, dongNgoai = true, style, children }) {
   const [dangDong, setDangDong] = useState(false);
@@ -42,13 +44,7 @@ export default function NganKeo({ ben = 'trai', tieuDe, mo, onDoi, dongNgoai = t
 
   useEffect(() => {
     if (!mo || !dongNgoai) return undefined;
-    const ngoai = (e) => {
-      if (!(e.target instanceof Element) || !e.target.closest('.xm-stage')) return; // chỉ chạm trên cảnh
-      e.stopPropagation(); // pha bắt ở window: canvas không nhận pointerdown → không chọn, không xoay
-      onDoi?.(false);
-    };
-    window.addEventListener('pointerdown', ngoai, true);
-    return () => window.removeEventListener('pointerdown', ngoai, true);
+    return dangKyNganMo(() => onDoi?.(false));
   }, [mo, dongNgoai, onDoi]);
 
   const hien = mo || dangDong;

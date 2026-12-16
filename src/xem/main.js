@@ -34,6 +34,7 @@ import { taoKhoTaiSan, khoaCua, bimCua, cacVanh, diemBay, laNgam, cocNgam, nhanS
 import { viecChon } from './chon-tai-san.js';
 import { docPhanHe } from './dashboard/logic.js';
 import { chonKhung } from './dashboard/khung.js';
+import { laCham, dongMoiNgan } from './dashboard/ngan.js';
 import { layDuLieu } from './dashboard/du-lieu.js';
 import { moDashboard } from './dashboard/index.jsx';
 
@@ -919,12 +920,21 @@ function datDiemCat(ray, h1, h2) {
 }
 function bindPicking() {
   const cv = stage.renderer.domElement;
-  let down = null;
-  cv.addEventListener('pointerdown', e => { down = e.button === 0 && e.isPrimary ? [e.clientX, e.clientY] : null; });
+  // down: điểm xuống của con trỏ chính; nhieuNgon: lần chạm này có thêm ngón (chụm) → không phải chạm (ngón đầu luôn isPrimary)
+  let down = null, nhieuNgon = false;
+  cv.addEventListener('pointerdown', e => {
+    if (!e.isPrimary) { nhieuNgon = true; return; }
+    nhieuNgon = false;
+    down = e.button === 0 ? [e.clientX, e.clientY] : null;
+  });
+  cv.addEventListener('pointercancel', e => { if (e.isPrimary) down = null; });
   cv.addEventListener('pointerup', e => {
+    if (!e.isPrimary) return;
     const d = down;
     down = null;
-    if (!d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 4) return;
+    if (nhieuNgon || !laCham(d, [e.clientX, e.clientY])) return; // kéo / chụm: xoay, lia, thu phóng — ngăn kéo giữ nguyên
+    // khung bảng: chạm lên cảnh khi có ngăn kéo Dashboard đang mở → chỉ đóng ngăn, lần chạm này không chọn
+    if (dongMoiNgan()) return;
     // lớp nhãn không bắt chuột (cuộn / chụm / kéo tới canvas) → bấm nhãn kiểm ở đây, trước khi bắn tia
     const nh = nhanDuoiChuot(e.clientX, e.clientY);
     if (nh) { bamNhan(nhanDs.find(n => n.id === nh.id)).catch(() => {}); return; }
@@ -953,10 +963,10 @@ function boChon() {
   const t = cauNoi.get();
   if (t.loChon || t.doiTuongChon) cauNoi.set({ loChon: null, doiTuongChon: null });
 }
-// Esc: khung BIM đang mở → chỉ đóng khung (giữ đối tượng đang chọn); không thì bỏ chọn
+// Esc: khung BIM đang mở → chỉ đóng khung (giữ đối tượng đang chọn); có ngăn kéo Dashboard đang mở → chỉ đóng ngăn; không thì bỏ chọn
 window.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  if (cauNoi.get().bimMo) cauNoi.lenh.dongBim(); else boChon();
+  if (cauNoi.get().bimMo) cauNoi.lenh.dongBim(); else if (!dongMoiNgan()) boChon(); // BIM → ngăn kéo đang mở → bỏ chọn
 });
 xem.pick = pick;
 
