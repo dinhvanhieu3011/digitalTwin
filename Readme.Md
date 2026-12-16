@@ -55,7 +55,7 @@ npm run test:e2e                 # mở trang thật trên dữ liệu thật, �
 lạ, đổi cỡ cửa sổ qua ngưỡng 1600 px). H–N (đợt 1, chỉ chạy khi `meta.json` có `haTang`, không thì in "Bỏ qua H–N"): Ngầm và Quy hoạch,
 bấm chọn ống, Mặt cắt + trắc dọc, 2D, khôi phục vật liệu / camera sau khi đổi chế độ, cây và đèn, giờ mặc định và tỉ lệ điểm ảnh.
 Các nhóm này bấm nút thật trên giao diện. Chạy bằng bộ dựng hình phần mềm (SwiftShader) nên chậm hơn máy thật nhiều lần: H–N dùng cửa sổ
-1680×860 (vẫn ≥ 1600 px) và cả lượt chạy A–P mất khoảng 46 phút (đo 2026-12-16, tile v52, 228 kiểm tra; `E2E_CHI_HN=1` bỏ A–F để lặp nhanh khi sửa H–N). Ảnh: `tests/out/dashboard-ngam.png`, `-ngam-quy-hoach`, `-mat-cat`, `-2d`.
+1680×860 (vẫn ≥ 1600 px) và cả lượt chạy A–P mất khoảng 46 phút (đo 2026-12-16, tile v53, 233 kiểm tra; `E2E_CHI_HN=1` bỏ A–F để lặp nhanh khi sửa H–N). Ảnh: `tests/out/dashboard-ngam.png`, `-ngam-quy-hoach`, `-mat-cat`, `-2d`.
 Hai nhóm sau chỉ chạy khi bản dựng có dữ liệu tương ứng: O kiểm nhãn nổi (cần `nhan.json`), P kiểm hồ sơ tài sản và khung BIM (cần `tai-san/danh-muc.json`;
 xem "Hồ sơ tài sản và trình xem BIM"). `E2E_CHI_O=1` / `E2E_CHI_P=1` chỉ chạy một nhóm.
 
@@ -288,11 +288,13 @@ Từ tile **v49** (kênh nhiều phần rời đủ số đo từ **v50**) mọi
 "Sắp đến hạn bảo trì" / "Mới lắp" — bấm dòng thì bay tới đối tượng (tuyến: điểm giữa theo chiều dài) và chọn nó. Bản dựng cũ (≤ v47) không có hồ sơ:
 thẻ như trước, nút BIM mờ, màn Tài sản báo "Bản dựng chưa có danh mục tài sản — dựng lại tile".
 
-**Đối tượng ngầm** (tile **v52**): chọn ống / cống / ống luồn hoặc hố ga chìm thì thẻ hiện ngay (camera bay sau) và dấu chọn **nhìn xuyên** đất,
+**Đối tượng ngầm** (tile **v53**): chọn ống / cống / ống luồn hoặc hố ga chìm thì thẻ hiện ngay (camera bay sau) và dấu chọn **nhìn xuyên** đất,
 nhà, cây (cam, vẽ đè): trụ theo trục thật của tuyến, hộp đúng kích thước của thiết bị điểm, kèm **cọc + nhãn "sâu X,X m"** từ mặt đất thật (`zMat`:
 mặt đường IFC, không thì cao độ lô; tuyến lấy tại trung điểm trục) xuống đỉnh đối tượng. **Cống hộp / thân cống** (tên loại không có DN:
 `CongNgang_*`, `Than_Cong*`… — 156 phần tử thoát nước mưa) vẽ **theo hình IFC thật** (GLB riêng từng phần tử, `bim/phan-tu/`), không còn
-các trụ tròn chéo nhau; khung BIM của chúng mở đúng GLB đó, không co giãn. Thẻ tuyến có "Cao độ mặt đất", "Chiều sâu" (đỉnh ống tới mặt đất) và
+các trụ tròn chéo nhau; khung BIM của chúng mở đúng GLB đó, không co giãn. Từ tile **v53** cả **lớp ngầm** (`ngam-thoat-mua`, `qh-thoat-mua`)
+cũng vẽ cống hộp theo hình IFC, bản **tối giản** (`server/tiles/hinh-cong-ifc.mjs`: GLB thô → hàn đỉnh → giản lược meshoptimizer tới ≤ 300 tam
+giác hoặc sai số 0,3 m; 37 900 → 24 478 tam giác cho 156 cống) thay các trụ; chọn / khung BIM vẫn dùng GLB đầy đủ. Cống thiếu GLB giữ trụ. Thẻ tuyến có "Cao độ mặt đất", "Chiều sâu" (đỉnh ống tới mặt đất) và
 nhóm **"Kết nối"** (suy từ hình học IFC — IFC không ghi quan hệ nối): hố ga / cửa xả / trạm bơm / van / trụ cứu hoả cùng bộ môn có tâm cách đầu
 mút tuyến ≤ max(dài, rộng) / 2 + 1 m (không thì kênh / hồ chứa đầu mút); các tài sản đó tô hộp vàng nhìn xuyên trên cảnh, bấm dòng thì bay tới.
 Nút **"Xem dưới đất"** sang chế độ Ngầm, bật lớp ngầm của bộ môn, nhìn chếch thấp tới đối tượng.
@@ -360,7 +362,7 @@ Số đo (tile v49, 2026-12-15; v50 2026-12-16 chỉ đổi mặt nước — c�
 | 1 | IFC → 7 mạng ngầm, cao độ mặt đất, cây và đèn theo IFC, bốn chế độ nhìn 2D / 3D / Ngầm / Mặt cắt | **Xong** (tile v26, e2e A–N) |
 | 1b | Giao thông theo IFC thiết kế (mặt đường, hè; hào + dải cỏ giữa khoét), cây / bụi / đèn bỏ trong nước và trên đường, bỏ xe chạy, sửa lệch toạ độ IFC 0,54 % | **Xong** (tile v28) |
 | 2 (rút gọn) | Bảng công trình đặc biệt, nhãn nổi, so ảnh vệ tinh 6 vị trí (khoanh lại nhà xưởng chưa làm) | **Xong** (tile v42) |
-| Hồ sơ tài sản | Danh mục tài sản từ IFC, hồ sơ bảo trì minh hoạ, thẻ tài sản, khung BIM 360°, màn 11 Tài sản & Bảo trì; nhìn xuyên đối tượng ngầm, cống theo hình IFC, kết nối hai đầu tuyến | **Xong** (tile v52, e2e P; 6 ảnh khung BIM chờ duyệt) |
+| Hồ sơ tài sản | Danh mục tài sản từ IFC, hồ sơ bảo trì minh hoạ, thẻ tài sản, khung BIM 360°, màn 11 Tài sản & Bảo trì; nhìn xuyên đối tượng ngầm, cống theo hình IFC (cả lớp ngầm, tối giản), kết nối hai đầu tuyến | **Xong** (tile v53, e2e P; 6 ảnh khung BIM chờ duyệt) |
 | 3 | Cấp điện, Cấp nước, Thoát nước, Xử lý nước thải | Chưa làm |
 | 4 | Khách hàng, Môi trường, An ninh, Giao thông, Tài sản | Chưa làm |
 | 5 | Kịch bản demo, số liệu "trực tiếp", hiệu năng | Chưa làm |
@@ -375,7 +377,7 @@ Số đo (tile v49, 2026-12-15; v50 2026-12-16 chỉ đổi mặt nước — c�
 
 ## Giới hạn đã biết của đợt 1
 
-- **Hình ngầm là hình dựng lại, không phải lưới IFC:** ống và co là trụ 8 cạnh theo trục và bán kính; hố ga, van, tủ, TBA, RMU, trụ cứu hoả là
+- **Hình ngầm là hình dựng lại, không phải lưới IFC:** ống và co là trụ 8 cạnh theo trục và bán kính (trừ cống hộp: lưới IFC tối giản); hố ga, van, tủ, TBA, RMU, trụ cứu hoả là
   khối hộp / trụ đúng hộp bao. Lý do: dung lượng và tốc độ (lưới gốc ≈ 30 triệu tam giác).
 - **Trạng thái thi công suy ra, không có trong IFC:** lấy mảnh đường gần nhất trong `giao-thong-hien-trang.json` trong bán kính 30 m (đo từ trung
   điểm ống / tâm thiết bị): `da-lam` / `hien-huu` → đã làm, `dang-lam` → đang làm, không có mảnh → chưa làm. Ống chạy dưới hè và dải cây nên
