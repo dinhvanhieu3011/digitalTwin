@@ -12,6 +12,16 @@ const PHAI_1920 = { right: 16, top: 64, width: 380, height: 1000 };
 // k1440 (1440×900): trái x 16–296, dưới x 312–1068, phải x 1084–1424; thanh chỉ số y 64–136, cột trái từ y 152.
 const KPI_1440 = { left: 16, top: 64, width: 1052, height: 72 };
 const PHAI_1440 = { right: 16, top: 64, width: 340, height: 820 };
+// k1180 (1180×820, bảng ngang): cảnh chiếm chỗ chính. Thanh chỉ số y 64–136 (khối tiêu đề 250, ô rộng 170 → thấy ~3,8 ô, vuốt ngang;
+// chừa 250 bên phải cho nút chế độ nhìn). Ngăn kéo trái 320 / phải 360 từ y 152 tới trên dải dưới gập (y 744); dải dưới gập cao 44,
+// mở cao 40 % khung (328), cùng đáy y 804. Ngăn kéo và dải mở đè lên cảnh (có chủ đích).
+const BANG_NGANG = Object.freeze({
+  kpi: { left: 16, top: 64, width: 1148, height: 72, '--kpi-dau': '250px', '--kpi-o': '170px', '--kpi-chua': '250px' },
+  nganTrai: { left: 16, top: 152, width: 320, bottom: 76 },
+  nganPhai: { right: 16, top: 152, width: 360, bottom: 76 },
+  duoi: { left: 16, bottom: 16, width: 1148, height: 328 },
+  duoiGap: { left: 16, bottom: 16, width: 1148, height: 44 },
+});
 
 export const BO_TRI = Object.freeze({
   'tong-quan': {
@@ -39,6 +49,7 @@ export const BO_TRI = Object.freeze({
       duoi: { left: 312, bottom: 16, width: 756, height: 112 },
       duoiMatCat: { left: 312, bottom: 16, width: 756, height: 220 },
     },
+    k1180: BANG_NGANG,
   },
   'dat-dai': {
     k2520: {
@@ -65,6 +76,7 @@ export const BO_TRI = Object.freeze({
       duoi: { left: 312, bottom: 16, width: 756, height: 150 },
       duoiMatCat: { left: 312, bottom: 16, width: 756, height: 220 },
     },
+    k1180: BANG_NGANG,
   },
   'tai-san': {
     k2520: {
@@ -85,10 +97,11 @@ export const BO_TRI = Object.freeze({
       phai: PHAI_1440,
       duoi: { left: 312, bottom: 16, width: 756, height: 156 },
     },
+    k1180: BANG_NGANG,
   },
 });
 
-/** Bố trí của màn `man` ở khung `khung`; khung chưa có bố trí riêng (kiểu bảng — Task 3/4) → k2520. */
+/** Bố trí của màn `man` ở khung `khung`; khung chưa có bố trí riêng (bảng dọc k820 — Task 4) → k2520. */
 export const boTri = (man, khung) => BO_TRI[man]?.[khung] ?? BO_TRI[man]?.k2520 ?? BO_TRI['tong-quan'].k2520;
 
 /**
@@ -104,4 +117,17 @@ export function hopCua(st, khung) {
   else if (st.top != null) { y0 = st.top; y1 = st.top + (cao ?? 0); }
   else { y1 = H - st.bottom; y0 = y1 - (cao ?? 0); }
   return { x0, y0, x1: x0 + st.width, y1 };
+}
+
+/**
+ * Hộp dải dưới khung bảng ngang: gập → `duoiGap`; mở → `duoi`, hẹp lại tránh ngăn kéo đang mở (ngăn trái / phải cùng chiều cao với
+ * phần trên của dải mở) để danh sách / biểu đồ không bị che.
+ */
+export function hopDaiDuoi(B, { mo = false, trai = false, phai = false } = {}) {
+  if (!mo) return B.duoiGap;
+  const { left, width } = B.duoi;
+  const bot = (n) => n.width + 16;
+  const l = trai ? B.nganTrai.left + bot(B.nganTrai) : left;
+  const w = width - (l - left) - (phai ? bot(B.nganPhai) : 0);
+  return { ...B.duoi, left: l, width: w };
 }

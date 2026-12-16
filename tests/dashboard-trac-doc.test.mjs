@@ -1,7 +1,7 @@
 // trac-doc.js: nội dung bảng trắc dọc (thứ tự ưu tiên thông điệp) và tuỳ chọn ECharts của biểu đồ trắc dọc.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { noiDungTracDoc, tieuDeTracDoc, tuyChonTracDoc, GOI_Y_TRAC_DOC } from '../src/xem/dashboard/components/trac-doc.js';
+import { noiDungTracDoc, tieuDeTracDoc, tomTatTracDoc, tuyChonTracDoc, GOI_Y_TRAC_DOC } from '../src/xem/dashboard/components/trac-doc.js';
 
 const GAN = 'Hai điểm quá gần nhau';
 const HUONG_DAN = 'Bấm hai điểm trên mặt bằng để đặt mặt cắt';
@@ -169,4 +169,11 @@ test('tuyChonTracDoc: chỉ một phần điểm có zMat → đường mặt đ
   const cu = tuyChonTracDoc(TRAC, '#000', 'x');
   assert.equal(cu.series.find(s => s.name === 'Mặt đất'), undefined);
   assert.deepEqual(dsMark(cu).filter(m => m.yAxis !== undefined).map(m => m.yAxis), [0.3]);
+});
+
+test('tomTatTracDoc: dòng tóm tắt dải dưới gập — "<bộ môn> · dài <n> m" hoặc câu hướng dẫn / thông báo', () => {
+  assert.equal(tomTatTracDoc(mc()), 'Thoát nước thải · dài 55,5 m');
+  assert.equal(tomTatTracDoc(mc({ boMon: 'la' })), 'dài 55,5 m');
+  assert.equal(tomTatTracDoc(null), HUONG_DAN);
+  assert.equal(tomTatTracDoc(mc({ tracDoc: null })), KHONG_TUYEN);
 });

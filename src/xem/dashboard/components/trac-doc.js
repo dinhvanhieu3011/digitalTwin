@@ -38,6 +38,12 @@ export function tieuDeTracDoc(matCat) {
   return ['Trắc dọc', nhan, `dài ${fmtSo(dai, 1)} m`].filter(Boolean).join(' · ');
 }
 
+/** Dòng tóm tắt khi bảng trắc dọc đang gập (dải dưới khung bảng ngang): "<bộ môn> · dài <n> m" hoặc câu hướng dẫn / thông báo. */
+export function tomTatTracDoc(matCat) {
+  const nd = noiDungTracDoc(matCat);
+  return nd.kieu === 'bieu-do' ? tieuDeTracDoc(matCat).replace(/^Trắc dọc( · )?/, '') : nd.chu;
+}
+
 const so2 = v => fmtSo(Math.round(v * 100) / 100, 2);
 const caoDo = v => `${v < 0 ? '−' : '+'}${so2(Math.abs(v))} m`;
 const buoc = 0.5, DEM_TOI_THIEU = 0.3;

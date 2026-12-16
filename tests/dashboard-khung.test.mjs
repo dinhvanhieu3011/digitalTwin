@@ -32,3 +32,11 @@ test('tyLeKhung: min(w/W, h/H)', () => {
   assert.ok(Math.abs(tyLeKhung('k1440', 1512, 860) - 0.9556) < 1e-4);
   assert.equal(tyLeKhung('k2520', 2520, 1080), 1);
 });
+
+test('nganPhaiTuMo: có chọn đối tượng hoặc lô → mở; bỏ chọn → đóng', async () => {
+  const { nganPhaiTuMo } = await import('../src/xem/dashboard/khung.js');
+  assert.equal(nganPhaiTuMo({ cls: 'tai-san', khoa: 'den:1' }, null), true);
+  assert.equal(nganPhaiTuMo(null, { ma: 'CN-01', hang: null }), true);
+  assert.equal(nganPhaiTuMo(null, null), false);
+  assert.equal(nganPhaiTuMo(undefined, undefined), false);
+});

@@ -1,7 +1,7 @@
 // bo-tri.js: bảng toạ độ panel theo màn × khung kiểu rộng (spec §5). Hộp nằm trong khung, dưới thanh trên, không chồng nhau.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BO_TRI, hopCua, boTri } from '../src/xem/dashboard/bo-tri.js';
+import { BO_TRI, hopCua, boTri, hopDaiDuoi } from '../src/xem/dashboard/bo-tri.js';
 import { KHUNG } from '../src/xem/dashboard/khung.js';
 
 const RONG = ['k2520', 'k1920', 'k1440'];
@@ -121,6 +121,64 @@ test('cột trái / phải theo spec: k1920 300 / 380, k1440 280 / 340; panel d�
 
 test('boTri: khung chưa có bố trí riêng → k2520', () => {
   assert.equal(boTri('tong-quan', 'k1920'), BO_TRI['tong-quan'].k1920);
-  assert.equal(boTri('dat-dai', 'k1180'), BO_TRI['dat-dai'].k2520);
+  assert.equal(boTri('dat-dai', 'k1180'), BO_TRI['dat-dai'].k1180);
+  assert.equal(boTri('dat-dai', 'k820'), BO_TRI['dat-dai'].k2520);
   assert.equal(boTri('tai-san', undefined), BO_TRI['tai-san'].k2520);
+});
+
+// ---- k1180 (bảng ngang): ngăn kéo trái / phải đè cảnh, dải dưới gập / mở, thanh chỉ số vuốt ngang ----
+const BANG = ['nganTrai', 'nganPhai', 'duoi', 'duoiGap', 'kpi'];
+
+test('k1180: 3 màn có kpi, ngăn trái / phải, dải dưới gập + mở; hộp trong khung, dưới thanh trên, cách mép 16', () => {
+  const { w, h } = KHUNG.k1180;
+  for (const man of MAN) {
+    const B = BO_TRI[man].k1180;
+    assert.ok(B, `${man} có k1180`);
+    assert.deepEqual(Object.keys(B).sort(), [...BANG].sort(), man);
+    for (const ten of BANG) {
+      const b = hopCua(B[ten], 'k1180');
+      const ma = `${man} ${ten} ${JSON.stringify(b)}`;
+      assert.ok(b.x0 >= 16 && b.x1 <= w - 16, `${ma}: ngang`);
+      assert.ok(b.y0 >= 56 && b.y1 <= h - 16, `${ma}: dọc`);
+      assert.ok(b.x1 > b.x0 && b.y1 > b.y0, `${ma}: cỡ dương`);
+    }
+  }
+});
+
+test('k1180: ngăn kéo không chồng thanh chỉ số, không chồng dải dưới đang gập; hai ngăn không chồng nhau; dải mở cao 40 % khung', () => {
+  for (const man of MAN) {
+    const B = BO_TRI[man].k1180;
+    const [kpi, tr, ph, gap, mo] = ['kpi', 'nganTrai', 'nganPhai', 'duoiGap', 'duoi'].map((t) => hopCua(B[t], 'k1180'));
+    for (const [ten, n] of [['trái', tr], ['phải', ph]]) {
+      assert.ok(!chong(n, kpi), `${man}: ngăn ${ten} chồng thanh chỉ số`);
+      assert.ok(!chong(n, gap), `${man}: ngăn ${ten} chồng dải dưới gập`);
+    }
+    assert.ok(!chong(tr, ph), `${man}: hai ngăn chồng nhau`);
+    assert.equal(gap.y1 - gap.y0, 44, `${man}: dải gập cao 44`);
+    assert.equal(mo.y1 - mo.y0, Math.round(KHUNG.k1180.h * 0.4), `${man}: dải mở cao 40 %`);
+    assert.equal(mo.y1, gap.y1, `${man}: dải mở / gập cùng đáy`);
+  }
+});
+
+test('k1180: thanh chỉ số thấy tối đa 4 ô (ô rộng cố định, phần còn lại vuốt ngang)', () => {
+  const px = (v) => Number.parseFloat(v);
+  for (const man of MAN) {
+    const k = BO_TRI[man].k1180.kpi;
+    const o = px(k['--kpi-o']), dau = px(k['--kpi-dau']), chua = px(k['--kpi-chua']);
+    assert.ok(o > 0 && dau > 0 && chua > 0, `${man}: đủ biến cỡ`);
+    const thay = (k.width - dau - chua) / o;
+    assert.ok(thay <= 4 && thay > 3, `${man}: ${thay.toFixed(2)} ô thấy`);
+  }
+});
+
+test('hopDaiDuoi (k1180): gập → duoiGap; mở → duoi, hẹp lại tránh ngăn kéo đang mở', () => {
+  const B = BO_TRI['dat-dai'].k1180;
+  assert.equal(hopDaiDuoi(B, { mo: false, trai: true, phai: true }), B.duoiGap);
+  assert.deepEqual(hopDaiDuoi(B, { mo: true }), B.duoi);
+  for (const [trai, phai] of [[true, false], [false, true], [true, true]]) {
+    const d = hopCua(hopDaiDuoi(B, { mo: true, trai, phai }), 'k1180');
+    if (trai) assert.ok(!chong(d, hopCua(B.nganTrai, 'k1180')), 'tránh ngăn trái');
+    if (phai) assert.ok(!chong(d, hopCua(B.nganPhai, 'k1180')), 'tránh ngăn phải');
+    assert.ok(d.x0 >= 16 && d.x1 <= 1164 && d.x1 - d.x0 >= 400, JSON.stringify(d));
+  }
 });

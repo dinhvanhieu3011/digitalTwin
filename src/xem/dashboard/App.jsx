@@ -4,6 +4,7 @@ import { KHUNG, tyLeKhung } from './khung.js';
 import Seg from './components/Seg.jsx';
 import CheDoNhin from './components/CheDoNhin.jsx';
 import TheTaiSan from './components/TheTaiSan.jsx';
+import ThanhTrenGon from './components/ThanhTrenGon.jsx';
 
 // Mỗi màn một chunk: chỉ tải khi mở phân hệ đó.
 const MAN = {
@@ -21,6 +22,9 @@ export function useCauNoi(cauNoi) {
 }
 
 const coMan = (m) => m.coMan && Object.hasOwn(MAN, m.ma);
+const LOGO = <svg width="30" height="30" viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="1" width="26" height="26" rx="7" fill="#1E2227" stroke="rgba(255,255,255,0.12)" /><path d="M7 18 14 21.5 21 18M7 14 14 17.5 21 14 14 10.5 7 14Z" fill="none" stroke="#5BA3F5" strokeWidth="1.6" strokeLinejoin="round" /><circle cx="19.5" cy="8.5" r="2" fill="#F2A93B" /></svg>;
+/** Tên rút gọn cho thanh trên gọn: bỏ tiền tố "KCN" ("KCN Amata Sông Khoai" → "Amata Sông Khoai"). */
+const tenGon = (ten) => String(ten ?? '').replace(/^KCN\s+/i, '');
 const MUC_TAT = (m) => <span key={m.ma} className="db-nav__m is-off" aria-disabled="true" title="Chưa làm">{m.nhan}</span>;
 const BAO_CAO = <span className="db-nav__m is-off" aria-disabled="true" title="Chưa có trong đợt này">Báo cáo</span>;
 
@@ -117,22 +121,30 @@ export default function App({ cauNoi }) {
   return (
     <div className={`db-khung db-khung--${K.kieu} db-khung--${ma}`} style={{ width: K.w, height: K.h, transform: `translate(-50%, -50%) scale(${s})` }}>
       <header className="db-top">
-        <div className="db-brand">
-          <svg width="30" height="30" viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="1" width="26" height="26" rx="7" fill="#1E2227" stroke="rgba(255,255,255,0.12)" /><path d="M7 18 14 21.5 21 18M7 14 14 17.5 21 14 14 10.5 7 14Z" fill="none" stroke="#5BA3F5" strokeWidth="1.6" strokeLinejoin="round" /><circle cx="19.5" cy="8.5" r="2" fill="#F2A93B" /></svg>
-          <span className="db-brand__t">
-            <span className="db-brand__ten">{tt.ten}</span>
-            <span className="db-brand__phu">{tt.phu}</span>
-          </span>
-        </div>
-        <div className="db-top__sep" />
-        <ModuleNav phanHe={tt.phanHe} onChon={(phanHe) => cauNoi.set({ phanHe })} gon={ma !== 'k2520'} />
-        <span className="db-top__co" />
-        <CongCuCanh tt={tt} lenh={cauNoi.lenh} />
-        {ma !== 'k1440' ? <DongHo /> : null}
+        {K.kieu !== 'rong' ? (
+          <ThanhTrenGon logo={LOGO} ten={tenGon(tt.ten)} phanHe={tt.phanHe} laMan={coMan} onChon={(phanHe) => cauNoi.set({ phanHe })}
+            congCu={<CongCuCanh tt={tt} lenh={cauNoi.lenh} />} />
+        ) : (
+          <>
+            <div className="db-brand">
+              {LOGO}
+              <span className="db-brand__t">
+                <span className="db-brand__ten">{tt.ten}</span>
+                <span className="db-brand__phu">{tt.phu}</span>
+              </span>
+            </div>
+            <div className="db-top__sep" />
+            <ModuleNav phanHe={tt.phanHe} onChon={(phanHe) => cauNoi.set({ phanHe })} gon={ma !== 'k2520'} />
+            <span className="db-top__co" />
+            <CongCuCanh tt={tt} lenh={cauNoi.lenh} />
+            {ma !== 'k1440' ? <DongHo /> : null}
+          </>
+        )}
       </header>
       <Suspense fallback={null}><Man cauNoi={cauNoi} khung={ma} /></Suspense>
       <CheDoNhin cheDoNhin={tt.cheDoNhin} haTang={tt.haTang} onChon={(ma) => cauNoi.lenh.datCheDoNhin(ma)} />
-      {tt.phanHe !== 'tai-san' ? <TheTaiSan cauNoi={cauNoi} doiTuongChon={tt.doiTuongChon} cheDoNhin={tt.cheDoNhin} kieu="noi" /> : null}
+      {/* thẻ nổi: kiểu bảng ngang đặt thẻ trong ngăn kéo phải của màn */}
+      {tt.phanHe !== 'tai-san' && K.kieu !== 'bang-ngang' ? <TheTaiSan cauNoi={cauNoi} doiTuongChon={tt.doiTuongChon} cheDoNhin={tt.cheDoNhin} kieu="noi" /> : null}
       <div className="db-minh-hoa">Dữ liệu minh hoạ</div>
       {tt.bimMo ? <Suspense fallback={null}><KhungBim key={tt.bimMo.k} cauNoi={cauNoi} k={tt.bimMo.k} /></Suspense> : null}
     </div>

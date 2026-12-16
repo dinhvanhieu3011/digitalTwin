@@ -19,3 +19,6 @@ export function chonKhung(w, h) {
   if (h > w) return 'k820';
   return NGANG.find((ma) => tyLeKhung(ma, w, h) >= NGUONG_VUA) ?? 'k1180';
 }
+
+/** Kiểu bảng ngang (k1180): ngăn kéo phải mở khi đang chọn đối tượng hoặc lô, đóng khi bỏ chọn (spec §5). */
+export const nganPhaiTuMo = (doiTuongChon, loChon) => !!(doiTuongChon || loChon);
