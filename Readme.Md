@@ -55,7 +55,7 @@ npm run test:e2e                 # mở trang thật trên dữ liệu thật, �
 lạ, đổi cỡ cửa sổ qua ngưỡng 1600 px). H–N (đợt 1, chỉ chạy khi `meta.json` có `haTang`, không thì in "Bỏ qua H–N"): Ngầm và Quy hoạch,
 bấm chọn ống, Mặt cắt + trắc dọc, 2D, khôi phục vật liệu / camera sau khi đổi chế độ, cây và đèn, giờ mặc định và tỉ lệ điểm ảnh.
 Các nhóm này bấm nút thật trên giao diện. Chạy bằng bộ dựng hình phần mềm (SwiftShader) nên chậm hơn máy thật nhiều lần: H–N dùng cửa sổ
-1680×860 (vẫn ≥ 1600 px) và cả lượt chạy A–P mất khoảng 41 phút (đo 2026-12-16, tile v50, 205 kiểm tra; `E2E_CHI_HN=1` bỏ A–F để lặp nhanh khi sửa H–N). Ảnh: `tests/out/dashboard-ngam.png`, `-ngam-quy-hoach`, `-mat-cat`, `-2d`.
+1680×860 (vẫn ≥ 1600 px) và cả lượt chạy A–P mất khoảng 46 phút (đo 2026-12-16, tile v52, 228 kiểm tra; `E2E_CHI_HN=1` bỏ A–F để lặp nhanh khi sửa H–N). Ảnh: `tests/out/dashboard-ngam.png`, `-ngam-quy-hoach`, `-mat-cat`, `-2d`.
 Hai nhóm sau chỉ chạy khi bản dựng có dữ liệu tương ứng: O kiểm nhãn nổi (cần `nhan.json`), P kiểm hồ sơ tài sản và khung BIM (cần `tai-san/danh-muc.json`;
 xem "Hồ sơ tài sản và trình xem BIM"). `E2E_CHI_O=1` / `E2E_CHI_P=1` chỉ chạy một nhóm.
 
@@ -288,12 +288,24 @@ Từ tile **v49** (kênh nhiều phần rời đủ số đo từ **v50**) mọi
 "Sắp đến hạn bảo trì" / "Mới lắp" — bấm dòng thì bay tới đối tượng (tuyến: điểm giữa theo chiều dài) và chọn nó. Bản dựng cũ (≤ v47) không có hồ sơ:
 thẻ như trước, nút BIM mờ, màn Tài sản báo "Bản dựng chưa có danh mục tài sản — dựng lại tile".
 
+**Đối tượng ngầm** (tile **v52**): chọn ống / cống / ống luồn hoặc hố ga chìm thì thẻ hiện ngay (camera bay sau) và dấu chọn **nhìn xuyên** đất,
+nhà, cây (cam, vẽ đè): trụ theo trục thật của tuyến, hộp đúng kích thước của thiết bị điểm, kèm **cọc + nhãn "sâu X,X m"** từ mặt đất thật (`zMat`:
+mặt đường IFC, không thì cao độ lô; tuyến lấy tại trung điểm trục) xuống đỉnh đối tượng. **Cống hộp / thân cống** (tên loại không có DN:
+`CongNgang_*`, `Than_Cong*`… — 156 phần tử thoát nước mưa) vẽ **theo hình IFC thật** (GLB riêng từng phần tử, `bim/phan-tu/`), không còn
+các trụ tròn chéo nhau; khung BIM của chúng mở đúng GLB đó, không co giãn. Thẻ tuyến có "Cao độ mặt đất", "Chiều sâu" (đỉnh ống tới mặt đất) và
+nhóm **"Kết nối"** (suy từ hình học IFC — IFC không ghi quan hệ nối): hố ga / cửa xả / trạm bơm / van / trụ cứu hoả cùng bộ môn có tâm cách đầu
+mút tuyến ≤ max(dài, rộng) / 2 + 1 m (không thì kênh / hồ chứa đầu mút); các tài sản đó tô hộp vàng nhìn xuyên trên cảnh, bấm dòng thì bay tới.
+Nút **"Xem dưới đất"** sang chế độ Ngầm, bật lớp ngầm của bộ môn, nhìn chếch thấp tới đối tượng.
+
 Dựng lại (máy dev, theo thứ tự; Python xem "Môi trường Python cho IFC"):
 
 1. Thông số IFC (Pset, chất liệu, hãng / năm sản xuất, khoá loại, cao độ mặt đất) vào `ifc/ha-tang/<bộ môn>.json` và mặt nước 44 kênh / hồ vào
    `ifc/ha-tang/mat-nuoc.json` (≈ 2 phút): `.venv-ifc/Scripts/python scripts/ifc/xuat_ha_tang.py --du-an songkhoai` (thêm `--bo-mon mat-nuoc` để chỉ xuất mặt nước).
-2. GLB BIM thô mỗi loại thiết bị + mỗi kênh / hồ (≈ 4 phút, 97 tệp, 42 MB thô): `.venv-ifc/Scripts/python scripts/ifc/xuat_bim.py --du-an songkhoai`
-   → `data/du-an/songkhoai/bim/*.glb` + `bim/danh-muc.json` (khoá loại → tệp, phần tử đại diện, kích thước, bộ phận, `loi`).
+2. GLB BIM thô mỗi loại thiết bị + mỗi kênh / hồ (≈ 4 phút, 97 tệp, 42 MB thô) và mỗi phần tử cống hộp (156 tệp, 3,2 MB thô):
+   `.venv-ifc/Scripts/python scripts/ifc/xuat_bim.py --du-an songkhoai` (`--chi-phan-tu`: chỉ cống, ≈ 1 phút) → `data/du-an/songkhoai/bim/*.glb`,
+   `bim/phan-tu/*.glb` + `bim/danh-muc.json` (khoá loại → tệp, phần tử đại diện, kích thước, bộ phận, `loi`; `phanTu`: `ifc:<GlobalId>` → tệp, gốc
+   [Đông, Bắc, cao độ] = tâm đáy hộp bao trong toạ độ cục bộ cảnh). Chạy sau bước 1: in bảng khớp GLB ↔ trục (trung điểm mọi đoạn trục phải nằm
+   trong hộp bao GLB, ngưỡng 0,5 m; 2026-12-16: 156/156 khớp).
 3. Dựng tile: `node server/tiles/worker.mjs --du-an songkhoai --giu 30` (log có dòng `tài sản: … điểm, … tuyến, … công trình; BIM … tệp, … MB`). Bộ dựng
    sinh hồ sơ minh hoạ (hạt giống cố định theo khoá: dựng lại ra đúng kết quả cũ; `homNay` = ngày dựng giờ Việt Nam) và nén GLB (meshopt, giản lược khi
    > 2 MB, tổng ≤ 60 MB; loại hỏng ghi ở `meta.taiSan.bim.loi`).
@@ -305,7 +317,8 @@ Trong bản dựng:
 | `v<n>/tai-san/danh-muc.json` | Danh mục rút gọn, nạp một lần: `{ phienBan, homNay, nguon, taiSan: [{ k, b, l, t, kl, v \| d + g, s, n, h, tt, bim, vanh, vanhPhu, ten, cd }] }` — `k` khoá (`ifc:<GlobalId>` / `lo:<mã>`), `b` bộ môn, `l` loại, `v` toạ độ điểm, `d` chiều dài + `g` điểm giữa của tuyến, `s` trạng thái thi công, `n` / `h` / `tt` ngày lắp, hạn kế tiếp, tình trạng; mặt nước: `vanh` vành phần lớn nhất, `vanhPhu` vành các phần rời còn lại (6 kênh: 1, 2, 6, 8, 10, 12) — diện tích / chu vi / kích thước ở chi tiết là của cả phần tử (tổng các phần; kích thước theo hệ lưới IFC, khớp GLB BIM) |
 | `v<n>/tai-san/chi-tiet-<bộ môn>.json` | Chi tiết nạp lười khi mở thẻ: thông số IFC (Pset), kích thước, DN, cao độ, hồ sơ minh hoạ (đơn vị lắp, chu kỳ, lịch sử, đèn: công suất / giờ chạy / lần thay bóng) |
 | `v<n>/bim/*.glb` | GLB BIM đã nén theo khoá loại (công trình lớn dùng GLB thư viện `/mo-hinh/…`; ống sinh trụ theo DN, cây dùng mẫu cây của cảnh) |
-| `meta.json` → `taiSan` | `{ homNay, diem, tuyen, kmTuyen, lo, bim: { tep, bytes, loi } }` |
+| `v<n>/bim/phan-tu/*.glb` | GLB hình IFC thật của từng cống hộp / thân cống (mục danh mục `bim: 'phan-tu/<tệp>'`, chi tiết `bimGoc`) — dấu chọn trên cảnh và khung BIM |
+| `meta.json` → `taiSan` | `{ homNay, diem, tuyen, kmTuyen, lo, bim: { tep, phanTu, bytes, loi } }` |
 
 **Chu kỳ bảo trì** — chủ dự án sửa được: tạo `data/du-an/<id>/chu-ky-bao-tri.json` (không có thì dùng bảng mặc định trong `server/tiles/ho-so.mjs`), mỗi
 nhóm một mảng `{ viec, thang, thangMoc? }` (việc đầu là việc chính, tính hạn kế tiếp; `thangMoc` 1–12 = mốc cố định hằng năm). Nhóm: `den`, `dien` (tủ điện,
@@ -321,7 +334,9 @@ thì bộ dựng dừng và nêu khoá sai. Ví dụ:
 
 Đổi tệp là dựng lại tile (bước 3). Ảnh duyệt khung BIM 6 loại (cột đèn, van, hố ga, RMU, trụ cứu hoả, TBA; GPU thật, 2520×1080, tắt tự xoay, góc 3/4):
 `node scripts/tai-san/chup-bim.mjs` → `tests/out/bim-*.png` + `tests/out/bim.html` (không vào git). e2e phần **P** kiểm chọn 8 loại, khung BIM, màn 11, bản cũ v47 và (P.7) Kênh 8 nhiều phần: diện tích cả phần tử, thước khung BIM = "Kích thước" của thẻ
-(ảnh `tests/out/bim-kenh-8.png`), bấm phần phụ chọn đúng kênh, thẻ đèn có "Lần thay bóng".
+(ảnh `tests/out/bim-kenh-8.png`), bấm phần phụ chọn đúng kênh, thẻ đèn có "Lần thay bóng"; (P.8) đối tượng ngầm: CongNgang_So11 hiện hình GLB
+phần tử nhìn xuyên đúng chỗ trục IFC, nhãn sâu theo mặt đất thật, thẻ có "Chiều sâu" + "Kết nối", khung BIM mở GLB phần tử; ống Cong:D1000 có hai hố ga
+nối (hộp vàng), bấm dòng Kết nối bay tới hố ga (ảnh `ngam-cong-3d`, `ngam-cong-ngam`, `ngam-ong-ketnoi`, `bim-cong-ngang-so11`).
 
 Số đo (tile v49, 2026-12-15; v50 2026-12-16 chỉ đổi mặt nước — cùng số mục, cùng cỡ):
 
@@ -329,7 +344,7 @@ Số đo (tile v49, 2026-12-15; v50 2026-12-16 chỉ đổi mặt nước — c�
 |---|---|
 | Danh mục | 16.955 mục: 9.287 điểm, 7.656 tuyến (330,2 km), 12 công trình; 5.710 cây; KPI "Tổng tài sản" 3.589 |
 | `tai-san/danh-muc.json` | 4,0 MB (gzip 0,4 MB); `chi-tiet-*.json` 11 tệp, tổng 11,2 MB (nạp theo bộ môn khi mở thẻ) |
-| `bim/` | 97 GLB, 1,6 MB (lớn nhất `dien-trung-the/Cot2` 0,68 MB sau giản lược; thô 42 MB); `bim.loi` rỗng |
+| `bim/` | 97 GLB, 1,6 MB (v52: + 156 GLB phần tử cống trong `bim/phan-tu/`, cả thư mục 2,6 MB) (lớn nhất `dien-trung-the/Cot2` 0,68 MB sau giản lược; thô 42 MB); `bim.loi` rỗng |
 | Bản v49 / v50 cả thư mục | 53 MB (v47: 37 MB) |
 | 3D toàn cảnh, thẻ tài sản mở / đóng (`fps3.mjs`, Intel UHD 630, 2520×1080, 3 lượt xen kẽ, trung vị) | 24,6 / 25,1 khung/giây → tụt **2,0 %** (yêu cầu ≤ 5 %) |
 | Khung BIM mở (cột đèn Cot2Den) | cảnh **0** khung/giây (tạm dừng, `xem.soKhung` đứng yên); khung BIM **261,6** khung/giây (tắt vsync) |
@@ -345,7 +360,7 @@ Số đo (tile v49, 2026-12-15; v50 2026-12-16 chỉ đổi mặt nước — c�
 | 1 | IFC → 7 mạng ngầm, cao độ mặt đất, cây và đèn theo IFC, bốn chế độ nhìn 2D / 3D / Ngầm / Mặt cắt | **Xong** (tile v26, e2e A–N) |
 | 1b | Giao thông theo IFC thiết kế (mặt đường, hè; hào + dải cỏ giữa khoét), cây / bụi / đèn bỏ trong nước và trên đường, bỏ xe chạy, sửa lệch toạ độ IFC 0,54 % | **Xong** (tile v28) |
 | 2 (rút gọn) | Bảng công trình đặc biệt, nhãn nổi, so ảnh vệ tinh 6 vị trí (khoanh lại nhà xưởng chưa làm) | **Xong** (tile v42) |
-| Hồ sơ tài sản | Danh mục tài sản từ IFC, hồ sơ bảo trì minh hoạ, thẻ tài sản, khung BIM 360°, màn 11 Tài sản & Bảo trì | **Xong** (tile v50, e2e P; 6 ảnh khung BIM chờ duyệt) |
+| Hồ sơ tài sản | Danh mục tài sản từ IFC, hồ sơ bảo trì minh hoạ, thẻ tài sản, khung BIM 360°, màn 11 Tài sản & Bảo trì; nhìn xuyên đối tượng ngầm, cống theo hình IFC, kết nối hai đầu tuyến | **Xong** (tile v52, e2e P; 6 ảnh khung BIM chờ duyệt) |
 | 3 | Cấp điện, Cấp nước, Thoát nước, Xử lý nước thải | Chưa làm |
 | 4 | Khách hàng, Môi trường, An ninh, Giao thông, Tài sản | Chưa làm |
 | 5 | Kịch bản demo, số liệu "trực tiếp", hiệu năng | Chưa làm |
@@ -367,7 +382,8 @@ Số đo (tile v49, 2026-12-15; v50 2026-12-16 chỉ đổi mặt nước — c�
   quy tắc này gần đúng. Xem bằng công tắc Quy hoạch; chủ dự án duyệt.
 - **Cao độ mặt lô là nội suy:** mỗi lô một cao độ phẳng = trung vị cao độ mặt đường IFC trên ranh lô cách đường ≤ 40 m, cộng 0,15 m; lô không gần
   đường IFC giữ cao độ cũ. Nguồn ghi "nội suy".
-- **Kênh và hồ điều hoà chưa theo IFC** (để đợt 2, cùng lúc rà mặt nước theo ảnh); vẫn như v18.
+- ~~Kênh và hồ điều hoà chưa theo IFC~~ — đã theo `04_HoDieuHoa_Kenh.ifc` từ tile v49 (hồ sơ tài sản: vành, diện tích, GLB từng kênh / hồ).
+- **Lớp ngầm vẫn vẽ cống hộp bằng trụ** (hình dựng lại của đợt 1); chỉ dấu chọn và khung BIM dùng hình IFC thật của cống.
 - **Mạng thoát nước mưa nhiều lưu vực rời nhau** (không có quan hệ cổng nối trong file; đồ thị dựng từ hình học nên chia thành nhiều thành phần).
 - **32/51 tủ RMU và trạm TBA chưa nối vào đồ thị điện trung thế** (không chạm ống nào trong ngưỡng ghép); vẫn hiện và chọn được.
 - **Thiết bị dạng điểm** (van, hố ga, tủ…) hiện "Cao độ đáy —" khi IFC không cho cao độ đáy; chỉ đối tượng có trục luôn có cao độ đáy.
