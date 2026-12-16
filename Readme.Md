@@ -108,9 +108,9 @@ Bốn nút **2D | 3D | Ngầm | Mặt cắt** ở cuối phải thanh chỉ số
   thông tin liên lạc `#F97316`. Bật một bộ môn không đổi chế độ nhìn.
 - **Quy hoạch:** công tắc "Hiện phần theo quy hoạch" thêm phần *đang làm* và *chưa làm* của mỗi mạng, vẽ mờ (lớp `qh-*`). **Mặc định bật ở mọi chế độ**
   (ở 3D cũng tải `qh-thiet-bi`); tắt thì chỉ còn phần *đã làm*. Trạng thái thi công của từng đối tượng suy theo mảnh đường gần nhất trong 30 m (xem Giới hạn).
-- **Chọn đối tượng:** bấm vào ống, hố ga, van, tủ, trạm… (ở Ngầm hoặc Mặt cắt, hoặc thiết bị nổi ở mọi chế độ). Thẻ "Đối tượng hạ tầng" hiện
-  bộ môn, đường kính (DN), vật liệu, cao độ đáy, chiều dài (đối tượng có trục), trạng thái, mã IFC. Mọi giá trị đọc từ IFC; không có thì ghi "—".
-  Nút ✕ (hoặc phím Esc) bỏ chọn.
+- **Chọn đối tượng:** bấm vào ống, hố ga, van, tủ, trạm… (ở Ngầm hoặc Mặt cắt, hoặc thiết bị nổi ở mọi chế độ). Từ tile v49 mở **thẻ tài sản**
+  (thông số IFC + hồ sơ minh hoạ, xem "Hồ sơ tài sản và trình xem BIM"); bản dựng cũ không có hồ sơ thì thẻ chỉ hiện bộ môn, DN, vật liệu, cao độ đáy,
+  chiều dài, trạng thái, mã IFC. Nút ✕ (hoặc phím Esc) bỏ chọn.
 - **Mặt cắt + trắc dọc:** bấm hai điểm trên mặt đất (lần ba bắt đầu lại). Phía gần camera bị cắt bỏ. Bảng Trắc dọc vẽ **một tuyến**: trong các bộ môn
   đang bật, chọn mạng có tuyến ống đi liền dọc mặt cắt dài nhất (cách mặt cắt ≤ 15 m, lệch hướng ≤ 30°); trục ngang là lý trình, trục dọc là cao độ,
   dải ống giữa đáy và đỉnh, đường mặt đất nét đứt, vạch đứng tại hố ga / van. Tắt bớt mạng ở "Lớp hiển thị" để xem tuyến khác. Không có ống gần:
@@ -364,7 +364,7 @@ Số đo (tile v49, 2026-12-15; v50 2026-12-16 chỉ đổi mặt nước — c�
 | 2 (rút gọn) | Bảng công trình đặc biệt, nhãn nổi, so ảnh vệ tinh 6 vị trí (khoanh lại nhà xưởng chưa làm) | **Xong** (tile v42) |
 | Hồ sơ tài sản | Danh mục tài sản từ IFC, hồ sơ bảo trì minh hoạ, thẻ tài sản, khung BIM 360°, màn 11 Tài sản & Bảo trì; nhìn xuyên đối tượng ngầm, cống theo hình IFC (cả lớp ngầm, tối giản), kết nối hai đầu tuyến | **Xong** (tile v53, e2e P; 6 ảnh khung BIM chờ duyệt) |
 | 3 | Cấp điện, Cấp nước, Thoát nước, Xử lý nước thải | Chưa làm |
-| 4 | Khách hàng, Môi trường, An ninh, Giao thông, Tài sản | Chưa làm |
+| 4 | Khách hàng, Môi trường, An ninh, Giao thông | Chưa làm |
 | 5 | Kịch bản demo, số liệu "trực tiếp", hiệu năng | Chưa làm |
 
 ## Giới hạn đã biết của đợt 0 (lịch sử: phần lớn đã xử lý ở đợt 1; xem "Giới hạn đã biết của đợt 1" bên dưới)
@@ -375,7 +375,7 @@ Số đo (tile v49, 2026-12-15; v50 2026-12-16 chỉ đổi mặt nước — c�
 - Một test của bộ dựng tile (`tiles-cong-trinh`, "dữ liệu thật Sông Khoai") hỏng sẵn ở nguồn và đang bị bỏ qua; xem
   [MANG-SANG.md](MANG-SANG.md).
 
-## Giới hạn đã biết của đợt 1
+## Giới hạn đã biết của đợt 1 (cập nhật tới tile v53)
 
 - **Hình ngầm là hình dựng lại, không phải lưới IFC:** ống và co là trụ 8 cạnh theo trục và bán kính (trừ cống hộp: lưới IFC tối giản); hố ga, van, tủ, TBA, RMU, trụ cứu hoả là
   khối hộp / trụ đúng hộp bao. Lý do: dung lượng và tốc độ (lưới gốc ≈ 30 triệu tam giác).
@@ -384,8 +384,6 @@ Số đo (tile v49, 2026-12-15; v50 2026-12-16 chỉ đổi mặt nước — c�
   quy tắc này gần đúng. Xem bằng công tắc Quy hoạch; chủ dự án duyệt.
 - **Cao độ mặt lô là nội suy:** mỗi lô một cao độ phẳng = trung vị cao độ mặt đường IFC trên ranh lô cách đường ≤ 40 m, cộng 0,15 m; lô không gần
   đường IFC giữ cao độ cũ. Nguồn ghi "nội suy".
-- ~~Kênh và hồ điều hoà chưa theo IFC~~ — đã theo `04_HoDieuHoa_Kenh.ifc` từ tile v49 (hồ sơ tài sản: vành, diện tích, GLB từng kênh / hồ).
-- **Lớp ngầm vẫn vẽ cống hộp bằng trụ** (hình dựng lại của đợt 1); chỉ dấu chọn và khung BIM dùng hình IFC thật của cống.
 - **Mạng thoát nước mưa nhiều lưu vực rời nhau** (không có quan hệ cổng nối trong file; đồ thị dựng từ hình học nên chia thành nhiều thành phần).
 - **32/51 tủ RMU và trạm TBA chưa nối vào đồ thị điện trung thế** (không chạm ống nào trong ngưỡng ghép); vẫn hiện và chọn được.
 - **Thiết bị dạng điểm** (van, hố ga, tủ…) hiện "Cao độ đáy —" khi IFC không cho cao độ đáy; chỉ đối tượng có trục luôn có cao độ đáy.
@@ -396,3 +394,16 @@ Số đo (tile v49, 2026-12-15; v50 2026-12-16 chỉ đổi mặt nước — c�
   vẫn vẽ như đã làm (IFC không phân biệt). Hào nước và dải cỏ giữa vẫn theo roadnet / ảnh (spec 7.9), không theo IFC.
 - **Xe chạy đã bỏ** khỏi trang xem (đợt sửa giao thông); mạng đường cho xe không còn trong tile.
 - **Lệch toạ độ cấp nước còn lại ~1,1 m** do `hieu-chinh.json` đo trong hệ toạ độ cũ (xem "Sửa hệ toạ độ cục bộ"); chờ đơn vị thiết kế xác nhận.
+
+## Giới hạn đã biết của hồ sơ tài sản (tile v53)
+
+- **Hồ sơ lắp đặt & bảo trì là minh hoạ** (ngày lắp, đơn vị, hạn, tình trạng, lịch sử, giờ chạy đèn): sinh theo quy tắc, ghi nhãn "minh hoạ";
+  chưa có thêm / sửa / xoá, lệnh bảo trì thật hay đồng bộ CMMS. Tài sản đang làm thường chỉ có 2 dòng lịch sử.
+- **"Kết nối" suy từ hình học**, không phải quan hệ nối trong IFC (file không ghi): hố ga / thiết bị gần đầu mút tuyến ≤ nửa cạnh + 1 m.
+- **Độ sâu tuyến** đo tại trung điểm trục so với mặt đất `zMat` (mặt đường IFC, không thì cao độ lô) — tuyến dài qua địa hình dốc có thể sâu
+  khác nhau theo đoạn.
+- **Lớp ngầm:** chỉ cống hộp vẽ theo hình IFC (tối giản, 13/156 cống dài vẫn > 300 tam giác, lớn nhất 2 974); ống, cống tròn là trụ; hố ga,
+  van, tủ vẫn là hộp đúng kích thước. Hình đầy đủ khi chọn và trong khung BIM.
+- **Khung BIM:** mỗi loại thiết bị một mô hình đại diện (co giãn theo kích thước của đối tượng), ống sinh trụ theo DN; mở lại < 1 s chưa đo trên
+  M1. Chủ dự án chưa duyệt 6 ảnh khung BIM (`tests/out/bim.html`).
+- **`tai-san/danh-muc.json` 4,0 MB** (gzip 0,4 MB) và máy chủ không nén: chạy máy cục bộ ổn, qua mạng chậm lần nạp đầu.
