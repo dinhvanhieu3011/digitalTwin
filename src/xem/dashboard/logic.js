@@ -9,9 +9,6 @@ export const TRANG_THAI = {
 
 export const MUC_DO = { tot: '#7CC4A0', 'canh-bao': '#F2A93B', 'theo-doi': '#5BA3F5', khan: '#E5675A' };
 
-export const NGUONG_RONG = 1600;
-export const duRong = (w) => w >= NGUONG_RONG;
-
 /** 11 phân hệ theo thứ tự bộ mẫu sample_html (01…11). `coMan`: đã có màn hình; các đợt sau bật từng mục ở đây. */
 export const PHAN_HE = Object.freeze([
   { ma: 'tong-quan', nhan: 'Tổng quan', coMan: true },

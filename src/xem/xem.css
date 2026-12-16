@@ -73,11 +73,6 @@ button { cursor: pointer; }
 
 
 /* Chế độ Dashboard của trang xem: ẩn thanh trên + thẻ, canvas phủ toàn màn hình (Stage tự đổi cỡ qua ResizeObserver). */
-.xm-hep {
-  position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 40; padding: 9px 16px; border-radius: 9px;
-  background: var(--panel); border: 1px solid var(--line-strong); font-size: 13px;
-}
-
 @media (max-width: 720px) {
   .xm-brand b, .xm-hour__l { display: none; }
   .xm-hour input { width: 64px; }

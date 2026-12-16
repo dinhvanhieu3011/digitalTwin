@@ -32,7 +32,8 @@ import { taoNgam } from './ngam.js';
 import { taoMatCat, viecBamMatCat } from './mat-cat.js';
 import { taoKhoTaiSan, khoaCua, bimCua, cacVanh, diemBay, laNgam, cocNgam, nhanSau, lopNgamCua, ketNoi } from './tai-san.js';
 import { viecChon } from './chon-tai-san.js';
-import { docPhanHe, duRong } from './dashboard/logic.js';
+import { docPhanHe } from './dashboard/logic.js';
+import { chonKhung } from './dashboard/khung.js';
 import { layDuLieu } from './dashboard/du-lieu.js';
 import { moDashboard } from './dashboard/index.jsx';
 
@@ -78,33 +79,27 @@ const xem = {
 };
 window.xem = xem;
 
-// ---------------- Dashboard (React dựng sau khi cảnh sẵn sàng, khi cửa sổ ≥ 1600 px; hẹp hơn: băng #hep, cảnh 3D giữ nguyên) ----------------
+// ---------------- Dashboard (React dựng sau khi cảnh sẵn sàng; luôn hiện, khung thiết kế chọn theo cỡ cửa sổ — dashboard/khung.js) ----------------
 const duAnMau = layDuLieu('du-an');
-const cauNoi = taoCauNoi({ phanHe: docPhanHe(location.search), rong: duRong(innerWidth), ten: duAnMau.ten, phu: duAnMau.phu });
+const cauNoi = taoCauNoi({ phanHe: docPhanHe(location.search), ten: duAnMau.ten, phu: duAnMau.phu });
 xem.cauNoi = cauNoi;
 let dashboardSanSang = false, dashboardMo = false;
-const LOP_BAT_HET = Object.freeze({ lo: true, nha: true, nhan: true });
 const lopYeuCau = { ...cauNoi.get().lopBat }, lopDaAp = { nha: true };
 let lopNhan = null, nhanDs = [], nhanKhoa = null, nhanHienCuoi = []; // lớp nhãn (nhan.js): rỗng khi bản dựng cũ không có nhan.json; nhanHienCuoi = kết quả chonNhanHien gần nhất (kèm hộp chữ) để kiểm bấm / rê
-const dashboardHien = t => t.rong; // Dashboard đang hiện = cửa sổ đủ rộng
 function apDungCheDo() {
-  const hien = dashboardHien(cauNoi.get());
-  if (hien && dashboardSanSang && !dashboardMo) { dashboardMo = true; moDashboard($('dashboard'), cauNoi); }
-  $('dashboard').hidden = !(hien && dashboardMo);
-  $('hep').hidden = hien;
+  if (dashboardSanSang && !dashboardMo) { dashboardMo = true; moDashboard($('dashboard'), cauNoi); }
+  $('dashboard').hidden = !dashboardMo;
   apDungLop();
   apDungMau();
   apDungCheDoNhin();
 }
-// Tô màu lô (toMauLo của màn Đất đai) chỉ có hiệu lực khi Dashboard đang hiện: cửa sổ hẹp lại (React vẫn gắn, #dashboard bị ẩn) thì
-// lớp phủ biến mất; rộng lại thì áp lại bảng đã yêu cầu. `mauDaAp` = bảng đã áp lên cảnh (tránh dựng lại thừa).
+// Tô màu lô (toMauLo của màn Đất đai): `mauYeuCau` = bảng đã yêu cầu, `mauDaAp` = bảng đã áp lên cảnh (tránh dựng lại thừa).
 let mauYeuCau = null, mauDaAp = null;
 function apDungMau() {
   if (!dashboardSanSang || !lo3d) return; // lo3d (let, khai báo sau) chỉ đọc được khi cảnh đã dựng
-  const b = dashboardHien(cauNoi.get()) ? mauYeuCau : null;
-  if (b === mauDaAp) return;
-  mauDaAp = b;
-  lo3d.toMau(b);
+  if (mauYeuCau === mauDaAp) return;
+  mauDaAp = mauYeuCau;
+  lo3d.toMau(mauYeuCau);
 }
 let urlPhanHe = cauNoi.get().phanHe;
 function ghiUrl() { // giữ phan-he trên thanh địa chỉ
@@ -116,7 +111,10 @@ function ghiUrl() { // giữ phan-he trên thanh địa chỉ
   history.replaceState(history.state, '', u.pathname + u.search + u.hash);
 }
 cauNoi.subscribe(() => { ghiUrl(); apDungCheDo(); });
-window.addEventListener('resize', () => { cauNoi.set({ rong: duRong(innerWidth) }); apDungCheDo(); });
+// Đổi khung chỉ khi resize / orientationchange (không mỗi khung hình); chỉ đổi mã khung — lựa chọn, khung BIM, chế độ nhìn giữ nguyên.
+function doiKhung() { cauNoi.set({ khung: chonKhung(innerWidth, innerHeight) }); apDungCheDo(); }
+window.addEventListener('resize', doiKhung);
+window.addEventListener('orientationchange', doiKhung);
 apDungCheDo();
 
 // ---------------- khung trạng thái, băng báo, dòng trạng thái ----------------
@@ -295,8 +293,7 @@ function onTileset(tileset, url) {
 // lộ ra khi lớp đang tắt, hay kẹt ẩn khi lớp bật.
 let nhaTheoCheDo = true; // false ở chế độ nhìn ẩn nhà (Ngầm): ngam.apDungMatDat → datNha
 function lopHieuLuc() {
-  const t = cauNoi.get();
-  const w = dashboardHien(t) ? lopYeuCau : LOP_BAT_HET;
+  const w = lopYeuCau;
   return nhaTheoCheDo || !w.nha ? w : { ...w, nha: false };
 }
 function laNha(o) {
@@ -330,19 +327,17 @@ cauNoi.dangKyLenh({
 });
 
 // ---------------- chế độ nhìn (3D / 2D / Ngầm / Mặt cắt) + lớp hạ tầng ngầm ----------------
-// Đồng bộ một chiều từ cầu nối. Cửa sổ hẹp (Dashboard ẩn, không còn nút để thoát chế độ): áp như '3d', vẫn nhớ chế độ đã chọn;
-// rộng lại thì áp lại. `cheDoDaAp` = khoá trạng thái đã áp (tránh dựng lại thừa khi trạng thái khác đổi).
+// Đồng bộ một chiều từ cầu nối. `cheDoDaAp` = khoá trạng thái đã áp (tránh dựng lại thừa khi trạng thái khác đổi).
 let ngam = null, matCat = null, cheDoDaAp = null;
-const cheDoHieuLuc = t => (dashboardHien(t) ? t.cheDoNhin : '3d');
 function apDungCheDoNhin() {
   if (!stage || !ngam) return;
   const t = cauNoi.get();
-  const cd = cheDoHieuLuc(t);
+  const cd = t.cheDoNhin;
   const khoa = JSON.stringify([cd, t.lopNgam, t.quyHoach]);
   if (khoa === cheDoDaAp) return;
   cheDoDaAp = khoa;
   const k = cauHinhCanh(cd);
-  ngam.dongBo({ ...t, cheDoNhin: cd }, meta.haTang);
+  ngam.dongBo(t, meta.haTang);
   matCat?.dongBo(cd, t); // rời Mặt cắt: bỏ mặt phẳng cắt, vạch, matCat; bộ môn / Quy hoạch đổi: tính lại trắc dọc
   // vào 2D: đổi camera trước (nhớ hướng, độ nghiêng); ra: đặt giới hạn nghiêng trước để camera phối cảnh trả về đã kẹp
   if (k.trucGiao) { stage.setTopDown(true); stage.setTiltLimit(k.gocNghiengToiDa); } else { stage.setTiltLimit(k.gocNghiengToiDa); stage.setTopDown(false); }
@@ -808,13 +803,9 @@ cauNoi.subscribe(() => {
   dtTruoc = t.doiTuongChon;
   if (t.bimMo && khoaCua(t.doiTuongChon) !== khoaCua(truoc)) cauNoi.set({ bimMo: null });
 });
-// Khung BIM mở → tạm dừng vòng vẽ cảnh (không tranh GPU); đóng bằng mọi đường (✕, Esc, đổi / bỏ chọn) → chạy lại. Cửa sổ hẹp lại
-// (Dashboard ẩn, khung BIM không thấy được) → đóng khung: không vẽ khung ẩn, cảnh chạy lại.
-cauNoi.subscribe(() => {
-  const t = cauNoi.get();
-  if (t.bimMo && !dashboardHien(t)) { cauNoi.set({ bimMo: null }); return; } // set lồng gọi lại người nghe này → tamDung(false)
-  stage?.tamDung(!!t.bimMo);
-});
+// Khung BIM mở → tạm dừng vòng vẽ cảnh (không tranh GPU); đóng bằng mọi đường (✕, Esc, đổi / bỏ chọn) → chạy lại.
+// Đổi khung (xoay máy, kéo cỡ cửa sổ) không đóng khung BIM.
+cauNoi.subscribe(() => { stage?.tamDung(!!cauNoi.get().bimMo); });
 let chieuLL = null; // phép chiếu mét ↔ kinh / vĩ độ quanh gốc (tạo khi cần)
 cauNoi.dangKyLenh({
   /**
@@ -882,7 +873,7 @@ function boChonDoiTuong() {
 function pick(clientX, clientY) {
   const ray = stage._ray(clientX, clientY);
   // chế độ có lớp ngầm: tia xét lớp ngầm TRƯỚC mặt đất (mặt đất mờ không che ống)
-  const cat = cauHinhCanh(cheDoHieuLuc(cauNoi.get())).catPhang; // Mặt cắt: phần đã cắt bỏ không bấm được
+  const cat = cauHinhCanh(cauNoi.get().cheDoNhin).catPhang; // Mặt cắt: phần đã cắt bỏ không bấm được
   const conLai = h => !(cat && matCat?.biCat(h.point));
   const n0 = ngam?.chamNgam(ray) ?? null, n = n0 && conLai(n0.hit) ? n0 : null;
   const all = xem.tiles['tat-ca'];
@@ -896,7 +887,7 @@ function pick(clientX, clientY) {
     if (viec === 'chon') { if (n) chonHaTang(n.hit, n.f, n.lop); else chonHaTang(h1, f1, 'tat-ca'); } else if (viec === 'diem') datDiemCat(ray, h1, h2);
     return;
   }
-  if (n && cauHinhCanh(cheDoHieuLuc(cauNoi.get())).hienNgam) { chonHaTang(n.hit, n.f, n.lop); return; }
+  if (n && cauHinhCanh(cauNoi.get().cheDoNhin).hienNgam) { chonHaTang(n.hit, n.f, n.lop); return; }
   // thiết bị nổi (lớp thiet-bi trong tat-ca): mọi chế độ; cột đèn, cây, kênh / hồ, công trình lớn của lô có hồ sơ tài sản
   const viec = viecChon({ f1, h1: h1 ? { vatLieu: h1.object.material?.name, diem: xyCua(h1) } : null, kho: khoTaiSan });
   if (viec.kieu === 'ha-tang') { chonHaTang(h1, f1, 'tat-ca'); return; }
@@ -992,7 +983,7 @@ const chieuNhan = (x, y, z) => _vNhan.set(x, y, z).project(stage.camera);
 let nhanChan = [], nhanChanKhoa = '', nhanHen = 0;
 function doOChan() {
   nhanHen = 0;
-  const dash = $('dashboard'), hep = $('hep');
+  const dash = $('dashboard');
   const ds = [];
   const goc = host.getBoundingClientRect();
   const them = e => {
@@ -1001,7 +992,6 @@ function doOChan() {
     ds.push({ l: Math.round(r.left - goc.left), t: Math.round(r.top - goc.top), r: Math.round(r.right - goc.left), b: Math.round(r.bottom - goc.top) });
   };
   if (dash && !dash.hidden) for (const e of dash.querySelectorAll('.db-khung > *')) them(e);
-  if (hep && !hep.hidden) them(hep); // cửa sổ hẹp: băng "cần màn hình rộng" cũng che nhãn
   const khoa = JSON.stringify(ds);
   if (khoa === nhanChanKhoa) return;
   nhanChanKhoa = khoa; nhanChan = ds; nhanKhoa = null;
@@ -1009,7 +999,7 @@ function doOChan() {
 function henDoOChan() { if (!nhanHen) nhanHen = setTimeout(doOChan, 120); }
 function capNhatNhan() {
   if (!lopNhan || !stage || !lopHieuLuc().nhan) return;
-  const cam = stage.camera, w = host.clientWidth, h = host.clientHeight, cd = cheDoHieuLuc(cauNoi.get());
+  const cam = stage.camera, w = host.clientWidth, h = host.clientHeight, cd = cauNoi.get().cheDoNhin;
   cam.updateMatrixWorld();
   const khoa = [cam.type, w, h, cd, ...cam.matrixWorld.elements, ...cam.projectionMatrix.elements].join();
   if (khoa === nhanKhoa) return;
@@ -1060,7 +1050,7 @@ async function napNhan() {
 async function bamNhan(n) {
   if (!n) return;
   const t = cauNoi.get();
-  const chiBay = cheDoHieuLuc(t) === 'mat-cat' || t.lopLo === false;
+  const chiBay = t.cheDoNhin === 'mat-cat' || t.lopLo === false;
   if ((n.loai === 'cong-trinh' || n.loai === 'lo') && !chiBay) {
     await cauNoi.lenh.bayToiLo(n.ma); // lô chưa nạp xong: bayToi toast, vẫn chọn lô
     cauNoi.lenh.chonLo(n.ma);

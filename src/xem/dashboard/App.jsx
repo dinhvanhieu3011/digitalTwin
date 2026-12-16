@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { PHAN_HE } from './logic.js';
+import { KHUNG, tyLeKhung } from './khung.js';
 import Seg from './components/Seg.jsx';
 import CheDoNhin from './components/CheDoNhin.jsx';
 import TheTaiSan from './components/TheTaiSan.jsx';
@@ -13,8 +14,6 @@ const MAN = {
 
 // Khung BIM 360° (kèm trình xem three riêng): chunk riêng, chỉ tải khi mở lần đầu.
 const KhungBim = lazy(() => import('./components/KhungBim.jsx'));
-
-const RONG = 2520, CAO = 1080;
 
 /** Trạng thái cầu nối dưới dạng hook (cau-noi.js không import React). */
 export function useCauNoi(cauNoi) {
@@ -70,22 +69,22 @@ function CongCuCanh({ tt, lenh }) {
   );
 }
 
-function tyLe() {
-  return Math.min(window.innerWidth / RONG, window.innerHeight / CAO);
-}
-
 export default function App({ cauNoi }) {
   const tt = useCauNoi(cauNoi);
-  const [s, setS] = useState(tyLe);
+  const ma = Object.hasOwn(KHUNG, tt.khung) ? tt.khung : 'k2520';
+  const K = KHUNG[ma];
+  const [cuaSo, setCuaSo] = useState(() => [window.innerWidth, window.innerHeight]);
   const Man = MAN[tt.phanHe] ?? MAN['tong-quan'];
   useEffect(() => {
-    const f = () => setS(tyLe());
+    const f = () => setCuaSo([window.innerWidth, window.innerHeight]);
     window.addEventListener('resize', f);
-    return () => window.removeEventListener('resize', f);
+    window.addEventListener('orientationchange', f);
+    return () => { window.removeEventListener('resize', f); window.removeEventListener('orientationchange', f); };
   }, []);
+  const s = tyLeKhung(ma, cuaSo[0], cuaSo[1]);
 
   return (
-    <div className="db-khung" style={{ width: RONG, height: CAO, transform: `translate(-50%, -50%) scale(${s})` }}>
+    <div className={`db-khung db-khung--${K.kieu} db-khung--${ma}`} style={{ width: K.w, height: K.h, transform: `translate(-50%, -50%) scale(${s})` }}>
       <header className="db-top">
         <div className="db-brand">
           <svg width="30" height="30" viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="1" width="26" height="26" rx="7" fill="#1E2227" stroke="rgba(255,255,255,0.12)" /><path d="M7 18 14 21.5 21 18M7 14 14 17.5 21 14 14 10.5 7 14Z" fill="none" stroke="#5BA3F5" strokeWidth="1.6" strokeLinejoin="round" /><circle cx="19.5" cy="8.5" r="2" fill="#F2A93B" /></svg>
@@ -100,7 +99,7 @@ export default function App({ cauNoi }) {
         <CongCuCanh tt={tt} lenh={cauNoi.lenh} />
         <DongHo />
       </header>
-      <Suspense fallback={null}><Man cauNoi={cauNoi} /></Suspense>
+      <Suspense fallback={null}><Man cauNoi={cauNoi} khung={ma} /></Suspense>
       <CheDoNhin cheDoNhin={tt.cheDoNhin} haTang={tt.haTang} onChon={(ma) => cauNoi.lenh.datCheDoNhin(ma)} />
       {tt.phanHe !== 'tai-san' ? <TheTaiSan cauNoi={cauNoi} doiTuongChon={tt.doiTuongChon} cheDoNhin={tt.cheDoNhin} kieu="noi" /> : null}
       <div className="db-minh-hoa">Dữ liệu minh hoạ</div>

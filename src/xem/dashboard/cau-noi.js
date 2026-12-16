@@ -1,9 +1,13 @@
 // Cầu nối 3D ↔ React của Dashboard: kho trạng thái nhỏ + bảng lệnh. Thuần JS (không React) để test được trong Node.
 // main.js gắn hàm thật bằng dangKyLenh; React đọc trạng thái qua subscribe/get (hook useCauNoi nằm trong App.jsx).
+import { chonKhung } from './khung.js';
+
+// Khung thiết kế (khung.js) theo cửa sổ; Node không có cửa sổ → k2520.
+const khungMacDinh = () => (typeof window === 'undefined' ? 'k2520' : chonKhung(window.innerWidth, window.innerHeight));
 
 const MAC_DINH = () => ({
   phanHe: 'tong-quan',
-  rong: false,
+  khung: khungMacDinh(), // 'k2520' | 'k1920' | 'k1440' | 'k1180' | 'k820'; main.js cập nhật khi resize / orientationchange
   loChon: null, // { ma, hang } — hang: hàng thuộc tính của tile lô
   hienTrangLo: null, // { <mã lô>: 'da-san-lap' | 'chua-gpmb' } từ <bản>/hien-trang-lo.json; null khi bản dựng cũ không có
   lopLo: true,  // false khi khoá xem không có quyền lớp lô

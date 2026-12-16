@@ -43,7 +43,32 @@ test('trạng thái mặc định và init', () => {
   assert.equal(t.lopLo, true);
   assert.deepEqual(t.lopBat, { lo: true, nha: true, nhan: true });
   assert.equal(t.thongBao, null);
-  assert.equal(taoCauNoi({ phanHe: 'dat-dai', rong: true }).get().phanHe, 'dat-dai');
+  assert.equal(taoCauNoi({ phanHe: 'dat-dai' }).get().phanHe, 'dat-dai');
+});
+
+test('khung: mặc định có mã khung hợp lệ (Node không có cửa sổ → k2520), không còn rong; init + set đổi khung', () => {
+  const cn = taoCauNoi();
+  assert.ok(!('rong' in cn.get()), 'không còn rong');
+  assert.equal(cn.get().khung, 'k2520');
+  assert.equal(taoCauNoi({ khung: 'k820' }).get().khung, 'k820');
+  let n = 0;
+  cn.subscribe(() => { n++; });
+  cn.set({ khung: 'k1440' });
+  cn.set({ khung: 'k1440' });
+  assert.equal(n, 1);
+  assert.equal(cn.get().khung, 'k1440');
+});
+
+test('đổi khung giữ nguyên lựa chọn, khung BIM, chế độ nhìn', () => {
+  const dt = { cls: 'tai-san', lop: 'tat-ca', khoa: 'k' };
+  const cn = taoCauNoi({ doiTuongChon: dt, bimMo: { k: 'a' }, cheDoNhin: 'ngam', lopBat: { lo: false, nha: true, nhan: true } });
+  cn.set({ khung: 'k820' });
+  cn.set({ khung: 'k1180' });
+  const t = cn.get();
+  assert.equal(t.doiTuongChon, dt);
+  assert.deepEqual(t.bimMo, { k: 'a' });
+  assert.equal(t.cheDoNhin, 'ngam');
+  assert.equal(t.lopBat.lo, false);
 });
 
 test('lệnh chưa đăng ký: không ném, bayToiLo → false', async () => {

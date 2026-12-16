@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { layDuLieu, DS_DU_LIEU, thongTinLo } from '../src/xem/dashboard/du-lieu.js';
 import * as logic from '../src/xem/dashboard/logic.js';
-import { fmtSo, docPhanHe, PHAN_HE, duRong, diemSparkline, locLoTrong, bangMauLo, TRANG_THAI, MUC_DO } from '../src/xem/dashboard/logic.js';
+import { fmtSo, docPhanHe, PHAN_HE, diemSparkline, locLoTrong, bangMauLo, TRANG_THAI, MUC_DO } from '../src/xem/dashboard/logic.js';
 
 test('fmtSo theo vi-VN', () => {
   assert.equal(fmtSo(18240), '18.240');
@@ -29,7 +29,6 @@ test('docPhanHe: giá trị lạ, rỗng, hoặc màn chưa làm (cap-nuoc) → 
   }
 });
 test('không còn export docCheDo', () => { assert.equal(logic.docCheDo, undefined); });
-test('duRong ngưỡng 1600', () => { assert.equal(duRong(1599), false); assert.equal(duRong(1600), true); });
 test('diemSparkline bỏ null, nằm trong khung', () => {
   const s = diemSparkline([5, null, 10, 0, 7], 64, 34);
   const pts = s.split(' ').map((p) => p.split(',').map(Number));

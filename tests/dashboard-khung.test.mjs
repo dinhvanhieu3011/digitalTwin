@@ -1,0 +1,34 @@
+// khung.js: chọn khung thiết kế theo cỡ cửa sổ (spec §4).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { KHUNG, chonKhung, tyLeKhung } from '../src/xem/dashboard/khung.js';
+
+test('KHUNG: 5 khung, kích thước + kiểu, đóng băng', () => {
+  assert.deepEqual(Object.keys(KHUNG), ['k2520', 'k1920', 'k1440', 'k1180', 'k820']);
+  assert.deepEqual(KHUNG.k2520, { w: 2520, h: 1080, kieu: 'rong' });
+  assert.deepEqual(KHUNG.k1920, { w: 1920, h: 1080, kieu: 'rong' });
+  assert.deepEqual(KHUNG.k1440, { w: 1440, h: 900, kieu: 'rong' });
+  assert.deepEqual(KHUNG.k1180, { w: 1180, h: 820, kieu: 'bang-ngang' });
+  assert.deepEqual(KHUNG.k820, { w: 820, h: 1180, kieu: 'bang-doc' });
+  assert.ok(Object.isFrozen(KHUNG) && Object.isFrozen(KHUNG.k2520));
+});
+
+test('chonKhung: bảng 9 cỡ của spec §4', () => {
+  const bang = [
+    [2520, 1080, 'k2520'], [1920, 1080, 'k1920'], [1512, 860, 'k1440'], [1366, 768, 'k1440'], [1280, 720, 'k1180'],
+    [1180, 820, 'k1180'], [1024, 768, 'k1180'], [820, 1180, 'k820'], [768, 1024, 'k820'],
+  ];
+  for (const [w, h, ma] of bang) assert.equal(chonKhung(w, h), ma, `${w}×${h}`);
+});
+
+test('chonKhung: màn cực lớn → k2520; cực nhỏ → k1180; dọc → k820', () => {
+  assert.equal(chonKhung(3840, 2160), 'k2520');
+  assert.equal(chonKhung(600, 400), 'k1180');
+  assert.equal(chonKhung(400, 800), 'k820');
+});
+
+test('tyLeKhung: min(w/W, h/H)', () => {
+  assert.ok(Math.abs(tyLeKhung('k1440', 1512, 860) - 860 / 900) < 1e-9);
+  assert.ok(Math.abs(tyLeKhung('k1440', 1512, 860) - 0.9556) < 1e-4);
+  assert.equal(tyLeKhung('k2520', 2520, 1080), 1);
+});
