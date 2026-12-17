@@ -1,0 +1,895 @@
+{
+  "rev": 53,
+  "ngayDung": "2026-12-16T10:10:29.724Z",
+  "goc": {
+    "lon": 106.82580465999999,
+    "lat": 20.9803584185
+  },
+  "caoDo": {
+    "geoidN": -25.19,
+    "sanNen": 0,
+    "nguon": "EGM2008 (pyproj/PROJ us_nga_egm08_25 tại goc, N=-25.190 m); sanNen tạm, chờ số liệu thiết kế"
+  },
+  "vung": {
+    "tay": 106.7953207128399,
+    "nam": 20.967146729000707,
+    "dong": 106.85631859019084,
+    "bac": 20.99359687846634,
+    "thap": -39.19,
+    "cao": 7.2219992370605475
+  },
+  "layers": {
+    "duong-nuoc": {
+      "bytes": 667860,
+      "files": 69,
+      "tiles": 111,
+      "box": {
+        "min": [
+          -3106.926025390625,
+          -0.2214999943971634,
+          -1365.1722412109375
+        ],
+        "max": [
+          3143.76708984375,
+          5.599999904632568,
+          1363.539306640625
+        ]
+      },
+      "boundingVolume": {
+        "box": [
+          -1726466.2263594966,
+          5700642.786297595,
+          2273219.5723874187,
+          -5360.259673330128,
+          -1620.9923610155556,
+          0,
+          580.3928905774272,
+          -1919.2296526928753,
+          5228.738053564317,
+          -0.7866955583015953,
+          2.60142649513171,
+          1.0421878705761658
+        ]
+      },
+      "geometricError": 89600
+    },
+    "cay-den": {
+      "bytes": 1367108,
+      "files": 59,
+      "tiles": 93,
+      "box": {
+        "min": [
+          -3034.0521905044507,
+          -1.2383001703262266,
+          -1185.8297001008664
+        ],
+        "max": [
+          3061.061205825424,
+          15.205300450325012,
+          1181.9781800838364
+        ]
+      },
+      "boundingVolume": {
+        "box": [
+          -1726467.3869770712,
+          5700646.624200679,
+          2273221.1099346257,
+          -5360.259673330128,
+          -1620.9923610155556,
+          0,
+          580.3928905774272,
+          -1919.2296526928753,
+          5228.738053564317,
+          -2.2221262209259414,
+          7.348075078908094,
+          2.9437982328742645
+        ]
+      },
+      "geometricError": 89600
+    },
+    "mat-phang": {
+      "bytes": 322680,
+      "files": 95,
+      "tiles": 144,
+      "box": {
+        "min": [
+          -3169.837646484375,
+          -14,
+          -1465.71435546875
+        ],
+        "max": [
+          3172.955322265625,
+          2.5220000743865967,
+          1462.7506103515625
+        ]
+      },
+      "boundingVolume": {
+        "box": [
+          -1726463.9484356316,
+          5700635.253712171,
+          2273216.55467034,
+          -5360.259673330128,
+          -1620.9923610155556,
+          0,
+          580.3928905774272,
+          -1919.2296526928753,
+          5228.738053564317,
+          -2.23272082765902,
+          7.383109076965022,
+          2.957833612271317
+        ]
+      },
+      "geometricError": 89600
+    },
+    "lo": {
+      "bytes": 311032,
+      "files": 71,
+      "tiles": 110,
+      "box": {
+        "min": [
+          -3088.899658203125,
+          0.10100000351667404,
+          -1382.796875
+        ],
+        "max": [
+          3090.527099609375,
+          2.6600000858306885,
+          1382.4044189453125
+        ]
+      },
+      "boundingVolume": {
+        "box": [
+          -1726465.8726404347,
+          5700641.616627664,
+          2273219.1037922776,
+          -5360.259673330128,
+          -1620.9923610155556,
+          0,
+          580.3928905774272,
+          -1919.2296526928753,
+          5228.738053564317,
+          -0.34581362765039025,
+          1.1435284257731297,
+          0.45812228684150236
+        ]
+      },
+      "geometricError": 89600
+    },
+    "cong-trinh": {
+      "bytes": 17891480,
+      "files": 72,
+      "tiles": 85,
+      "box": {
+        "min": [
+          -3003.333251953125,
+          -3.1009998321533203,
+          -1281.8944091796875
+        ],
+        "max": [
+          3056.38916015625,
+          32.41199923706055,
+          1315.5384521484375
+        ]
+      },
+      "boundingVolume": {
+        "box": [
+          -1726722.1906854324,
+          5700503.58108515,
+          2273407.2514959443,
+          -5473.965738017952,
+          -1655.3781321335423,
+          0,
+          585.4919764766106,
+          -1936.091190830609,
+          5274.67552956084,
+          -4.7990928651180855,
+          15.869528180467444,
+          6.357677148441764
+        ]
+      },
+      "geometricError": 89600
+    },
+    "ngam-thoat-mua": {
+      "bytes": 578116,
+      "files": 27,
+      "tiles": 46,
+      "box": {
+        "min": [
+          -2555.57080078125,
+          -5.400000095367432,
+          -1177.003662109375
+        ],
+        "max": [
+          1899.3565673828125,
+          3.130000114440918,
+          892.2211303710938
+        ]
+      },
+      "boundingVolume": {
+        "box": [
+          -1724604.63882592,
+          5702035.417996317,
+          2271137.934468242,
+          -2680.820313464714,
+          -810.7049871115437,
+          0,
+          290.35078958841603,
+          -960.1252084712401,
+          2615.759508861293,
+          -1.1527120834419915,
+          3.8117613903889125,
+          1.5270742779117943
+        ]
+      },
+      "geometricError": 44800
+    },
+    "ngam-cap-nuoc": {
+      "bytes": 526664,
+      "files": 30,
+      "tiles": 52,
+      "box": {
+        "min": [
+          -2564.3125,
+          -1.278499960899353,
+          -1085.9296875
+        ],
+        "max": [
+          1890.65771484375,
+          0.2531000077724457,
+          919.4089965820312
+        ]
+      },
+      "boundingVolume": {
+        "box": [
+          -1724607.1301402212,
+          5702045.966441706,
+          2271111.461744604,
+          -2688.547677793723,
+          -813.041813928056,
+          0,
+          290.205363470205,
+          -959.6443167806664,
+          2614.4493703488865,
+          -0.20697464800262,
+          0.6844189311262865,
+          0.2741930666683727
+        ]
+      },
+      "geometricError": 44800
+    },
+    "ngam-tai-su-dung": {
+      "bytes": 313008,
+      "files": 24,
+      "tiles": 42,
+      "box": {
+        "min": [
+          -2571.59814453125,
+          -1.065000057220459,
+          -1133.23974609375
+        ],
+        "max": [
+          1895.7452392578125,
+          0.1331000030040741,
+          890.2188720703125
+        ]
+      },
+      "boundingVolume": {
+        "box": [
+          -1724597.1361592696,
+          5702038.139848139,
+          2271138.6723910794,
+          -2688.5333412677287,
+          -813.0374784293048,
+          0,
+          290.1985918132781,
+          -959.6219244237251,
+          2614.388364742453,
+          -0.16190672715404616,
+          0.5353893832423614,
+          0.21448859781148388
+        ]
+      },
+      "geometricError": 44800
+    },
+    "ngam-thoat-thai": {
+      "bytes": 383152,
+      "files": 24,
+      "tiles": 41,
+      "box": {
+        "min": [
+          -2536.9990234375,
+          -6.448400020599365,
+          -1088.081787109375
+        ],
+        "max": [
+          458.41192626953125,
+          0.5892999768257141,
+          801.3172607421875
+        ]
+      },
+      "boundingVolume": {
+        "box": [
+          -1724612.4194538873,
+          5701997.694176612,
+          2271221.212420953,
+          -2680.624475415374,
+          -810.6457638646633,
+          0,
+          290.2445899538636,
+          -959.7740300005054,
+          2614.8027602872253,
+          -0.9510482564048882,
+          3.1449041579716197,
+          1.2599168086033616
+        ]
+      },
+      "geometricError": 44800
+    },
+    "ngam-dien-trung-the": {
+      "bytes": 689588,
+      "files": 27,
+      "tiles": 46,
+      "box": {
+        "min": [
+          -2567.892333984375,
+          -0.9750000238418579,
+          -1121.7105712890625
+        ],
+        "max": [
+          1889.8360595703125,
+          -0.824999988079071,
+          930.7349243164062
+        ]
+      },
+      "boundingVolume": {
+        "box": [
+          -1724606.309820212,
+          5702049.152424368,
+          2271103.046667638,
+          -2690.3399271912317,
+          -813.5838068088956,
+          0,
+          290.460514949863,
+          -960.488045733309,
+          2616.7480205783613,
+          -0.020270439564781688,
+          0.0670298160391714,
+          0.02685359796777163
+        ]
+      },
+      "geometricError": 44800
+    },
+    "ngam-dien-ha-the": {
+      "bytes": 1128424,
+      "files": 30,
+      "tiles": 51,
+      "box": {
+        "min": [
+          -2545.55712890625,
+          -1.149999976158142,
+          -1080.319091796875
+        ],
+        "max": [
+          1950.7305908203125,
+          2.8740999698638916,
+          1097.468994140625
+        ]
+      },
+      "boundingVolume": {
+        "box": [
+          -1724635.0651334643,
+          5702103.738426085,
+          2270950.0087501104,
+          -2680.1826634150602,
+          -810.5121558081214,
+          0,
+          290.6837729120653,
+          -961.2263099474558,
+          2618.7593432904073,
+          -0.5438017020707768,
+          1.7982307653023524,
+          0.7204102424581951
+        ]
+      },
+      "geometricError": 44800
+    },
+    "ngam-thong-tin": {
+      "bytes": 1323720,
+      "files": 35,
+      "tiles": 62,
+      "box": {
+        "min": [
+          -2511.3798828125,
+          -1.2100000381469727,
+          -1082.7745361328125
+        ],
+        "max": [
+          1894.97119140625,
+          0.10999999940395355,
+          964.8524780273438
+        ]
+      },
+      "boundingVolume": {
+        "box": [
+          -1724653.452650118,
+          5702044.357513894,
+          2271080.407097588,
+          -2680.768136912564,
+          -810.6892084370737,
+          0,
+          291.4695970300617,
+          -963.8248547841429,
+          2625.8388036626534,
+          -0.17837983071550495,
+          0.5898622572907982,
+          0.23631161249782798
+        ]
+      },
+      "geometricError": 44800
+    },
+    "qh-thoat-mua": {
+      "bytes": 1082436,
+      "files": 75,
+      "tiles": 124,
+      "box": {
+        "min": [
+          -2982.35302734375,
+          -3.700000047683716,
+          -1377.56689453125
+        ],
+        "max": [
+          3082.67822265625,
+          2.319999933242798,
+          1269.437255859375
+        ]
+      },
+      "boundingVolume": {
+        "box": [
+          -1726628.1274059545,
+          5700517.702340696,
+          2273400.148019674,
+          -5363.789273833203,
+          -1622.059745023347,
+          0,
+          580.5353695625823,
+          -1919.7007988727041,
+          5230.021641464184,
+          -0.8135201113307431,
+          2.690129300471991,
+          1.0777241380758322
+        ]
+      },
+      "geometricError": 89600
+    },
+    "qh-cap-nuoc": {
+      "bytes": 883912,
+      "files": 45,
+      "tiles": 79,
+      "box": {
+        "min": [
+          -2564.4716796875,
+          -2.414991617202759,
+          -1046.187744140625
+        ],
+        "max": [
+          3056.3759765625,
+          0.2531000077724457,
+          1523.0289306640625
+        ]
+      },
+      "boundingVolume": {
+        "box": [
+          -1727049.9637994147,
+          5700481.506608847,
+          2273170.981826823,
+          -5360.3177649947775,
+          -1621.0099284750395,
+          0,
+          581.3959734732872,
+          -1922.5466237810779,
+          5237.77479021911,
+          -0.36055584761918746,
+          1.1922776543904678,
+          0.47765228504057194
+        ]
+      },
+      "geometricError": 89600
+    },
+    "qh-tai-su-dung": {
+      "bytes": 591424,
+      "files": 48,
+      "tiles": 78,
+      "box": {
+        "min": [
+          -2572.17431640625,
+          -1.065000057220459,
+          -1135.4573974609375
+        ],
+        "max": [
+          2937.47802734375,
+          0.1331000030040741,
+          1493.2354736328125
+        ]
+      },
+      "boundingVolume": {
+        "box": [
+          -1724649.7642272061,
+          5702244.17751136,
+          2270584.651259491,
+          -2680.216254774509,
+          -810.5223141475268,
+          0,
+          291.19952980868095,
+          -962.9318028052004,
+          2623.4057780684752,
+          -0.16190672715404616,
+          0.5353893832423614,
+          0.21448859781148388
+        ]
+      },
+      "geometricError": 44800
+    },
+    "qh-thoat-thai": {
+      "bytes": 547944,
+      "files": 36,
+      "tiles": 58,
+      "box": {
+        "min": [
+          -2567.7470703125,
+          -6.084499835968018,
+          -1054.208740234375
+        ],
+        "max": [
+          2954.304931640625,
+          2.337899923324585,
+          1288.6417236328125
+        ]
+      },
+      "boundingVolume": {
+        "box": [
+          -1724633.769814891,
+          5702174.673178642,
+          2270766.285211866,
+          -2680.581902928878,
+          -810.632889548939,
+          0,
+          290.2125135505029,
+          -959.6679604991709,
+          2614.5137851574523,
+          -1.1381713640466176,
+          3.763678479160755,
+          1.5078112209091252
+        ]
+      },
+      "geometricError": 44800
+    },
+    "qh-dien-trung-the": {
+      "bytes": 933360,
+      "files": 49,
+      "tiles": 93,
+      "box": {
+        "min": [
+          -2699.12451171875,
+          -2.8550000190734863,
+          -1108.9112548828125
+        ],
+        "max": [
+          3042.234130859375,
+          -0.824999988079071,
+          1116.300048828125
+        ]
+      },
+      "boundingVolume": {
+        "box": [
+          -1726878.8934035022,
+          5700380.74327476,
+          2273549.511765441,
+          -5360.387966224859,
+          -1621.0311579796964,
+          0,
+          581.2891518738151,
+          -1922.1933886112759,
+          5236.8124383861195,
+          -0.27432655422730107,
+          0.9071366413022235,
+          0.3634186114001709
+        ]
+      },
+      "geometricError": 89600
+    },
+    "qh-dien-ha-the": {
+      "bytes": 1578712,
+      "files": 60,
+      "tiles": 102,
+      "box": {
+        "min": [
+          -3033.912353515625,
+          -1.149999976158142,
+          -1163.68408203125
+        ],
+        "max": [
+          3034.779052734375,
+          2.1584999561309814,
+          1175.145751953125
+        ]
+      },
+      "boundingVolume": {
+        "box": [
+          -1726565.9460143112,
+          5700502.879042725,
+          2273487.421831368,
+          -5360.277119786357,
+          -1620.9976369861238,
+          0,
+          580.4028273158511,
+          -1919.2625112673754,
+          5228.827573272723,
+          -0.44709821292048596,
+          1.4784539263554553,
+          0.5923007058384525
+        ]
+      },
+      "geometricError": 89600
+    },
+    "qh-thong-tin": {
+      "bytes": 1805432,
+      "files": 46,
+      "tiles": 86,
+      "box": {
+        "min": [
+          -2559.71435546875,
+          -1.2100000381469727,
+          -964.9417114257812
+        ],
+        "max": [
+          3050.314453125,
+          0.10999999940395355,
+          911.0872192382812
+        ]
+      },
+      "boundingVolume": {
+        "box": [
+          -1726992.4866099618,
+          5700274.0822577765,
+          2273733.607548373,
+          -5360.574088678906,
+          -1621.0874431402317,
+          0,
+          580.4040356360773,
+          -1919.266506912473,
+          5228.838458984885,
+          -0.17837983071550495,
+          0.5898622572907982,
+          0.23631161249782798
+        ]
+      },
+      "geometricError": 89600
+    },
+    "thiet-bi": {
+      "bytes": 151812,
+      "files": 25,
+      "tiles": 44,
+      "box": {
+        "min": [
+          -2476.049560546875,
+          -6.578499794006348,
+          -1132.684814453125
+        ],
+        "max": [
+          1886.39306640625,
+          17.735000610351562,
+          935.1232299804688
+        ]
+      },
+      "boundingVolume": {
+        "box": [
+          -1724686.4693697118,
+          5702033.70759834,
+          2271099.183626287,
+          -2680.1514024000885,
+          -810.5027021865517,
+          0,
+          290.2290576678646,
+          -959.7226681999952,
+          2614.662830497973,
+          -3.285634820342496,
+          10.86486047209827,
+          4.352698729221623
+        ]
+      },
+      "geometricError": 44800
+    },
+    "qh-thiet-bi": {
+      "bytes": 357572,
+      "files": 68,
+      "tiles": 118,
+      "box": {
+        "min": [
+          -2705.21484375,
+          -2.210700035095215,
+          -1135.3211669921875
+        ],
+        "max": [
+          3038.55810546875,
+          6.6508002281188965,
+          1122.5831298828125
+        ]
+      },
+      "boundingVolume": {
+        "box": [
+          -1726875.8800186354,
+          5700391.065534574,
+          2273537.360220204,
+          -5360.596672736142,
+          -1621.09427276911,
+          0,
+          580.4301512767215,
+          -1919.352865502899,
+          5229.07373382413,
+          -1.1975097514166178,
+          3.959897272382324,
+          1.5864207248321864
+        ]
+      },
+      "geometricError": 89600
+    }
+  },
+  "tatCa": [
+    "duong-nuoc",
+    "cay-den",
+    "cong-trinh",
+    "thiet-bi"
+  ],
+  "caoDoGoc": 2.1,
+  "nhan": {
+    "soNhan": 102
+  },
+  "haTang": {
+    "boMon": [
+      "thoat-mua",
+      "cap-nuoc",
+      "tai-su-dung",
+      "thoat-thai",
+      "dien-trung-the",
+      "dien-ha-the",
+      "thong-tin"
+    ],
+    "quyHoach": [
+      "thoat-mua",
+      "cap-nuoc",
+      "tai-su-dung",
+      "thoat-thai",
+      "dien-trung-the",
+      "dien-ha-the",
+      "thong-tin"
+    ],
+    "mang": [
+      "thoat-mua",
+      "cap-nuoc",
+      "tai-su-dung",
+      "thoat-thai",
+      "dien-trung-the"
+    ],
+    "stats": {
+      "doiTuong": 14326,
+      "tamGiac": 575238,
+      "boQua": 6,
+      "hinhIfc": 156,
+      "theoLop": {
+        "ngam-thoat-mua": 23458,
+        "ngam-cap-nuoc": 23288,
+        "ngam-tai-su-dung": 12992,
+        "ngam-thoat-thai": 13416,
+        "ngam-dien-trung-the": 31712,
+        "ngam-dien-ha-the": 61536,
+        "ngam-thong-tin": 65528,
+        "qh-thoat-mua": 41308,
+        "qh-cap-nuoc": 41356,
+        "qh-tai-su-dung": 24040,
+        "qh-thoat-thai": 20400,
+        "qh-dien-trung-the": 39680,
+        "qh-dien-ha-the": 80992,
+        "qh-thong-tin": 90768,
+        "thiet-bi": 1980,
+        "qh-thiet-bi": 2784
+      }
+    }
+  },
+  "taiSan": {
+    "homNay": "2026-12-16",
+    "diem": 9287,
+    "tuyen": 7656,
+    "kmTuyen": 330.2,
+    "lo": 12,
+    "bim": {
+      "tep": 97,
+      "bytes": 2082196,
+      "loi": []
+    }
+  },
+  "giaoThong": {
+    "nguon": "ifc-thiet-ke",
+    "manh": 5154,
+    "dienTich": {
+      "duong": 488790.36684050184,
+      "he": 225056.07623242325
+    },
+    "kenhGiua": 46,
+    "kenhGiuaCxcd": 12,
+    "kenhBoCong": 45,
+    "kenhNoi": 19,
+    "khoetLoi": 0
+  },
+  "caoDoLo": {
+    "nguon": "nội suy từ mặt đường IFC, bán kính 40 m",
+    "soLo": 232
+  },
+  "cayDen": {
+    "nguon": "ifc",
+    "cay": 5710,
+    "bui": 2604,
+    "den": 1281,
+    "uocTinh": 42,
+    "boNuoc": 3961,
+    "boDuong": 229
+  },
+  "dauVao": {
+    "du-an/songkhoai/du-an.json": 1797140502471.3032,
+    "du-an/songkhoai/nen.json": 1796286018854.8545,
+    "du-an/songkhoai/lo.json": 1796130736704.751,
+    "du-an/songkhoai/cong-trinh.json": 1797322269489.1108,
+    "du-an/songkhoai/khao-sat.json": 1796633826397.1707,
+    "mo-hinh/thu-vien.json": 1797322269487.5945,
+    "du-an/songkhoai/ifc/giao-thong-thiet-ke.json": 1797097153919.0193,
+    "du-an/songkhoai/ifc/ha-tang/thoat-mua.json": 1797404727674.9502,
+    "du-an/songkhoai/ifc/ha-tang/cap-nuoc.json": 1797404731853.526,
+    "du-an/songkhoai/ifc/ha-tang/tai-su-dung.json": 1797404736748.4258,
+    "du-an/songkhoai/ifc/ha-tang/thoat-thai.json": 1797404739641.6309,
+    "du-an/songkhoai/ifc/ha-tang/dien-trung-the.json": 1797404742439.0413,
+    "du-an/songkhoai/ifc/ha-tang/dien-ha-the.json": 1797404743414.5293,
+    "du-an/songkhoai/ifc/ha-tang/chieu-sang.json": 1797404749490.0857,
+    "du-an/songkhoai/ifc/ha-tang/thong-tin.json": 1797404754118.9397,
+    "du-an/songkhoai/ifc/ha-tang/cay-xanh.json": 1797404762023.1858,
+    "du-an/songkhoai/ifc/ha-tang/mat-nuoc.json": 1797404763081.7773,
+    "du-an/songkhoai/ifc/ha-tang/mang-thoat-mua.json": 1797404727762.5544,
+    "du-an/songkhoai/ifc/ha-tang/mang-cap-nuoc.json": 1797404734495.8657,
+    "du-an/songkhoai/ifc/ha-tang/mang-tai-su-dung.json": 1797404736778.8962,
+    "du-an/songkhoai/ifc/ha-tang/mang-thoat-thai.json": 1797404739681.5571,
+    "du-an/songkhoai/ifc/ha-tang/mang-dien-trung-the.json": 1797404742499.921,
+    "du-an/songkhoai/ifc/cao-do-lo.json": 1797404719592.5266,
+    "du-an/songkhoai/cong-trinh-dac-biet.json": 1797322269507.8643,
+    "du-an/songkhoai/bim/danh-muc.json": 1797404777650.5906
+  },
+  "canhBao": [
+    "EXT_mesh_gpu_instancing",
+    "kiểm: cong-trinh/tileset.json: /meshes/6/primitives/0/material CONTENT_VALIDATION_WARNING: Material requires a tangent space but the mesh primitive does not provide it. Runtime-generated tangent space may be non-portable across implementations.",
+    "kiểm: cong-trinh/tileset.json: /meshes/8/primitives/0/material CONTENT_VALIDATION_WARNING: Material requires a tangent space but the mesh primitive does not provide it. Runtime-generated tangent space may be non-portable across implementations.",
+    "kiểm: cong-trinh/tileset.json: /meshes/1/primitives/0/material CONTENT_VALIDATION_WARNING: Material requires a tangent space but the mesh primitive does not provide it. Runtime-generated tangent space may be non-portable across implementations.",
+    "kiểm: cong-trinh/tileset.json: /meshes/4/primitives/0/material CONTENT_VALIDATION_WARNING: Material requires a tangent space but the mesh primitive does not provide it. Runtime-generated tangent space may be non-portable across implementations.",
+    "kiểm: cong-trinh/tileset.json: /meshes/7/primitives/0/material CONTENT_VALIDATION_WARNING: Material requires a tangent space but the mesh primitive does not provide it. Runtime-generated tangent space may be non-portable across implementations.",
+    "kiểm: cong-trinh/tileset.json: /meshes/19/primitives/0/material CONTENT_VALIDATION_WARNING: Material requires a tangent space but the mesh primitive does not provide it. Runtime-generated tangent space may be non-portable across implementations.",
+    "kiểm: cong-trinh/tileset.json: /meshes/20/primitives/0/material CONTENT_VALIDATION_WARNING: Material requires a tangent space but the mesh primitive does not provide it. Runtime-generated tangent space may be non-portable across implementations.",
+    "kiểm: cong-trinh/tileset.json: /meshes/21/primitives/0/material CONTENT_VALIDATION_WARNING: Material requires a tangent space but the mesh primitive does not provide it. Runtime-generated tangent space may be non-portable across implementations.",
+    "kiểm: cong-trinh/tileset.json: /meshes/25/primitives/0/material CONTENT_VALIDATION_WARNING: Material requires a tangent space but the mesh primitive does not provide it. Runtime-generated tangent space may be non-portable across implementations.",
+    "kiểm: cong-trinh/tileset.json: /meshes/27/primitives/0/material CONTENT_VALIDATION_WARNING: Material requires a tangent space but the mesh primitive does not provide it. Runtime-generated tangent space may be non-portable across implementations.",
+    "kiểm: cong-trinh/tileset.json: /meshes/29/primitives/0/material CONTENT_VALIDATION_WARNING: Material requires a tangent space but the mesh primitive does not provide it. Runtime-generated tangent space may be non-portable across implementations.",
+    "kiểm: cong-trinh/tileset.json: /meshes/34/primitives/0/material CONTENT_VALIDATION_WARNING: Material requires a tangent space but the mesh primitive does not provide it. Runtime-generated tangent space may be non-portable across implementations.",
+    "kiểm: cong-trinh/tileset.json: /meshes/22/primitives/0/material CONTENT_VALIDATION_WARNING: Material requires a tangent space but the mesh primitive does not provide it. Runtime-generated tangent space may be non-portable across implementations.",
+    "kiểm: cong-trinh/tileset.json: /meshes/18/primitives/0/material CONTENT_VALIDATION_WARNING: Material requires a tangent space but the mesh primitive does not provide it. Runtime-generated tangent space may be non-portable across implementations.",
+    "kiểm: cong-trinh/tileset.json: /meshes/40/primitives/0/material CONTENT_VALIDATION_WARNING: Material requires a tangent space but the mesh primitive does not provide it. Runtime-generated tangent space may be non-portable across implementations.",
+    "kiểm: cong-trinh/tileset.json: /meshes/5/primitives/0/material CONTENT_VALIDATION_WARNING: Material requires a tangent space but the mesh primitive does not provide it. Runtime-generated tangent space may be non-portable across implementations.",
+    "kiểm: cong-trinh/tileset.json: /meshes/9/primitives/0/material CONTENT_VALIDATION_WARNING: Material requires a tangent space but the mesh primitive does not provide it. Runtime-generated tangent space may be non-portable across implementations.",
+    "kiểm: cong-trinh/tileset.json: /meshes/23/primitives/0/material CONTENT_VALIDATION_WARNING: Material requires a tangent space but the mesh primitive does not provide it. Runtime-generated tangent space may be non-portable across implementations.",
+    "kiểm: cong-trinh/tileset.json: /meshes/37/primitives/0/material CONTENT_VALIDATION_WARNING: Material requires a tangent space but the mesh primitive does not provide it. Runtime-generated tangent space may be non-portable across implementations.",
+    "kiểm: cong-trinh/tileset.json: /meshes/38/primitives/0/material CONTENT_VALIDATION_WARNING: Material requires a tangent space but the mesh primitive does not provide it. Runtime-generated tangent space may be non-portable across implementations.",
+    "kiểm: tổng 24 cảnh báo, chỉ giữ 20"
+  ],
+  "stats": {
+    "clipFailed": 0,
+    "triFailed": 0,
+    "droppedLots": 0,
+    "khoetLoi": 0
+  },
+  "boQua": 0,
+  "thoiGianMs": 36889
+}

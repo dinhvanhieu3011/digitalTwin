@@ -12,7 +12,8 @@ số liệu vận hành là minh hoạ, đối tượng trên 3D (lô, đường
 
 - Node.js 22 trở lên.
 - Thư mục `data/` (khoảng 500 MB: tile 3D, lô, công trình, mô hình GLB, IFC gốc). Thư mục này **không nằm trong git**; chép tay
-  vào gốc dự án. Tối thiểu để trang chạy: `data/tiles/songkhoai/`.
+  vào gốc dự án. Tối thiểu để trang chạy: `data/tiles/songkhoai/`. Để chép sang máy khác dùng
+  `node scripts/dong-goi-du-lieu.mjs` (xem "Chép dữ liệu sang máy khác" dưới).
 - Trình duyệt Chrome hoặc Edge trên máy có card đồ hoạ. Dashboard hiện ở mọi cỡ cửa sổ: màn siêu rộng, màn trình chiếu, laptop, máy tính bảng
   ngang / dọc có cảm ứng (xem "Cỡ màn hình" dưới). Điện thoại dùng khung máy tính bảng dọc, chưa tối ưu.
 
@@ -32,6 +33,21 @@ Mở `http://127.0.0.1:8080/`.
 | `?du-an=<mã>` | Dự án khác trong `data/tiles/` (mặc định `songkhoai`) |
 
 Khi sửa mã: `npm run dev` (build lại mỗi lần tải trang, có sourcemap).
+
+### Chép dữ liệu sang máy khác
+
+`data/` không nằm trong git. Ở máy đã có dữ liệu:
+
+```bash
+node scripts/dong-goi-du-lieu.mjs            # → du-lieu-chay.tar.gz (~20 MB): tile hiện hành + các GLB mà tile tham chiếu, đủ để chạy trang
+node scripts/dong-goi-du-lieu.mjs --day-du   # → du-lieu-day-du.tar.gz (~500 MB): cả data/ (IFC gốc, thư viện GLB, bản tile cũ) để dựng lại tile
+```
+
+Muốn máy kia lấy dữ liệu qua `git clone`: `node scripts/dong-goi-du-lieu.mjs --git` (`git add -f` đúng bộ "chạy" ≈ 56 MB, nén ≈ 20 MB, và gỡ khỏi git
+bản tile / GLB cũ đã track) rồi commit. Chạy lại sau mỗi lần dựng tile mới; mỗi bản mới thêm ≈ 20 MB vào lịch sử git.
+
+Tuỳ chọn: `--du-an <mã>` (dự án khác trong `data/tiles/`), `--ra <đường dẫn>`. Ở máy đích: `git clone`, `npm install`, giải nén ở gốc dự án
+(`tar -xzf du-lieu-chay.tar.gz`), `npm start`. Gói "chạy" chỉ có bản tile ghi trong `hien-hanh.json`; muốn dựng tile mới thì cần gói đầy đủ.
 
 ### Cỡ màn hình
 
