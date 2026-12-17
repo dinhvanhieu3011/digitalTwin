@@ -18,6 +18,7 @@ const MAC_DINH = () => ({
   nen: 've-tinh',   // 've-tinh' | 'so-do'
   gio: 12,          // giờ trong ngày 0…24
   soDoDuoc: true,   // false khi bản dựng không có lớp mat-phang (nền Sơ đồ)
+  trinhDien: false,
   cheDoNhin: '3d',  // '3d' | '2d' | 'ngam' | 'mat-cat' (che-do-nhin.js)
   lopNgam: { 'thoat-mua': true, 'cap-nuoc': true, 'tai-su-dung': true, 'thoat-thai': true, 'dien-trung-the': true, 'dien-ha-the': true, 'thong-tin': true },
   quyHoach: true,   // nạp lớp qh-* (đang làm + chưa làm)
@@ -43,6 +44,7 @@ export function taoCauNoi(init = {}) {
     datNen: goi('datNen'),
     datGio: goi('datGio'),
     veToanCanh: goi('veToanCanh'),
+    trinhDien: goi('trinhDien'),
     datCheDoNhin: goi('datCheDoNhin'),
     batLopNgam: goi('batLopNgam'),
     batQuyHoach: goi('batQuyHoach'),

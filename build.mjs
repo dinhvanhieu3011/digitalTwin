@@ -9,11 +9,14 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ENTRY = 'src/xem/main.js';
 
 /** @returns {Promise<{ files: string[] }>} đường dẫn tương đối (dấu `/`) của mọi file đã ghi trong `out`. */
-export async function build({ dev = false, out = 'dist' } = {}) {
+export async function build({ dev = false, out = 'dist', dataRoot = process.env.TWIN_DATA ?? path.join(HERE, 'data') } = {}) {
   const outDir = path.resolve(HERE, out);
   const assets = path.join(outDir, 'assets');
   await fs.rm(assets, { recursive: true, force: true });
   await fs.mkdir(assets, { recursive: true });
+  // Dữ liệu là tuỳ chọn. Khi phiên bản thay đổi, trình xem tự quay về tileset gốc cho tới lần build sau.
+  const { chuanBiCanh } = await import('./server/tiles/toan-canh.mjs');
+  const canh = await chuanBiCanh(dataRoot, assets);
   const res = await esbuild.build({
     entryPoints: [path.join(HERE, ENTRY)], absWorkingDir: HERE,
     bundle: true, format: 'esm', splitting: true, outdir: assets, publicPath: '/assets/',
@@ -21,19 +24,26 @@ export async function build({ dev = false, out = 'dist' } = {}) {
     metafile: true, minify: !dev, sourcemap: dev, target: ['es2022'], legalComments: 'none', logLevel: 'warning',
     jsx: 'automatic', charset: 'utf8',
     loader: { '.png': 'file', '.svg': 'file', '.jpg': 'file', '.woff2': 'file' },
-    define: { 'process.env.NODE_ENV': JSON.stringify(dev ? 'development' : 'production') },
+    define: {
+      'process.env.NODE_ENV': JSON.stringify(dev ? 'development' : 'production'),
+      __CANH_NHANH__: JSON.stringify(canh),
+    },
   });
   const entryAbs = path.join(HERE, ENTRY);
   let js = null, css = null;
+  const preload = [];
   for (const [f, o] of Object.entries(res.metafile.outputs)) {
     if (!o.entryPoint || path.resolve(HERE, o.entryPoint) !== entryAbs) continue;
     js = path.basename(f);
+    for (const imp of o.imports) if (imp.kind === 'import-statement' && !imp.external) {
+      preload.push(`<link rel="modulepreload" href="/assets/${path.basename(imp.path)}">`);
+    }
     css = o.cssBundle ? path.basename(o.cssBundle) : null;
   }
   if (!js) throw new Error('build: không thấy file điểm vào trong kết quả esbuild');
   const tpl = await fs.readFile(path.join(HERE, 'index.html'), 'utf8');
   if (!tpl.includes('<!--ASSETS-->')) throw new Error('index.html thiếu chỗ giữ <!--ASSETS-->');
-  const tags = [css && `<link rel="stylesheet" href="/assets/${css}">`, `<script type="module" src="/assets/${js}"></script>`].filter(Boolean).join('\n');
+  const tags = [css && `<link rel="stylesheet" href="/assets/${css}">`, ...preload, `<script type="module" src="/assets/${js}"></script>`].filter(Boolean).join('\n');
   await fs.writeFile(path.join(outDir, 'index.html'), tpl.replace('<!--ASSETS-->', () => tags));
   const files = ['index.html', ...(await fs.readdir(assets)).map(f => `assets/${f}`)];
   return { files };

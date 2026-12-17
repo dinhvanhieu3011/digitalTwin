@@ -5,6 +5,8 @@
 //   /mo-hinh/<băm 64 hex>.glb|png → <data>/mo-hinh/
 //   node server/index.mjs [--dev]     PORT (8080) · HOST (127.0.0.1) · TWIN_DATA (data)
 import http from 'node:http';
+import { createGzip } from 'node:zlib';
+import { pipeline } from 'node:stream';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -21,6 +23,7 @@ const LOAI = {
   '.json': 'application/json; charset=utf-8',
   '.map': 'application/json; charset=utf-8',
   '.glb': 'model/gltf-binary',
+  '.tiles': 'application/octet-stream',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.svg': 'image/svg+xml',
@@ -29,6 +32,19 @@ const LOAI = {
 const LAU = 'public, max-age=31536000, immutable';
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const MO_HINH_RE = /^[0-9a-f]{64}\.(glb|png)$/;
+const NEN = new Set(['.js', '.mjs', '.css', '.html', '.json', '.glb', '.tiles', '.svg']);
+
+// Ưu tiên chỉ định gzip cụ thể hơn dấu *. Không nén khi client từ chối gzip.
+function nhanGzip(header = '') {
+  let sao = false;
+  for (const part of header.toLowerCase().split(',')) {
+    const [name, q] = part.trim().split(/\s*;\s*q\s*=\s*/);
+    const ok = q == null || Number(q) > 0;
+    if (name === 'gzip') return ok;
+    if (name === '*') sao = ok;
+  }
+  return sao;
+}
 
 /** Đoạn đường dẫn đã giải mã, hoặc null nếu có đoạn không an toàn (rỗng, `.`, `..`, chứa `/`, `\`, NUL, mã hoá hỏng). */
 function cacDoan(pathname) {
@@ -68,24 +84,30 @@ export function createServer({ dataRoot, distRoot, dev = false, log = console.er
       [that, gocThat] = await Promise.all([fsp.realpath(abs), fsp.realpath(goc)]);
       st = await fsp.stat(that);
     } catch { return chu(res, 404, 'Không tìm thấy', head); }
+    if (res.destroyed) return; // Camera đã đổi vùng hoặc trang đã đóng trong lúc stat.
     if (!st.isFile() || !trong(gocThat, that)) return chu(res, 404, 'Không tìm thấy', head);
-    const etag = `"${st.size.toString(16)}-${Math.round(st.mtimeMs).toString(16)}"`;
+    const ext = path.extname(that).toLowerCase();
+    const nenDuoc = st.size >= 1024 && NEN.has(ext);
+    const gzip = nenDuoc && nhanGzip(req.headers['accept-encoding']);
+    if (nenDuoc) res.setHeader('Vary', 'Accept-Encoding');
+    const etag = `"${st.size.toString(16)}-${Math.round(st.mtimeMs).toString(16)}${gzip ? '-gz' : ''}"`;
     if (req.headers['if-none-match'] === etag) {
       res.writeHead(304, { ETag: etag, 'Cache-Control': cache });
       return res.end();
     }
     res.writeHead(200, {
-      'Content-Type': LOAI[path.extname(that).toLowerCase()] ?? 'application/octet-stream',
-      'Content-Length': st.size,
+      'Content-Type': LOAI[ext] ?? 'application/octet-stream',
+      ...(gzip ? { 'Content-Encoding': 'gzip' } : { 'Content-Length': st.size }),
       'Cache-Control': cache,
       ETag: etag,
       'X-Content-Type-Options': 'nosniff',
     });
     if (head) return res.end();
-    const s = fs.createReadStream(that);
-    s.on('error', e => { log(`đọc file lỗi: ${e.code ?? e.message}`); res.destroy(); });
-    res.on('close', () => s.destroy()); // trình duyệt huỷ tải giữa chừng: đóng file ngay, không giữ handle
-    s.pipe(res);
+    const streams = [fs.createReadStream(that)];
+    if (gzip) streams.push(createGzip({ level: 4 }));
+    pipeline(...streams, res, e => {
+      if (e && e.code !== 'ERR_STREAM_PREMATURE_CLOSE') log(`đọc file lỗi: ${e.code ?? e.message}`);
+    });
   }
 
   /** rev hiện hành của dự án: { rev } | { loi }. `docLai`: đọc lại hien-hanh.json (yêu cầu meta.json). */

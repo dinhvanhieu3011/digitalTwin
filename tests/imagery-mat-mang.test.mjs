@@ -3,6 +3,7 @@ import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createImagery } from '../src/saban/imagery.js';
+import { defaultLevels, planTiles } from '../src/saban/imagery-plan.js';
 import { makeEllipsoidProjection } from '../src/saban/proj.js';
 
 let goc, dangTai;
@@ -23,6 +24,34 @@ function taoStage() {
 }
 const PROVIDER = { url: 'https://anh.invalid/{z}/{y}/{x}', maxZoom: 18 };
 const BB = [-3000, -1500, 3000, 1500];
+
+test('Chỉ tải ảnh trong vùng nhìn và tính lại sau khi đổi hướng, kể cả 2D', () => {
+  const stage = taoStage();
+  const cam = new THREE.PerspectiveCamera(34, 16 / 9, 1, 30000);
+  stage.camera = stage.persp = cam;
+  cam.position.set(0, 500, 900);
+  cam.lookAt(stage.controls.target);
+  const im = createImagery(stage);
+  const proj = makeEllipsoidProjection(20.98, 106.826);
+  const full = planTiles(defaultLevels(BB), { x: 0, y: 0, d: cam.position.length() }, proj);
+  im.show(PROVIDER, proj, BB);
+  const total = im.stats.queued + im.stats.inflight;
+  assert.ok(total > 0 && total < full.length, 'loại ô ngoài khung, vẫn có nền');
+  while (dangTai.length) dangTai.shift().onLoad(texGia());
+  assert.ok(im.tilesAt(13) && im.tilesAt(18));
+  cam.position.set(0, 500, -900);
+  cam.lookAt(stage.controls.target);
+  im.update(true);
+  assert.ok(im.stats.queued + im.stats.inflight > 0);
+  im.clear();
+  stage.camera = new THREE.OrthographicCamera(-500, 500, 300, -300, 1, 30000);
+  stage.camera.position.set(0, 9000, 0);
+  stage.camera.lookAt(stage.controls.target);
+  im.show(PROVIDER, proj, BB);
+  while (dangTai.length) dangTai.shift().onLoad(texGia());
+  assert.ok(im.tilesAt(18) > 0, '2D dựa vào chiều rộng khung thay vì độ cao camera');
+  im.dispose();
+});
 
 test('ô đang tải dở + clear() → không ném, không còn ô', () => {
   const im = createImagery(taoStage());

@@ -38,6 +38,7 @@ import { BO_TRI, cheDuoiCanh } from './dashboard/bo-tri.js';
 import { laCham, dongMoiNgan } from './dashboard/ngan.js';
 import { layDuLieu } from './dashboard/du-lieu.js';
 import { moDashboard } from './dashboard/index.jsx';
+import { khoGoi } from './goi.js';
 
 const $ = id => document.getElementById(id);
 const host = $('stage');
@@ -50,11 +51,8 @@ const EDGE_SODO = '#b4ae9f', HILITE = '#ff7a45', MAU_NOI = '#F2A93B';
 const CAO_DO_GOC_CU = 2.1;
 const EDGE_Y = 0.07; // viền lô cao hơn mặt lô (0,15 m) → 0,22 m như trang sửa
 
-// Thiết lập bộ nạp (xem báo cáo task 11). errorTarget 24 px: lá chi tiết (cột đèn, nửa số cây, xe đỗ, chi tiết nhà; cha
-// geometricError 28 m) nạp khi cách camera ≲ 1,6 km ở màn 860 px — gần bằng ngưỡng 'nhìn gần' của trang sửa (_lodChunk ≥ 900 m,
-// ô 700 m → 1,8 km); mặc định 16 px nạp tới ~2,5 km, gấp đôi dữ liệu so với trang sửa thấy.
-// 2026-12-09: chủ dự án muốn thấy chi tiết ngay từ lúc vào (toàn cảnh) → 1 px: mọi ô đều nạp tới mức chi tiết nhất (cả khu nhỏ vài chục MB).
-const ERROR_TARGET = 1;
+const canhNhanh = __CANH_NHANH__;
+const goi = khoGoi(canhNhanh?.packs);
 const TRAN_DEM_BYTE = 0.7 * 2 ** 30; // bộ nhớ đệm chung các lớp (ngoài `lo`)
 
 const xem = {
@@ -108,6 +106,7 @@ function ghiUrl() { // giữ phan-he trên thanh địa chỉ
   const t = cauNoi.get();
   if (t.phanHe === urlPhanHe) return;
   urlPhanHe = t.phanHe;
+  datVungCanh();
   const u = new URL(location.href);
   u.searchParams.set('phan-he', t.phanHe);
   history.replaceState(history.state, '', u.pathname + u.search + u.hash);
@@ -122,8 +121,22 @@ function doiKhung() { cauNoi.set({ khung: chonKhung(innerWidth, innerHeight) });
  */
 let vungCanh = null;
 function datVungCanh() {
+  host.style.removeProperty('--xm-che-trai');
+  if (cauNoi.get().trinhDien) {
+    vungCanh = null; stage?.setLechTam(0);
+    host.style.setProperty('--xm-che-duoi', '72px');
+    return;
+  }
   const ma = cauNoi.get().khung, K = KHUNG[ma];
-  const B = BO_TRI['tong-quan'][ma];
+  const B = (BO_TRI[cauNoi.get().phanHe] ?? BO_TRI['tong-quan'])[ma];
+  if (K?.kieu === 'rong') {
+    const { s } = kichThuocKhung(ma, innerWidth, innerHeight);
+    host.style.setProperty('--xm-che-trai', `${Math.round(B.duoi.left * s)}px`);
+    host.style.setProperty('--xm-che-duoi', `${Math.round((B.duoi.bottom + B.duoi.height) * s)}px`);
+    vungCanh = null;
+    stage?.setLechTam(0);
+    return;
+  }
   // dòng ghi nguồn ảnh vệ tinh / phiên bản (.xm-credits) nằm trên phần Dashboard che cố định: tấm thẻ (k820), dải dưới gập (k1180)
   const che = Math.round(cheDuoiCanh(ma, innerWidth, innerHeight));
   if (che > 0) host.style.setProperty('--xm-che-duoi', `${che}px`); else host.style.removeProperty('--xm-che-duoi');
@@ -178,23 +191,28 @@ async function getJson(url) {
 }
 
 /** Bộ nạp tile: lỗi HTTP ném Error không kèm đường dẫn. */
-// Thứ tự tải: ô lớp cay-den (cây, đèn, xe đỗ — Sông Khoai: 2,2 MB ở mức xa, gấp 5 lần nhà + đường + công trình cộng lại) chờ tới
-// khung hình đầu có nhà (hoặc tối đa DEFER_MS), để băng thông đầu dành cho nhà, đường, nước, công trình. Không đổi dữ liệu.
-const DEFER_MS = 0; // chi tiết ngay từ đầu: không chờ nhà rồi mới tải cây/đèn
-let releaseDeferred = null;
+// Chỉ nhường chỗ trong hàng tải ở cấp tileset cây, không giữ nhiều slot GLB cùng lúc.
+let releaseDeferred;
 const deferred = new Promise(r => { releaseDeferred = r; });
-setTimeout(() => releaseDeferred(), DEFER_MS);
-const waitDeferred = signal => new Promise((resolve, reject) => {
-  if (signal?.aborted) { reject(new DOMException('huỷ', 'AbortError')); return; }
-  const onAbort = () => reject(new DOMException('huỷ', 'AbortError'));
-  signal?.addEventListener('abort', onAbort, { once: true });
-  deferred.then(() => { signal?.removeEventListener('abort', onAbort); resolve(); });
-});
 const FETCH_PLUGIN = () => ({
   name: 'XEM_FETCH',
   fetchData: async (url, opts) => {
-    if (/\/cay-den\/[^/]+\.glb$/.test(String(url))) await waitDeferred(opts?.signal);
-    const r = await fetch(url, { ...opts, credentials: 'omit' });
+    const path = new URL(url, location.href).pathname;
+    const ct = path.endsWith('/cong-trinh/tileset.json');
+    if (path.endsWith('/cay-den/tileset.json')) {
+      await Promise.race([deferred, new Promise(r => setTimeout(r, 900))]);
+    }
+    const options = { ...opts, credentials: 'omit' };
+    if (xem.canhNhanh && path.endsWith('.glb')) {
+      const data = await goi.lay(path, opts?.signal);
+      if (data) return new Response(data);
+    }
+    if (ct && xem.canhNhanh) {
+      const res = await fetch(canhNhanh.url, options).catch(() => null);
+      if (res?.ok) return res;
+      xem.canhNhanh = false; // thiếu gói dẫn xuất: dùng lại bản gốc
+    }
+    const r = await fetch(url, { ...options, priority: ct ? 'high' : 'auto' });
     if (!r.ok) throw new Error(`tile: máy chủ trả ${r.status}`);
     return r;
   },
@@ -212,10 +230,12 @@ const pending = { building: false };
 
 function makeTiles(lop, { metadata = true } = {}) {
   const t = new TilesRenderer(`${base}/${lop}/tileset.json`);
+  // Các GLB nhỏ của toàn cảnh đã nằm trong RAM khi giải mã.
+  if (lop === 'tat-ca' && xem.canhNhanh) t.parseQueue.maxJobs = 10;
   t.registerPlugin(FETCH_PLUGIN());
   // autoDispose: false — không có DRACO/KTX2 (bản 0.5.4 gọi dispose() trên loader null khi gỡ plugin)
   t.registerPlugin(new GLTFExtensionsPlugin({ meshoptDecoder: MeshoptDecoder, metadata, rtc: false, autoDispose: false }));
-  t.errorTarget = ERROR_TARGET;
+  t.errorTarget = 1;
   // Bộ nhớ đệm LRU: mặc định MỘT cái dùng chung mọi lớp, trần 0,4 GB; v43 (17 công trình lấp lô) dùng ~445 MB → vượt, lớp `lo` (nạp cuối)
   // bị từ chối ("stats.refused") → mất viền + chọn lô, không báo lỗi. Nên: các lớp khác dùng bộ nhớ chung nâng lên 0,7 GB (đang dùng ~445 MB
   // của 0,7 GB); riêng `lo` (~0,3 MB) có bộ nhớ đệm RIÊNG nên không bao giờ bị lớp khác chiếm chỗ.
@@ -229,6 +249,7 @@ function makeTiles(lop, { metadata = true } = {}) {
   t.setResolutionFromRenderer(stage.camera, stage.renderer);
   placeGroup(t.group, groupMatrix);
   t.group.name = `_3dtiles-${lop}`;
+  t.addEventListener('tile-visibility-change', () => { stage.sun.shadow.needsUpdate = true; });
   t.addEventListener('load-model', ({ scene }) => {
     adoptScene(scene, mats, { tongMau: true, soCay: stage.soCay }); // tông màu giống ảnh thật (tong-mau.js), trước khi ngam.js nhớ giá trị gốc; bóng cây theo tầm nhìn
     ngam?.nhanTile(scene); // mặt đất nạp khi đang ở chế độ Ngầm: nhận độ mờ hiện hành
@@ -257,7 +278,7 @@ function makeTiles(lop, { metadata = true } = {}) {
       if (visible && !cayTheoCheDo) apDungCay(scene, false); // ... và khi đang ở Ngầm (cây ẩn)
       if (!visible || xem.firstBuildingFrame != null) return;
       let has = false;
-      scene.traverse(o => { if (o.material === mats.nha) has = true; });
+      scene.traverseVisible(o => { if (o.isMesh && laNha(o)) has = true; });
       if (has) pending.building = true;
     });
     t.addEventListener('tiles-load-end', () => afterFirstFrame());
@@ -314,6 +335,7 @@ function onTileset(tileset, url) {
 // lộ ra khi lớp đang tắt, hay kẹt ẩn khi lớp bật.
 let nhaTheoCheDo = true; // false ở chế độ nhìn ẩn nhà (Ngầm): ngam.apDungMatDat → datNha
 function lopHieuLuc() {
+  if (cauNoi.get().trinhDien) return { nha: true, lo: false, nhan: false };
   const w = lopYeuCau;
   return nhaTheoCheDo || !w.nha ? w : { ...w, nha: false };
 }
@@ -341,6 +363,7 @@ function apDungLop() {
   const w = lopHieuLuc();
   if (xem.tiles.lo) xem.tiles.lo.group.visible = w.lo;
   if (lopDaAp.nha !== w.nha && xem.tiles['tat-ca']) {
+    stage.sun.shadow.needsUpdate = true;
     lopDaAp.nha = w.nha;
     xem.tiles['tat-ca'].forEachLoadedModel(sc => apDungNha(sc, w.nha));
   }
@@ -372,6 +395,7 @@ function apDungCheDoNhin() {
   if (k.trucGiao) { stage.setTopDown(true); stage.setTiltLimit(k.gocNghiengToiDa); } else { stage.setTiltLimit(k.gocNghiengToiDa); stage.setTopDown(false); }
   ngam.apDungMatDat(k.matDatMo, k.hienNha, k.hienCay);
   stage.setBong(k.bong);
+  stage.sun.shadow.needsUpdate = true;
   // lớp của đối tượng hạ tầng đang chọn vừa bị gỡ → bỏ chọn nó (theo doiTuongChon của cầu nối, không đụng lô đang chọn)
   if (phaiBoChon(cauNoi.get().doiTuongChon, ngam.lopDangCo())) boChonDoiTuong();
 }
@@ -390,6 +414,7 @@ let afterDone = false;
 function afterFirstFrame() {
   if (afterDone || !meta) return;
   afterDone = true;
+  if (!xem.error) $('status').hidden = true;
   releaseDeferred();
   if (!xem.tiles.lo && layerOk('lo')) { xem.tiles.lo = makeTiles('lo'); apDungLop(); }
 }
@@ -493,14 +518,23 @@ function onNenError() {
 cauNoi.dangKyLenh({ datNen: v => { setNen(v); } });
 xem.setNen = setNen;
 
-// ---------------- toàn cảnh: như built.home() của trang sửa (3/4 từ Nam lệch Tây 20°, nghiêng 50°, khu lọt 92 % khung) ----------------
+// ---------------- toàn cảnh: nhìn chéo theo trục khu công nghiệp ----------------
 function home() {
   stage.resetView();
   const cam = stage.camera;
   if (!cam.isPerspectiveCamera || !homePts.length) return;
   let bx0 = Infinity, by0 = Infinity, bx1 = -Infinity, by1 = -Infinity;
   for (const [x, y] of homePts) { bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, y); by1 = Math.max(by1, y); }
-  const pitch = 50 * Math.PI / 180, az = -20 * Math.PI / 180, cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
+  // Hai cột cố định trên desktop che cả hai đầu khu. Chiếu đủ bốn góc
+  // để giới hạn bề ngang, xoay chéo hơn khi khoảng giữa hai cột hẹp.
+  const { khung, trinhDien } = cauNoi.get();
+  const cot = !trinhDien && KHUNG[khung].kieu === 'rong' ? BO_TRI['tong-quan'][khung] : null;
+  const { s } = kichThuocKhung(khung, innerWidth, innerHeight);
+  const le = cot && [2 * (cot.trai.left + cot.trai.width + 16) * s / innerWidth - 1,
+    1 - 2 * (cot.phai.right + cot.phai.width + 16) * s / innerWidth];
+  const tyLe = cot ? (le[1] - le[0]) * innerWidth / (2 * innerHeight) : Infinity;
+  const goc = tyLe < 1 ? 46 : tyLe < 1.4 ? 36 : 24;
+  const pitch = 46 * Math.PI / 180, az = -goc * Math.PI / 180, cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
   const place = d => {
     const hd = d * Math.sin(pitch);
     cam.position.set(cx + hd * Math.sin(az), d * Math.cos(pitch), -cy + hd * Math.cos(az));
@@ -514,6 +548,10 @@ function home() {
   const ym = (y0 + y1) / 2, yr = (y1 - y0) / 2 * 0.92;
   const fits = d => {
     place(d);
+    if (cot) for (const x of [bx0, bx1]) for (const y of [by0, by1]) {
+      pv.set(x, 0, -y).project(cam);
+      if (pv.x < le[0] || pv.x > le[1]) return false;
+    }
     for (const [x, y] of homePts) { pv.set(x, 0, -y).project(cam); if (pv.z >= 1 || Math.abs(pv.x) > 0.92 || Math.abs(pv.y - ym) > yr) return false; }
     return true;
   };
@@ -525,6 +563,38 @@ function home() {
 }
 cauNoi.dangKyLenh({ veToanCanh: () => { if (stage) home(); } });
 xem.home = () => home();
+
+// Góc máy cục bộ của Sông Khoai; không áp các toạ độ mẫu cho dự án khác.
+const GOC = {
+  truc: { x: -480, y: -565, dist: 890, pitch: 65, azimuth: -68 },
+  xuong: { x: -609, y: -810, dist: 520, pitch: 62, azimuth: -49 },
+  nuoc: { x: -1638, y: -747, dist: 238, pitch: 54, azimuth: 12 },
+};
+let truocKhiChieu = null;
+cauNoi.dangKyLenh({
+  trinhDien(goc) {
+    if (!stage || cauNoi.get().cheDoNhin !== '3d') return;
+    if (!goc) {
+      if (!truocKhiChieu) return;
+      stage.resetView();
+      stage.controls.target.copy(truocKhiChieu.tam);
+      stage.camera.position.copy(truocKhiChieu.mat);
+      stage.controls.update();
+      hour = truocKhiChieu.hour;
+      truocKhiChieu = null;
+      cauNoi.set({ trinhDien: false });
+      applyHour();
+      datVungCanh();
+      return;
+    }
+    if (xem.duAn !== DU_AN_MAC_DINH || (goc !== 'toan-canh' && !Object.hasOwn(GOC, goc))) return;
+    truocKhiChieu ??= { tam: stage.controls.target.clone(), mat: stage.camera.position.clone(), hour };
+    cauNoi.set({ trinhDien: goc });
+    datVungCanh();
+    if (goc === 'toan-canh') home();
+    else stage.flyTo({ ...GOC[goc], ms: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 1450 });
+  },
+});
 
 // ---------------- bấm chọn: nhà / công trình (tat-ca) trước, rồi lô → bảng Thông tin lô (màn Đất đai) ----------------
 function clearHilite() {
@@ -980,7 +1050,7 @@ function bindPicking() {
     if (!e.isPrimary) return;
     const d = down;
     down = null;
-    if (nhieuNgon || !laCham(d, [e.clientX, e.clientY])) return; // kéo / chụm: xoay, lia, thu phóng — ngăn kéo giữ nguyên
+    if (cauNoi.get().trinhDien || nhieuNgon || !laCham(d, [e.clientX, e.clientY])) return;
     // khung bảng: chạm lên cảnh khi ngăn kéo trái đang mở → chỉ đóng ngăn, lần chạm này không chọn (ngăn phải không đóng khi chạm: chọn thẳng)
     if (dongMoiNgan({ cham: true })) return;
     // lớp nhãn không bắt chuột (cuộn / chụm / kéo tới canvas) → bấm nhãn kiểm ở đây, trước khi bắn tia
@@ -1015,6 +1085,7 @@ function boChon() {
 // Menu thả của thanh trên đã dùng phím (defaultPrevented: Esc đóng menu) → bỏ qua.
 window.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.defaultPrevented) return;
+  if (cauNoi.get().trinhDien) { cauNoi.lenh.trinhDien(false); return; }
   if (cauNoi.get().bimMo) cauNoi.lenh.dongBim(); else if (!dongMoiNgan()) boChon(); // BIM → ngăn kéo đang mở → bỏ chọn
 });
 xem.pick = pick;
@@ -1023,6 +1094,12 @@ xem.pick = pick;
 let lineAcc = 0;
 function tick(dt) {
   stage.camera.updateMatrixWorld();
+  // SSE = sai số (m) × chiều cao (px) / (2 tan(fov/2) × distance).
+  // Khớp pixel vật lý với CSS: cùng vùng tải chi tiết trên Retina và màn thường.
+  // Lớp ngầm, ranh lô, bộ dữ liệu cũ giữ nguyên ngưỡng 1 px.
+  const tatCa = xem.tiles['tat-ca'];
+  if (tatCa) tatCa.errorTarget = xem.canhNhanh
+    ? stage.renderer.getPixelRatio() * Math.max(1.4, Math.min(3.6, host.clientHeight / 360)) : 1;
   for (const t of Object.values(xem.tiles)) {
     if (!t) continue;
     if (!t.hasCamera(stage.camera)) { // stage.setTopDown đổi camera: bộ nạp chỉ tính theo camera đang vẽ
@@ -1064,6 +1141,19 @@ function capNhatNhan() {
   if (khoa === nhanKhoa) return;
   nhanKhoa = khoa;
   nhanHienCuoi = chonNhanHien(nhanDs, { chieu: chieuNhan, kichThuoc: { w, h }, viTriCamera: cam.position, cheDo: cd, chan: nhanChan });
+  // Giữ khoảng thở cho công trình, chỉ giới hạn nhãn ở góc xa trên màn hẹp.
+  const khung = cauNoi.get().khung;
+  if ((khung === 'k1180' || khung === 'k1440') && cd === '3d' && cam.position.distanceTo(stage.controls.target) > 3200) {
+    const kept = [];
+    // Nới dần khoảng cách tối thiểu nếu các điểm dồn vào nhau trên màn nhỏ.
+    for (const r of [Math.min(165, w * .12), 120, 90]) {
+      kept.length = 0;
+      for (const pin of nhanHienCuoi) {
+        if (!kept.some(p => Math.hypot(p.sx - pin.sx, p.sy - pin.sy) < r)) kept.push(pin);
+      }
+      if (kept.length >= 5) { nhanHienCuoi = kept; break; }
+    }
+  }
   lopNhan.capNhat(nhanHienCuoi);
 }
 function doChuNhan() {
@@ -1165,6 +1255,7 @@ async function load() {
   paintNen();
   if (!ID_RE.test(p.duAn) || p.duAn === 'k') { failLoad(new Error('sai mã dự án (?du-an=…)')); return; }
   xem.duAn = p.duAn;
+  cauNoi.set({ coTrinhDien: p.duAn === DU_AN_MAC_DINH });
   base = `/3d/${encodeURIComponent(p.duAn)}`;
   try {
     meta = await getJson(`${base}/meta.json`);
@@ -1174,9 +1265,14 @@ async function load() {
     return;
   }
   xem.rev = meta.rev;
+  xem.canhNhanh = !!canhNhanh && p.duAn === DU_AN_MAC_DINH &&
+    canhNhanh.rev === meta.rev && canhNhanh.ngayDung === meta.ngayDung;
+  if (xem.canhNhanh) goi.nap('cong-trinh');
 
   openMask();
   stage = new Stage(host, { onFrame });
+  // Mô hình tĩnh: không vẽ lại bản đồ bóng 4096² mỗi khung khi camera đứng yên.
+  stage.sun.shadow.autoUpdate = false;
   datVungCanh();
   ganMoiTruong(mats, stage.scene.environment); // nước phản chiếu trời (môi trường cảnh yếu để bóng rõ)
   stage.tick = tick;
@@ -1202,8 +1298,15 @@ async function load() {
   homePts = lb ? [[lb.min[0], -lb.max[2]], [lb.max[0], -lb.min[2]]] : [[bb[0], bb[1]], [bb[2], bb[3]]];
   home();
   // như trang sửa: mặt ngang trong nắng = đúng albedo — đo LÚC TRƯA (giờ mặc định 8:30 tối và ấm hơn trưa); gọi lại khi đổi bộ đèn
-  xem.canPhoiSang = () => { stage.setTime(timeAt(12)); xem.exposure = calibrateExposure(stage); applyHour(); return xem.exposure; };
-  xem.canPhoiSang();
+  stage.renderer.toneMapping = THREE.LinearToneMapping;
+  xem.canPhoiSang = async () => {
+    stage.setTime(timeAt(12));
+    const result = calibrateExposure(stage);
+    applyHour();
+    xem.exposure = await result;
+    return xem.exposure;
+  };
+  xem.canPhoiSang().catch(() => console.warn('Không đo được ánh sáng, dùng độ phơi sáng mặc định.'));
 
   groupMatrix = sceneFromGoc(meta.goc, heightOf(meta.caoDo));
   xem.frame = groupMatrix.toArray();
@@ -1232,7 +1335,17 @@ async function load() {
   if (meta.haTang && typeof meta.haTang === 'object') cauNoi.set({ haTang: meta.haTang });
   setNen(xem.nen === 'so-do' && !layerOk('mat-phang') ? 've-tinh' : xem.nen);
   bindPicking();
-  $('status').hidden = true;
+  // Nhường quyền điều khiển ngay khi người xem tương tác, kể cả khi tile chưa về.
+  $('status-msg').textContent = 'Đang tải mô hình khu công nghiệp…';
+  const cover = new AbortController();
+  const reveal = () => {
+    cover.abort();
+    if (!xem.error) $('status').hidden = true;
+  };
+  for (const type of ['pointerdown', 'wheel', 'keydown']) {
+    window.addEventListener(type, reveal, { signal: cover.signal, passive: true, capture: true });
+  }
+  setTimeout(reveal, 4500);
   xem.ready = true;
   napHienTrangLo();
   napNhan(); // không chờ: nhãn hiện khi nhan.json về

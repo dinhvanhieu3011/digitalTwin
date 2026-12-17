@@ -6,6 +6,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { U } from './materials.js';
 import { sunPosition } from './sun.js';
 import { Basemap } from './basemap.js';
+import { luoiNen } from './be-mat.js';
 import { tiLeDiemAnh, BONG_MEM, khoangSuong, khungBong, MAU_NEN_NGOAI_SO_DO, NANG, bongCay, taoSoCay } from './khong-khi.js';
 const lerp = (a, b, t) => a + (b - a) * t;
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -26,7 +27,9 @@ export class Stage {
     this.scene = new THREE.Scene();
     // môi trường phản chiếu (kính, kim loại) + sương xa cho chiều sâu như ảnh phối cảnh
     const pm = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+    const room = new RoomEnvironment();
+    this.scene.environment = pm.fromScene(room, 0.04, 0.1, 100, { size: 64 }).texture;
+    room.dispose();
     this.scene.environmentIntensity = 0.55;
     pm.dispose();
     this.scene.fog = new THREE.Fog(0xd9ecfb, 3000, 12000);
@@ -109,7 +112,7 @@ export class Stage {
     this._khungBong = null;
     this._datKhungBong();
     this.sun.intensity = this.nang.mat * ss(-0.02, 0.25, sinA) * (1 - cloud * 0.75);
-    this.sun.color.setRGB(1, lerp(0.94, 0.62, low), lerp(0.84, 0.4, low)); // nắng ấm nhẹ (task 10)
+    this.sun.color.setRGB(1, lerp(0.96, 0.62, low), lerp(0.89, 0.4, low));
     this.sun.castShadow = this.sun.intensity > 0.05 && this._bongBat;
     this.moon.intensity = 0.32 * night;
     this.hemi.intensity = lerp(this.nang.banCau, 0.3, night) * (1 - cloud * 0.15) * (1 + cloud * 0.8); // mây: bớt nắng, thêm sáng tán xạ
@@ -130,6 +133,7 @@ export class Stage {
     this.scene.fog.color.copy(bot);
     this._cloud = cloud;
     this._datSuong();
+    if (this.soDo) this.scene.fog.color.lerp(new THREE.Color('#365b75'), 0.85);
     if (this._nenNgoai) this._nenNgoai.material.color.set(MAU_NEN_NGOAI_SO_DO).multiplyScalar(lerp(1, 0.18, night));
     this.scene.environmentIntensity = lerp(this.nang.moiTruong, 0.08, night);
     return { altitudeDeg: altitude * 180 / Math.PI, bearing, night };
@@ -151,6 +155,7 @@ export class Stage {
     const key = k.half + '|' + k.tam[0] + '|' + k.tam[1] + '|' + z.x + '|' + z.y + '|' + z.z;
     if (key === this._khungBong) return;
     this._khungBong = key;
+    this.sun.shadow.needsUpdate = true;
     const tam = t.clone().addScaledVector(x, k.tam[0] - u).addScaledVector(y, k.tam[1] - v);
     const sc = this.sun.shadow.camera;
     // cây đổ bóng khi khung bóng hẹp; xa: bóng cây nhỏ hơn điểm ảnh bóng, bỏ khỏi lượt vẽ bóng. three lọc lượt bóng theo lớp của camera
@@ -172,8 +177,10 @@ export class Stage {
   _datSuong() {
     const dist = this._topDown ? this._khoangCachTuongDuong() : this.camera.position.distanceTo(this.controls.target);
     const sg = khoangSuong(this.radius, this._cloud ?? 0, { soDo: this.soDo, dist });
-    this.scene.fog.near = sg.near;
-    this.scene.fog.far = sg.far;
+    // Khi lùi để nhìn trọn khu giữa hai bảng, giữ vùng trung tâm rõ nét.
+    const bu = this.soDo ? 0 : Math.max(0, dist - this.radius * .6 - sg.near);
+    this.scene.fog.near = sg.near + bu;
+    this.scene.fog.far = sg.far + bu;
   }
 
   setWeather(w) {
@@ -193,6 +200,7 @@ export class Stage {
       const g = new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2);
       const m = new THREE.MeshLambertMaterial({ color: MAU_NEN_NGOAI_SO_DO, depthWrite: false, depthTest: false });
       m.name = '_nen-ngoai';
+      luoiNen(m);
       this._nenNgoai = new THREE.Mesh(g, m);
       this._nenNgoai.name = '_nen-ngoai';
       this._nenNgoai.renderOrder = -1000;
@@ -318,7 +326,7 @@ export class Stage {
 
   // ---------------- bay máy quay ----------------
   /** Bay tới (x, y): dist = khoảng cách camera, pitch = độ nghiêng (độ, 0 = nhìn thẳng xuống). Người dùng kéo/cuộn ⇒ resolve sớm. */
-  flyTo({ x, y, dist, pitch, ms = 1200 }) {
+  flyTo({ x, y, dist, pitch, azimuth, ms = 1200 }) {
     this._fly?.done();
     const c = this.controls, sph = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(c.target));
     const from = { t: c.target.clone(), r: sph.radius, phi: sph.phi };
@@ -328,7 +336,8 @@ export class Stage {
       phi: Math.min(c.maxPolarAngle, Math.max(0.01, pitch == null ? sph.phi : pitch * Math.PI / 180)),
     };
     return new Promise(resolve => {
-      const f = { from, to, theta: sph.theta, t0: performance.now(), ms: Math.max(1, ms) };
+      const turn = azimuth == null ? 0 : azimuth * Math.PI / 180 - sph.theta;
+      const f = { from, to, theta: sph.theta, turn: Math.atan2(Math.sin(turn), Math.cos(turn)), t0: performance.now(), ms: Math.max(1, ms) };
       f.done = () => { if (this._fly === f) this._fly = null; c.removeEventListener('start', f.done); resolve(); };
       c.addEventListener('start', f.done);
       this._fly = f;
@@ -341,7 +350,7 @@ export class Stage {
     const r = lerp(f.from.r, f.to.r, e);
     if (this._topDown) { this.ortho.zoom = this._zoomTuongDuong(r); this._datTopDown(); }
     else {
-      this.camera.position.copy(c.target).add(new THREE.Vector3().setFromSphericalCoords(r, lerp(f.from.phi, f.to.phi, e), f.theta));
+      this.camera.position.copy(c.target).add(new THREE.Vector3().setFromSphericalCoords(r, lerp(f.from.phi, f.to.phi, e), f.theta + e * f.turn));
       this.camera.lookAt(c.target);
     }
     if (k >= 1) f.done();
@@ -492,7 +501,7 @@ export class Stage {
     this.controls.update();
     if (this._topDown) this._datTopDown();
     if (this.sun.castShadow) this._datKhungBong();
-    if (this.soDo) this._datSuong();
+    this._datSuong();
     if (this.rain.visible) this._stepRain(dt);
     this.tick(dt);
     this.renderer.render(this.scene, this.camera);

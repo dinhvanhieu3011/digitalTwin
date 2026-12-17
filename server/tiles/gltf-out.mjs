@@ -19,7 +19,7 @@ const EXACT_POS = '_POSF';
 
 let ioPromise = null;
 /** NodeIO dùng chung, cùng kiểu server/models.mjs (meshopt cần `ready` một lần), thêm instancing + feature/metadata. */
-function getIO() {
+export function getIO() {
   ioPromise ??= (async () => {
     await MeshoptEncoder.ready;
     await MeshoptDecoder.ready;

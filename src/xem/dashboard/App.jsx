@@ -91,7 +91,7 @@ function DongHo() {
 
 const gioChu = (h) => `${hai(Math.floor(h) % 24)}:${hai(Math.round((h % 1) * 60) % 60)}`;
 /** Công cụ cảnh 3D trên thanh trên: nền, giờ trong ngày, về toàn cảnh. */
-function CongCuCanh({ tt, lenh }) {
+function CongCuCanh({ tt, lenh, trinhDien }) {
   return (
     <div className="db-tools">
       <Seg nhan="Nền" gia={tt.nen} onChange={lenh.datNen} muc={[{ gia: 've-tinh', nhan: 'Vệ tinh' }, { gia: 'so-do', nhan: 'Sơ đồ', mo: !tt.soDoDuoc }]} />
@@ -101,7 +101,25 @@ function CongCuCanh({ tt, lenh }) {
         <output>{gioChu(tt.gio)}</output>
       </label>
       <button type="button" className="db-btn" title="Về toàn cảnh" onClick={() => lenh.veToanCanh()}>Toàn cảnh</button>
+      {trinhDien}
     </div>
+  );
+}
+
+function TrinhDien({ tt, lenh }) {
+  return (
+    <section className="db-show" aria-label="Trình diễn 3D">
+      <div className="db-show__brand">{LOGO} {tt.ten}</div>
+      <button className="db-show__back" autoFocus onClick={() => lenh.trinhDien(false)} title="Thoát trình diễn (Esc)">Thoát <span aria-hidden="true">×</span></button>
+      <nav aria-label="Góc nhìn">
+        {[['toan-canh', 'Toàn cảnh'], ['truc', 'Trục chính'], ['xuong', 'Nhà xưởng'], ['nuoc', 'Xử lý nước']].map(([k, ten]) =>
+          <button key={k} aria-pressed={tt.trinhDien === k} onClick={() => lenh.trinhDien(k)}>{ten}</button>)}
+        <button className="db-show__sun" title="Chuyển giữa buổi sáng, chiều và đêm" aria-label={`Đổi ánh sáng, hiện tại ${gioChu(tt.gio)}`}
+          onClick={() => lenh.datGio(tt.gio < 12 ? 16.5 : tt.gio < 18 ? 19 : 8.5)}>
+          <span aria-hidden="true">{tt.gio >= 18 || tt.gio < 6 ? '☾' : '☀'}</span> {gioChu(tt.gio)}
+        </button>
+      </nav>
+    </section>
   );
 }
 
@@ -111,6 +129,12 @@ export default function App({ cauNoi }) {
   const K = KHUNG[ma];
   const [cuaSo, setCuaSo] = useState(() => [window.innerWidth, window.innerHeight]);
   const Man = MAN[tt.phanHe] ?? MAN['tong-quan'];
+  const nutChieu = tt.coTrinhDien && tt.cheDoNhin === '3d' ? (
+    <button type="button" className="db-btn db-chieu" title="Trình diễn 3D" aria-label="Trình diễn 3D" onClick={() => cauNoi.lenh.trinhDien('truc')}>
+      <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 2H2v5m11-5h5v5M2 13v5h5m6 0h5v-5" stroke="currentColor" strokeWidth="1.6" fill="none"/><path d="M8 6v8l6-4z" fill="currentColor"/></svg>
+      <span>Trình diễn</span>
+    </button>
+  ) : null;
   useEffect(() => {
     const f = () => setCuaSo([window.innerWidth, window.innerHeight]);
     window.addEventListener('resize', f);
@@ -125,11 +149,13 @@ export default function App({ cauNoi }) {
     : { width: wf, height: K.h, left: 0, transformOrigin: '0 50%', transform: `translateY(-50%) scale(${s})`, '--db-dw': `${dw}px` };
 
   return (
-    <div className={`db-khung db-khung--${K.kieu} db-khung--${ma}`} style={kieuKhung}>
+    <>
+    {tt.trinhDien ? <TrinhDien tt={tt} lenh={cauNoi.lenh} /> : null}
+    <div hidden={!!tt.trinhDien} className={`db-khung db-khung--${K.kieu} db-khung--${ma}`} style={kieuKhung}>
       <header className="db-top">
         {K.kieu !== 'rong' ? (
           <ThanhTrenGon logo={LOGO} ten={tenGon(tt.ten)} phanHe={tt.phanHe} laMan={coMan} onChon={(phanHe) => cauNoi.set({ phanHe })}
-            congCu={<CongCuCanh tt={tt} lenh={cauNoi.lenh} />} />
+            trinhDien={nutChieu} congCu={<CongCuCanh tt={tt} lenh={cauNoi.lenh} />} />
         ) : (
           <>
             <div className="db-brand">
@@ -142,7 +168,7 @@ export default function App({ cauNoi }) {
             <div className="db-top__sep" />
             <ModuleNav phanHe={tt.phanHe} onChon={(phanHe) => cauNoi.set({ phanHe })} gon={ma !== 'k2520'} />
             <span className="db-top__co" />
-            <CongCuCanh tt={tt} lenh={cauNoi.lenh} />
+            <CongCuCanh tt={tt} lenh={cauNoi.lenh} trinhDien={nutChieu} />
             {ma !== 'k1440' ? <DongHo /> : null}
           </>
         )}
@@ -154,5 +180,6 @@ export default function App({ cauNoi }) {
       <div className="db-minh-hoa">Dữ liệu minh hoạ</div>
       {tt.bimMo ? <Suspense fallback={null}><KhungBim key={tt.bimMo.k} cauNoi={cauNoi} k={tt.bimMo.k} /></Suspense> : null}
     </div>
+    </>
   );
 }

@@ -28,7 +28,7 @@ export function khoangSuong(R, cloud = 0, { soDo = false, dist = 0 } = {}) {
 }
 
 /** Màu mặt đất ngoài ranh khu ở nền Sơ đồ: xanh xám trầm như đồng ruộng nhìn xa (không còn mặt be trống). */
-export const MAU_NEN_NGOAI_SO_DO = '#9ea490';
+export const MAU_NEN_NGOAI_SO_DO = '#243f50';
 
 /**
  * Khung bóng đổ của mặt trời (OrthographicCamera vuông) theo tầm nhìn: nửa cạnh ≈ 1,4 × khoảng cách camera (tối thiểu 150 m, tối đa
@@ -53,7 +53,7 @@ export function khungBong({ dist, R, mapSize = 4096, tam = [0, 0] }) {
  * gần như không thấy (vùng bóng chỉ tối hơn ~10 %; phần lớn do môi trường RoomEnvironment). Nay vùng bóng ≈ 0,63 × vùng nắng như ảnh chụp; trang xem cân phơi sáng lúc trưa
  * (exposure.js) nên độ sáng chung giữ nguyên.
  */
-export const NANG = Object.freeze({ mat: 3.0, banCau: 0.3, moiTruong: 0.05 });
+export const NANG = Object.freeze({ mat: 3.15, banCau: 0.53, moiTruong: 0.085 });
 
 /**
  * Bóng cây theo tầm nhìn (hiệu năng): ~20.000 cây × 2–3 mesh instancing nhân đôi lệnh vẽ và tam giác của lượt vẽ bóng. Mesh cây
@@ -70,16 +70,20 @@ export const bongCay = half => half <= NUA_KHUNG_BONG_CAY;
  * trạng thái hiện hành. → { dangKy(mesh), boDangKy(mesh), dat(bat) → true nếu đổi, bat, soLuong }.
  */
 export function taoSoCay() {
-  const ds = new Set();
+  const ds = new Map();
   let bat = true;
   return {
-    dangKy(m) { ds.add(m); m.castShadow = bat; },
-    boDangKy(m) { ds.delete(m); },
+    dangKy(m, doiTan, huy) {
+      ds.set(m, { doiTan, huy });
+      m.castShadow = bat;
+      doiTan?.(bat);
+    },
+    boDangKy(m) { ds.get(m)?.huy?.(); ds.delete(m); },
     dat(v) {
       v = !!v;
       if (v === bat) return false;
       bat = v;
-      for (const m of ds) m.castShadow = v;
+      for (const [m, { doiTan }] of ds) { m.castShadow = v; doiTan?.(v); }
       return true;
     },
     get bat() { return bat; },

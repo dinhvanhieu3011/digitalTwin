@@ -28,11 +28,20 @@ Mở `http://127.0.0.1:8080/`.
 
 | Tham số địa chỉ | Ý nghĩa |
 |---|---|
-| `?phan-he=tong-quan` \| `dat-dai` | Mở thẳng một phân hệ (mặc định Tổng quan). Giá trị lạ hoặc phân hệ chưa làm: về Tổng quan |
+| `?phan-he=tong-quan` \| `dat-dai` \| `tai-san` | Mở thẳng một phân hệ (mặc định Tổng quan). Giá trị lạ hoặc phân hệ chưa làm sẽ về Tổng quan |
 | `?nen=ve-tinh` \| `so-do` | Nền ảnh vệ tinh (mặc định) hoặc nền sơ đồ |
 | `?du-an=<mã>` | Dự án khác trong `data/tiles/` (mặc định `songkhoai`) |
 
 Khi sửa mã: `npm run dev` (build lại mỗi lần tải trang, có sourcemap).
+
+### Trình diễn 3D tại Sông Khoai
+
+Từ màn 3D, bấm **Trình diễn** để ẩn bảng điều khiển và nhãn. Chọn **Toàn cảnh**, **Trục chính**,
+**Nhà xưởng** hoặc **Xử lý nước**. Bấm giờ để chuyển giữa sáng, chiều và đêm. Bấm **Thoát** hoặc
+phím **Esc** để trở về góc nhìn và giờ trước đó. Ảnh chờ được chụp từ cảnh v53 ở chế độ Sơ đồ.
+Các chi tiết bề mặt nhà xưởng, tán cây và ánh đèn là hiệu ứng minh hoạ. Dữ liệu IFC gốc được giữ nguyên.
+Ở màn Tài sản trên máy tính, khi chưa chọn đối tượng, bảng bên phải cho phép mở trình diễn
+và đến thẳng hồ sơ các công trình nổi bật có trong danh mục.
 
 ### Chép dữ liệu sang máy khác
 
@@ -212,6 +221,19 @@ còn lệch khoảng 1,1 m; đơn vị thiết kế xác nhận vị trí cấp 
 **Lưu ý:** tâm ô trong `ifc/do-anh/o.json` và các vòng trong `sua.json` được đo tay trong hệ cầu cũ (lệch Bắc–Nam tới ~6 m); nếu chạy lại `giao_thong_hien_trang.py` thì phải đổi sang hệ mới trước.
 
 ## Hiệu năng
+
+### Tải cảnh đầu tiên
+
+Đặt dữ liệu vào `data/tiles/songkhoai/` trước khi chạy `npm run build` hoặc `npm start`. Nếu dùng
+`TWIN_DATA`, đặt cùng giá trị lúc build và lúc chạy. Bước build tạo trong `dist/assets/` một mức
+chi tiết trung gian có mã đối tượng, các gói `.tiles` cho lớp nhỏ và ảnh dùng chung cho mô hình cận cảnh.
+Khi xuất bản, chép đủ thư mục `dist/` và dữ liệu đang dùng. Sau khi đổi phiên bản tile, build lại để cập nhật
+các gói. Nếu phiên bản hoặc ngày dựng không khớp, trình xem sẽ tải trực tiếp từ `/3d/`.
+
+Để kiểm tra bằng Playwright, chạy `npm run build` rồi `node tests/e2e/first-view.mjs sau`.
+Có thể đặt `CHROME_PATH` trỏ đến Chrome đã cài. Kịch bản dùng trang Tài sản với nền Sơ đồ ở 1280 × 720,
+không tải ảnh Esri. Nhật ký ghi số byte tài nguyên cùng nguồn sau nén, số yêu cầu, thời gian đến khi thấy
+công trình và đến khi các lớp ban đầu tải xong. Ảnh chụp nằm trong `tests/out/sau-*.png`.
 
 Đo bằng `scripts/do-hieu-nang/fps3.mjs` (3D) và `scripts/do-hieu-nang/fps-ngam.mjs` (Ngầm), chạy từ gốc dự án (`npm run build` trước; cần `data/`): Chromium có cửa sổ, GPU thật,
 2520×1080, camera xoay liên tục. (Các bản thử khung ảnh khác nằm ở `.superpowers/`, thư mục này **không vào git**.)
@@ -455,7 +477,7 @@ Số đo (tile v49, 2026-12-15; v50 2026-12-16 chỉ đổi mặt nước — c�
   van, tủ vẫn là hộp đúng kích thước. Hình đầy đủ khi chọn và trong khung BIM.
 - **Khung BIM:** mỗi loại thiết bị một mô hình đại diện (co giãn theo kích thước của đối tượng), ống sinh trụ theo DN; mở lại < 1 s chưa đo trên
   M1. Chủ dự án chưa duyệt 6 ảnh khung BIM (`tests/out/bim.html`).
-- **`tai-san/danh-muc.json` 4,0 MB** (gzip 0,4 MB) và máy chủ không nén: chạy máy cục bộ ổn, qua mạng chậm lần nạp đầu.
+- **`tai-san/danh-muc.json` 4,0 MB** còn khoảng 0,4 MB khi trình duyệt nhận gzip từ máy chủ Node. Trình duyệt vẫn phải phân tích toàn bộ JSON sau giải nén.
 
 ## Giới hạn đã biết của Dashboard nhiều khung
 

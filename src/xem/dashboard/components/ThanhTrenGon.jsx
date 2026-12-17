@@ -20,7 +20,7 @@ function useMenuTha() {
  * Thanh trên gọn (khung kiểu bảng): biểu trưng + tên rút gọn, nút "☰ Phân hệ" (menu: phân hệ đã làm bấm được, còn lại mờ như ở k2520),
  * nút ⚙ mở công cụ cảnh (`congCu`: Nền, Giờ, Toàn cảnh). Không có đồng hồ. `laMan(m)`: phân hệ có màn.
  */
-export default function ThanhTrenGon({ logo, ten, phanHe, laMan, onChon, congCu }) {
+export default function ThanhTrenGon({ logo, ten, phanHe, laMan, onChon, congCu, trinhDien }) {
   const [moPh, setMoPh, gocPh] = useMenuTha();
   const [moCc, setMoCc, gocCc] = useMenuTha();
   return (
@@ -48,6 +48,7 @@ export default function ThanhTrenGon({ logo, ten, phanHe, laMan, onChon, congCu 
           </nav>
         ) : null}
       </div>
+      {trinhDien}
       <span className="db-top__co" />
       <div className="db-gon__menu" ref={gocCc}>
         <button type="button" className={`db-btn db-gon__cc${moCc ? ' is-mo' : ''}`} aria-expanded={moCc} aria-haspopup="true" aria-label="Công cụ cảnh"

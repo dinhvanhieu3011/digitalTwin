@@ -13,7 +13,7 @@ import * as THREE from 'three';
 const ALBEDO = 0.25; // tuyến tính, để còn dư khoảng trong 8 bit
 
 /** Bức xạ (tuyến tính) của mặt ngang albedo 1 dưới đèn hiện tại của stage — đo bằng một lần vẽ 8×8 nhìn thẳng xuống. */
-export function measureFlatRadiance(stage) {
+export async function measureFlatRadiance(stage) {
   const r = stage.renderer;
   const sc = new THREE.Scene();
   sc.environment = stage.scene.environment;
@@ -34,18 +34,19 @@ export function measureFlatRadiance(stage) {
   r.clear();
   r.render(sc, cam);
   const px = new Uint8Array(4);
-  r.readRenderTargetPixels(rt, 4, 4, 1, 1, px);
+  // Đọc bất đồng bộ: không chặn bộ nạp tile trong lúc GPU dựng môi trường.
+  const result = r.readRenderTargetPixelsAsync(rt, 4, 4, 1, 1, px);
   r.setRenderTarget(prevRT);
   r.setClearColor(0x000000, 0);
-  rt.dispose(); plane.geometry.dispose(); mat.dispose();
+  try { await result; } finally { rt.dispose(); plane.geometry.dispose(); mat.dispose(); }
   // render target 8 bit không sRGB: giá trị đọc là tuyến tính; lấy trung bình 3 kênh (đèn hơi ấm)
   const lin = (px[0] + px[1] + px[2]) / 3 / 255;
   return lin / ALBEDO;
 }
 
 /** Đặt tone map tuyến tính + exposure để mặt ngang trong nắng = albedo. → { k (bức xạ đo được), exposure }. */
-export function calibrateExposure(stage) {
-  const k = measureFlatRadiance(stage);
+export async function calibrateExposure(stage) {
+  const k = await measureFlatRadiance(stage);
   const exposure = k > 0.05 ? 1 / k : 1;
   stage.renderer.toneMapping = THREE.LinearToneMapping;
   stage.renderer.toneMappingExposure = exposure;

@@ -57,8 +57,27 @@ export function createImagery(stage) {
   }
 
   function viewOf() {
-    const c = stage.controls.target, p = stage.camera.position;
-    return { x: c.x, y: -c.z, d: p.distanceTo(c) };
+    const c = stage.controls.target, cam = stage.camera;
+    const d = cam.isOrthographicCamera
+      ? (cam.top - cam.bottom) / (cam.zoom * 2 * Math.tan(stage.persp.fov * Math.PI / 360))
+      : cam.position.distanceTo(c);
+    return { x: c.x, y: -c.z, d };
+  }
+
+  // Ảnh Esri chỉ tải ở phần mặt đất lọt khung nhìn, có vùng đệm cho thao tác kéo.
+  // Giữ ô đã nạp trong bộ đệm hiện có để quay lại không phải tải lần nữa.
+  const pv = new THREE.Matrix4(), frustum = new THREE.Frustum(), box = new THREE.Box3();
+  function trongKhung(plan, d) {
+    const cam = stage.camera;
+    if (!cam.isCamera) return plan;
+    cam.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const le = Math.max(30, d * .14);
+    return plan.filter(t => {
+      box.min.set(t.x0 - le, -1, -t.y1 - le);
+      box.max.set(t.x1 + le, 1, -t.y0 + le);
+      return frustum.intersectsBox(box);
+    });
   }
 
   function pump() {
@@ -107,11 +126,13 @@ export function createImagery(stage) {
     if (!st) return;
     const v = viewOf();
     const q = Math.max(20, v.d * 0.08);
-    const key = `${Math.round(v.x / q)},${Math.round(v.y / q)},${Math.round(Math.log(v.d) / 0.15)}`;
+    const cam = stage.camera;
+    const key = [Math.round(v.x / q), Math.round(v.y / q), Math.round(Math.log(v.d) / 0.15),
+      cam.type, cam.aspect, cam.left, cam.view?.offsetY, ...cam.quaternion?.toArray().map(x => Math.round(x * 32)) ?? []].join();
     const now = performance.now();
     if (!force && (key === lastKey || now - lastPlanAt < 250)) return;
     lastKey = key; lastPlanAt = now;
-    const plan = planTiles(st.levels, v, st.proj);
+    const plan = trongKhung(planTiles(st.levels, v, st.proj), v.d);
     const want = new Set(plan.map(t => t.key));
     for (const k of want) { const r = st.tiles.get(k); if (r) r.used = now; }
     st.queue = plan.filter(t => !st.tiles.has(t.key));

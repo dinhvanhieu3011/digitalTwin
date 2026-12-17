@@ -89,7 +89,9 @@ const { s: server, base } = await moMayChu(DATA);
 const tam = [];
 try {
   // E2E_GPU=1: GPU thật, có cửa sổ (lặp nhanh khi sửa); lượt chạy chuẩn dùng SwiftShader
-  browser = await chromium.launch(process.env.E2E_GPU === '1'
+  browser = await chromium.launch(process.env.CHROME_PATH
+    ? { executablePath: process.env.CHROME_PATH, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }
+    : process.env.E2E_GPU === '1'
     ? { headless: false, args: ['--ignore-gpu-blocklist'] }
     : { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 

@@ -59,15 +59,22 @@ button { cursor: pointer; }
 /* Dashboard (.db fixed, z-index 30) phủ cả .xm-stage: toast phải nằm trên nó và ở chỗ không bị panel che (trên cùng giữa, dưới dải tiêu đề). */
 .xm-toast { position: fixed; top: 72px; bottom: auto; z-index: 45; }
 .xm-toast.is-error { border-color: rgba(255, 85, 70, 0.6); color: #ffb3aa; }
-.xm-credits { position: absolute; left: 8px; bottom: calc(6px + var(--xm-che-duoi, 0px)); right: 8px; z-index: 11; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; pointer-events: none; }
+.xm-credits { position: absolute; left: var(--xm-che-trai, 8px); bottom: calc(6px + var(--xm-che-duoi, 0px)); right: 8px; z-index: 11; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; pointer-events: none; }
 .xm-credits > span { max-width: 100%; padding: 2px 7px; border-radius: 5px; background: rgba(13, 15, 18, 0.66); color: #d9dbe0; font-size: 10.5px; line-height: 1.35; }
 
-.xm-status { position: absolute; inset: 0; display: grid; place-items: center; z-index: 20; background: rgba(13, 15, 18, 0.55); padding: 16px; }
-.xm-status__card { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 420px; padding: 22px 26px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line-strong); text-align: center; }
+.xm-status { position: absolute; inset: 0; display: grid; place-items: center; z-index: 50; background: #0d1a28; padding: 16px; }
+.xm-status:not(.is-error) { pointer-events: none; }
+.xm-status.is-songkhoai:not(.is-error) {
+  place-items: end start; padding: 8vmin;
+  background: linear-gradient(32deg,#05121ef5,rgba(8,26,41,.35) 53%,rgba(4,17,25,.05)), url('./songkhoai-v53.jpg') center / cover #0d1a28;
+}
+.xm-status__card { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; max-width: 90vw; }
+.xm-status__brand { width: 100%; font-size: clamp(24px,4.3vw,62px); font-weight: 720; letter-spacing: -.03em; }
+.xm-status:not(.is-songkhoai) .xm-status__brand, .xm-status.is-error .xm-status__brand { display: none; }
 .xm-status__msg { margin: 0; font-size: 14px; }
 .xm-status.is-error .xm-spin { display: none; }
 .xm-status.is-error .xm-status__msg { color: #ffb3aa; }
-.xm-spin { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--line-strong); border-top-color: var(--accent); animation: xm-spin 0.9s linear infinite; }
+.xm-spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: #88e2ee; animation: xm-spin 0.9s linear infinite; }
 @keyframes xm-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .xm-spin { animation: none; } }
 
@@ -91,7 +98,8 @@ button { cursor: pointer; }
 .xm-nhan__que { position: absolute; left: -0.5px; top: -16px; width: 1px; height: 12px; background: rgba(255, 255, 255, 0.7); }
 .xm-nhan__ten {
   position: absolute; left: 0; bottom: 16px; transform: translateX(-50%); max-width: 320px; padding: 2px 7px; border-radius: 6px; box-sizing: border-box;
-  background: rgba(16, 18, 21, 0.78); color: #ecebe7; font: 500 12px/18px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: rgba(8, 25, 39, 0.88); color: #f4faff; font: 500 12px/18px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  box-shadow: inset 0 0 0 1px #cdeaff38, 0 3px 8px #04131f30;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); user-select: none;
 }
 .xm-nhan.is-tro .xm-nhan__ten { background: rgba(30, 34, 40, 0.92); } /* rê chuột trúng nhãn (main.js đặt lớp, CSS không bắt chuột) */

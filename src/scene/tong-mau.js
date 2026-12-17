@@ -10,7 +10,7 @@
 // Chỉ chỉnh một lần mỗi vật liệu (userData.tongMau) — ngam.js nhớ giá trị "gốc" về độ đục SAU lần chỉnh này (adoptScene chạy trước).
 import * as THREE from 'three';
 
-const XANH_CO = '#6c7d4f', XANH_TAN = '#4f6438';
+const XANH_CO = '#6e9054', XANH_TAN = '#45733b';
 const LOANG_CO = Object.freeze({ chuKy: 90, bienDo: 0.14 }); // loang cỏ: chu kỳ 90 m, ± 14 % độ sáng
 export const BANG_MAU = Object.freeze({
   // mô hình GLB của thư viện (lớp cong-trinh)
@@ -20,7 +20,7 @@ export const BANG_MAU = Object.freeze({
   tree_leaf: { mau: XANH_TAN, nham: 0.95 },
   tree_leaf_dark: { mau: '#3f5232', nham: 0.95 },
   tree_trunk: { mau: '#56483a', nham: 0.95 },
-  roof_white: { mau: '#bab6ad', nham: 0.62 },
+  roof_white: { mau: '#cbc9c4', nham: 0.62 },
   roof_grey: { mau: '#8c8f90' },
   asphalt: { mau: '#4b4d50', nham: 0.95 },
   khop_lo_duong_noi_bo: { mau: '#505255', nham: 0.95 },
@@ -34,10 +34,10 @@ export const BANG_MAU = Object.freeze({
   // vật liệu dùng chung của trang (adopt.js makeMats) và vật liệu riêng tile của bộ dựng engine
   'duong-noi-bo': { mau: '#505255', nham: 0.95 },
   'mang-xanh': { baoHoa: 0.45, nhan: '#a9b495', nham: 1, loang: LOANG_CO },
-  'duong-ht': { baoHoa: 0.8, nhan: '#b0b0b0', nham: 0.95 },
+  'duong-ht': { baoHoa: 0.72, nhan: '#9ca9b5', nham: 0.95 },
   duong: { baoHoa: 0.8, nhan: '#bdbdbd' },
-  cay: { baoHoa: 0.55, nhan: '#b9c4aa', nham: 0.95 },
-  nen: { baoHoa: 0.6, nhan: '#a0a890', nham: 1, loang: { chuKy: 240, bienDo: 0.2 } }, // nền Sơ đồ: lục xám trầm như đồng ruộng
+  cay: { baoHoa: 0.81, nhan: '#aacaad', nham: 0.95, loang: { chuKy: 1.15, bienDo: .32 } },
+  nen: { baoHoa: 0.71, nhan: '#87ae95', nham: 1, loang: { chuKy: 165, bienDo: 0.19 } },
   rao: { mau: '#a49c8c' },
 });
 
@@ -54,8 +54,9 @@ const VA = `
       // loang màu tần số thấp theo toạ độ thế giới (mặt cỏ, nền không còn phẳng lì): sáng / tối ± bienDo, chỗ sáng ngả vàng úa
       vec2 tmP = vTmW.xz / uTmLoang.x;
       float tmN = tmNoise(tmP) * 0.62 + tmNoise(tmP * 2.7 + 17.3) * 0.38;
-      diffuseColor.rgb *= 1.0 + uTmLoang.y * (tmN - 0.5) * 2.0;
-      diffuseColor.rgb *= mix(vec3(1.0), vec3(1.06, 1.0, 0.8), smoothstep(0.55, 0.85, tmN) * min(1.0, uTmLoang.y * 4.0));
+      float tmDetail = 1.0 - smoothstep(.25,1.,max(fwidth(tmP.x),fwidth(tmP.y)));
+      diffuseColor.rgb *= 1.0 + tmDetail * uTmLoang.y * (tmN - 0.5) * 2.0;
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(1.06, 1.0, 0.8), tmDetail * smoothstep(0.55, 0.85, tmN) * min(1.0, uTmLoang.y * 4.0));
     }
   }
 `;

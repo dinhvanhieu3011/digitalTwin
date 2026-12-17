@@ -12,6 +12,30 @@ import { khoaCua } from '../../tai-san.js';
 import { thongKeTaiSan, ngayVN } from '../tai-san.js';
 import { boTri, hopDaiDuoi, kieuHop } from '../bo-tri.js';
 
+// Chỉ hiện lối tắt có hồ sơ trong bản đang mở. Chọn từ đây dùng cùng lệnh với cây tài sản.
+function KhamPha({ theoKhoa, onBay, onChieu }) {
+  const ds = ['lo:CC-01', 'lo:HT-01', 'lo:HT-08', 'lo:HT-07'].map(theoKhoa).filter(Boolean);
+  return (
+    <div className="db-kp">
+      <button type="button" className="db-kp__anh" onClick={onChieu}>
+        <strong>Khám phá Sông Khoai</strong>
+        <span><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16"><path fill="currentColor" d="M3 1 15 8 3 15Z"/></svg>Bắt đầu trình diễn</span>
+      </button>
+      {ds.length ? <>
+        <h3>Công trình nổi bật</h3>
+        <p>Chọn công trình để đến vị trí trên bản đồ và xem hồ sơ.</p>
+        {ds.map(m => <button type="button" key={m.k} className="db-kp__muc" onClick={() => onBay(m.k)}>
+          <span><small>{m.k.slice(3)}</small>{m.ten || m.t}</span>
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+            <path d="M5 12h14m-6-6 6 6-6 6"/>
+          </svg>
+        </button>)}
+      </> : null}
+      <p className="db-kp__goiy">Bạn cũng có thể chọn trực tiếp trên bản đồ hoặc trong cây tài sản bên trái.</p>
+    </div>
+  );
+}
+
 /**
  * Màn Tài sản & Bảo trì (toạ độ theo khung ở bo-tri.js; k2520 theo mẫu 11-TaiSan, bỏ cột công cụ trái). Bản dựng chưa có danh mục → chỉ
  * thông báo dựng lại tile. Khung bảng ngang (k1180): Cây tài sản → ngăn kéo trái; thẻ tài sản → ngăn kéo phải (tự mở khi chọn); Lịch
@@ -42,12 +66,14 @@ export default function TaiSan({ cauNoi, khung }) {
   ] : [];
 
   const coThe = !!ds && !!(khoaChon || tt.doiTuongChon?.cls === 'ha_tang');
-  const kpi = <KpiBar icon="tai-san" tieuDe="Tài sản & Bảo trì" phu={homNay ? `GIS → BIM → thiết bị · tính đến ${ngayVN(homNay)}` : 'GIS → BIM → thiết bị'} items={items} style={kieuHop(B.kpi)} />;
+  const kpi = <KpiBar className="db-kpi--ts" icon="tai-san" tieuDe="Tài sản & Bảo trì" phu={homNay ? `Tính đến ${ngayVN(homNay)}` : 'GIS → BIM → thiết bị'} items={items} style={kieuHop(B.kpi)} />;
   const cay = (st) => <CayTaiSan ds={ds} theoKhoa={theoKhoa} khoaChon={khoaChon} onBay={bay} cheDoNhin={tt.cheDoNhin} style={st} />;
   const the = (st) => (ds ? <TheTaiSan cauNoi={cauNoi} doiTuongChon={tt.doiTuongChon} cheDoNhin={tt.cheDoNhin} kieu="panel" style={st} /> : null);
   const rong = (st) => (!coThe ? (
     <Panel tieuDe="Thông tin tài sản" className="db-ts-rong" style={st}>
-      <div className="db-ts-trong">{ds ? 'Bấm một đối tượng trên bản đồ hoặc trong cây tài sản' : 'Bản dựng chưa có danh mục tài sản — dựng lại tile'}</div>
+      {ds && tt.coTrinhDien && tt.cheDoNhin === '3d' && KHUNG[khung]?.kieu === 'rong'
+        ? <KhamPha theoKhoa={theoKhoa} onBay={bay} onChieu={() => cauNoi.lenh.trinhDien('truc')} />
+        : <div className="db-ts-trong">{ds ? 'Bấm một đối tượng trên bản đồ hoặc trong cây tài sản' : 'Bản dựng chưa có danh mục tài sản — dựng lại tile'}</div>}
     </Panel>
   ) : null);
   const baoTri = (st) => <DsBaoTri ds={ds} homNay={homNay} khoaChon={khoaChon} onBay={bay} style={st} />;

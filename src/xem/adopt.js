@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { U, buildingMaterial, roadMaterial, waterMaterial, flatMaterial, lampMaterial, vehicleMaterial } from '../scene/materials.js';
 import { apTongMau } from '../scene/tong-mau.js';
+import { opXuong, tanGan } from '../scene/be-mat.js';
 import { LOP_CAY } from '../scene/khong-khi.js';
 
 /** Tên vật liệu (bộ dựng tile) được thay bằng bản vá shader. 'xe' giữ lại cho tile cũ; trang xem không dùng từ khi bỏ xe chạy. */
@@ -16,7 +17,7 @@ export const ADOPTED = Object.freeze(['nha', 'duong', 'cau', 'nuoc', 'mang-xanh'
 /** Mặt phẳng: nhận bóng, không đổ bóng (như composeStatic: đường, nước, nền, mảng xanh). */
 const FLAT = new Set(['duong', 'nuoc', 'mang-xanh', 'nen', 'lo', 'duong-noi-bo', 'duong-ht']);
 /** Không đổ bóng: mặt phẳng + hạ tầng quy hoạch (vẽ mờ: bóng đặc của vật mờ trông sai). */
-const KHONG_BONG = new Set([...FLAT, 'ngam-qh']);
+const KHONG_BONG = new Set([...FLAT, 'ngam-qh', 'san-xa']);
 /** Độ đục của hạ tầng quy hoạch (lớp qh-*). */
 export const NGAM_QH_MO = 0.35;
 const RENAME = { _ainfo: 'aInfo', _aroad: 'aRoad' };
@@ -111,11 +112,23 @@ export function adoptMesh(mesh, mats, { tongMau = false, soCay = null } = {}) {
     }
   }
   if (tongMau) for (const m of [].concat(mesh.material ?? [])) apTongMau(m);
+  if (tongMau) opXuong(mesh);
   mesh.castShadow = !KHONG_BONG.has(name);
   mesh.receiveShadow = true;
   // cây: đánh dấu lớp LOP_CAY (giữ lớp 0); đổ bóng theo tầm nhìn — đăng ký vào sổ cây của Stage (`soCay`, khong-khi.js taoSoCay):
   // nhận trạng thái hiện hành, Stage đổi castShadow của mọi mesh đã đăng ký kể cả tile đang ẩn
-  if (name === 'cay') { mesh.layers.enable(LOP_CAY); soCay?.dangKy(mesh); }
+  if (name === 'cay') {
+    mesh.layers.enable(LOP_CAY);
+    // Thân cây và tán dùng cùng tên vật liệu; chỉ tán có màu theo từng bản sao.
+    if (soCay && tongMau && mesh.isInstancedMesh && mesh.instanceColor) {
+      let near;
+      soCay.dangKy(mesh, gan => {
+        mesh.geometry = gan ? (near ??= tanGan(g)) : g;
+        mesh.material.vertexColors = gan;
+        mesh.material.needsUpdate = true;
+      }, () => near?.dispose());
+    } else soCay?.dangKy(mesh);
+  }
 }
 
 /** Độ phản chiếu trời của mặt nước (envMapIntensity; môi trường cảnh chỉ 0,05 để bóng đổ thấy rõ — khong-khi.js NANG). */
