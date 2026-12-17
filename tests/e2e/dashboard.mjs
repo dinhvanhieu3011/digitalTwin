@@ -941,6 +941,27 @@ try {
     await boChonP();
     if (await page.evaluate(() => window.xem.cauNoi.get().loChon)) await page.evaluate(() => window.xem.cauNoi.set({ loChon: null, phanHe: 'tong-quan' }));
 
+    // ---- P.10: thẻ công trình XLNT có nhóm "Quan trắc nước thải tự động" (thật, amatavn.com) + "Số đo trực tuyến" (minh hoạ); lô khác thì không ----
+    const nhomThe = () => page.evaluate(() => [...document.querySelectorAll('.db-ts .db-ts__nhom')].map(n => ({
+      ten: n.querySelector('.db-ts__ntt')?.textContent ?? '', chip: n.querySelector('.db-ts__nguon')?.textContent ?? '', mh: !!n.querySelector('.db-ts__nguon--mh'),
+      dong: [...n.querySelectorAll('.db-li__d')].map(d => d.textContent),
+    })));
+    for (const maXl of ['HT-04', 'HT-01']) {
+      await page.evaluate(k => window.xem.cauNoi.lenh.bayToiTaiSan(k), `lo:${maXl}`);
+      await choThe(`lo:${maXl}`);
+      const ng = await nhomThe();
+      const qt = ng.find(g => g.ten === 'Quan trắc nước thải tự động'), sd = ng.find(g => g.ten === 'Số đo trực tuyến');
+      check(!!qt && qt.chip === 'amatavn.com' && !qt.mh && qt.dong.some(d => d.includes('16.000 m³/ngày')), `P.10 [lo:${maXl}] nhóm "Quan trắc nước thải tự động": chip "${qt?.chip}", ${qt?.dong.length} dòng, có 16.000 m³/ngày`);
+      check(!!sd && sd.chip === 'minh hoạ' && sd.mh && sd.dong.some(d => /^COD/.test(d)) && sd.dong.some(d => /^Cập nhật lần cuối/.test(d)), `P.10 [lo:${maXl}] nhóm "Số đo trực tuyến": chip "${sd?.chip}" (minh hoạ), ${sd?.dong.length} dòng`);
+      const chuQt = await chuThe();
+      check(!/QCVN|Sở TN|camera/i.test(chuQt), `P.10 [lo:${maXl}] thẻ không nêu QCVN / Sở / camera`);
+      await boChonP();
+    }
+    await page.evaluate(() => window.xem.cauNoi.lenh.bayToiTaiSan('lo:HT-08'));
+    await choThe('lo:HT-08');
+    check(!(await nhomThe()).some(g => g.ten === 'Quan trắc nước thải tự động' || g.ten === 'Số đo trực tuyến'), 'P.10 [lo:HT-08] lô không phải XLNT: không có nhóm quan trắc nước thải');
+    await boChonP();
+
     // ---- P.7: kênh nhiều phần (số đo cả phần tử, thước = mô hình), bấm phần phụ; đèn có "Lần thay bóng" ----
     const dongThe = nhan => page.evaluate(n => [...document.querySelectorAll('.db-ts .db-li__d')].find(d => d.querySelector('.db-li__nhan')?.textContent === n)?.querySelector('.db-li__gt')?.textContent ?? null, nhan);
     const soVN = t => (t == null ? null : Number(t.replace(/[^\d,]/g, '').replace(',', '.')));
