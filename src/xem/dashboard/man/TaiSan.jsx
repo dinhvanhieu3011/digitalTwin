@@ -43,7 +43,7 @@ export default function TaiSan({ cauNoi, khung }) {
 
   const coThe = !!ds && !!(khoaChon || tt.doiTuongChon?.cls === 'ha_tang');
   const kpi = <KpiBar icon="tai-san" tieuDe="Tài sản & Bảo trì" phu={homNay ? `GIS → BIM → thiết bị · tính đến ${ngayVN(homNay)}` : 'GIS → BIM → thiết bị'} items={items} style={kieuHop(B.kpi)} />;
-  const cay = (st) => <CayTaiSan ds={ds} theoKhoa={theoKhoa} khoaChon={khoaChon} onBay={bay} style={st} />;
+  const cay = (st) => <CayTaiSan ds={ds} theoKhoa={theoKhoa} khoaChon={khoaChon} onBay={bay} cheDoNhin={tt.cheDoNhin} style={st} />;
   const the = (st) => (ds ? <TheTaiSan cauNoi={cauNoi} doiTuongChon={tt.doiTuongChon} cheDoNhin={tt.cheDoNhin} kieu="panel" style={st} /> : null);
   const rong = (st) => (!coThe ? (
     <Panel tieuDe="Thông tin tài sản" className="db-ts-rong" style={st}>

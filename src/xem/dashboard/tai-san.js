@@ -81,14 +81,45 @@ export function thongKeTaiSan(ds, homNay) {
   return r;
 }
 
+/** Nhóm ẩn ở Ngầm: không phải hạ tầng ngầm (cây, kênh / hồ, công trình trên mặt đất). */
+const NHOM_NOI = new Set(['cay-xanh', 'mat-nuoc', 'cong-trinh']);
+
+/** Nhóm (bộ môn) hiện trong cây / bộ lọc theo chế độ nhìn: Ngầm → 7 bộ môn hạ tầng + chiếu sáng; còn lại → đủ 11 nhóm. Mảng mới mỗi lần. */
+export function boMonHienTheoCheDo(cheDoNhin) {
+  return cheDoNhin === 'ngam' ? THU_TU_BO_MON.filter(b => !NHOM_NOI.has(b)) : [...THU_TU_BO_MON];
+}
+
+/** Lựa chọn bộ môn hiệu lực: bỏ nhóm đang ẩn theo chế độ nhìn. Set mới; rỗng = mọi nhóm (Set gốc không bị sửa nên quay lại 3D vẫn còn nguyên). */
+export function boMonChonHieuLuc(boMon, cheDoNhin) {
+  const hien = new Set(boMonHienTheoCheDo(cheDoNhin));
+  return new Set([...(boMon ?? [])].filter(b => hien.has(b)));
+}
+
+/** Số mục theo từng nhóm đang hiện (mọi trạng thái thi công): { [bộ môn]: số } theo thứ tự nhóm. */
+export function demBoMon(ds, cheDoNhin) {
+  const r = Object.fromEntries(boMonHienTheoCheDo(cheDoNhin).map(b => [b, 0]));
+  for (const m of ds ?? []) if (Object.hasOwn(r, m.b)) r[m.b]++;
+  return r;
+}
+
+/** Nhãn nút thả bộ lọc bộ môn: không chọn → 'Tất cả bộ môn'; một → tên; nhiều → 'n bộ môn'. */
+export function nhanNutBoMon(boMon) {
+  const n = boMon?.size ?? 0;
+  if (n === 0) return 'Tất cả bộ môn';
+  return n === 1 ? NHAN_BO_MON_TS[[...boMon][0]] ?? [...boMon][0] : `${n} bộ môn`;
+}
+
 /**
- * Cây danh mục: bộ môn → loại, số đếm thật. `loc = { boMon: Set | null, trangThai }`; Set rỗng / null = mọi bộ môn.
+ * Cây danh mục: bộ môn → loại, số đếm thật. `loc = { boMon: Set | null, trangThai, cheDoNhin }`; Set rỗng / null = mọi bộ môn.
+ * Ở Ngầm (`cheDoNhin === 'ngam'`) bỏ nhóm cây xanh / kênh, hồ / công trình và bỏ chúng khỏi lựa chọn bộ môn.
  * Nhánh rỗng bị bỏ. Loại giảm dần theo `so`, đồng số theo mã loại. `ma` = khoá các mục của loại (theo thứ tự danh mục).
  */
 export function cayDanhMuc(ds, loc = {}) {
-  const { boMon = null, trangThai = 'tat-ca' } = loc;
-  const loBo = boMon && boMon.size > 0 ? boMon : null;
-  const theoBo = new Map(THU_TU_BO_MON.map(b => [b, new Map()]));
+  const { boMon = null, trangThai = 'tat-ca', cheDoNhin = null } = loc;
+  const hien = new Set(boMonHienTheoCheDo(cheDoNhin));
+  const chon = boMonChonHieuLuc(boMon, cheDoNhin);
+  const loBo = chon.size > 0 ? chon : null;
+  const theoBo = new Map(THU_TU_BO_MON.filter(b => hien.has(b)).map(b => [b, new Map()]));
   for (const m of ds ?? []) {
     const nhom = theoBo.get(m.b);
     if (!nhom) continue;
@@ -102,6 +133,7 @@ export function cayDanhMuc(ds, loc = {}) {
   }
   const out = [];
   for (const b of THU_TU_BO_MON) {
+    if (!theoBo.has(b)) continue;
     const loai = [...theoBo.get(b).values()].sort((x, y) => y.so - x.so || (x.l < y.l ? -1 : x.l > y.l ? 1 : 0));
     if (!loai.length) continue;
     out.push({ b, nhan: NHAN_BO_MON_TS[b] ?? b, so: loai.reduce((a, l) => a + l.so, 0), loai });
