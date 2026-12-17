@@ -13,9 +13,11 @@ const BAN_KINH = 3; // m: điểm bấm trên mesh đèn / cây cách mục quá
 
 /**
  * f1 = featureOf(h1) của tileset tat-ca | null; h1 = { vatLieu, diem: [x Đông, y Bắc] } | null; kho = taoKhoTaiSan(...) | null.
+ * chiChonLo (màn Đất đai & Quy hoạch: chỉ bấm được lô): hạ tầng / tài sản / bỏ qua đều thành 'tiep' — luồng nhà / lô cũ lo phần còn lại.
  * → { kieu: 'ha-tang' } | { kieu: 'tai-san', muc } | { kieu: 'bo-qua' } | { kieu: 'tiep' }.
  */
-export function viecChon({ f1 = null, h1 = null, kho = null } = {}) {
+export function viecChon({ f1 = null, h1 = null, kho = null, chiChonLo = false } = {}) {
+  if (chiChonLo) return { kieu: 'tiep' };
   if (f1?.cls === 'ha_tang') return { kieu: 'ha-tang' };
   if (!kho) return { kieu: 'tiep' }; // bản dựng cũ: không có danh mục tài sản
   if (f1?.cls === 'cong_trinh') {
@@ -34,4 +36,10 @@ export function viecChon({ f1 = null, h1 = null, kho = null } = {}) {
     if (muc) return { kieu: 'tai-san', muc };
   }
   return { kieu: 'tiep' };
+}
+
+/** Màn Đất đai (chỉ chọn lô): đối tượng bấm là nhà có mã lô → mã lô; còn lại (hạ tầng, công trình, lô...) → null (công trình rơi về tia lô). */
+export function nhaThuocLo(f) {
+  const ma = f?.cls === 'nha' ? f.row?.ma_lo : null;
+  return ma != null && ma !== '' ? ma : null;
 }

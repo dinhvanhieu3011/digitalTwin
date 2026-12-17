@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { phanLoaiNha, laVatLieuNha, laTenNha } from '../src/xem/nha.js';
+import { phanLoaiNha, laVatLieuNha, laTenNha, laVatLieuCay } from '../src/xem/nha.js';
 
 // Tên mesh / vật liệu lấy từ tile thật data/tiles/songkhoai/v17 (lớp tat-ca, qua GLTFLoader).
 const M = (ten, vatLieu) => ({ ten, vatLieu });
@@ -68,4 +68,9 @@ test('không đổi dữ liệu vào; mảng rỗng', () => {
   const a = [M('x', 'tuong_1')];
   phanLoaiNha(a);
   assert.deepEqual(a, [M('x', 'tuong_1')]);
+});
+
+test('laVatLieuCay: tán + thân cây dùng chung vật liệu `cay` và `tree_*` của mô hình công trình; không nhầm cây với đèn / nhà / nước', () => {
+  for (const v of ['cay', 'tree_trunk', 'tree_leaf', 'tree_leaf_dark']) assert.equal(laVatLieuCay(v), true, v); // + cây của mô hình công trình thư viện
+  for (const v of ['', null, undefined, 'den', 'nha', 'nuoc', 'tree', 'cay-xanh', 'Cây', 'fence_mesh', 'concrete', 'nen_6f9a4f', 'mat_b8a585', 'steel']) assert.equal(laVatLieuCay(v), false, String(v));
 });

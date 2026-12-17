@@ -15,13 +15,13 @@ export const BO_MON = Object.freeze([
   { ma: 'thong-tin', nhan: 'Thông tin liên lạc', mau: '#F97316' },
 ].map(Object.freeze));
 
-// matDatMo: độ đục mặt đất (1 = đục); trucGiao: camera trực giao nhìn thẳng xuống; gocNghiengToiDa: góc cực lớn nhất của camera
+// matDatMo: độ đục mặt đất (1 = đục); hienNha / hienCay: hiện nhà / cây (false ở Ngầm: nhà và cây che ống; cây không phải hạ tầng ngầm); trucGiao: camera trực giao nhìn thẳng xuống; gocNghiengToiDa: góc cực lớn nhất của camera
 // (rad, 0 = thẳng xuống; > π/2 = được xuống dưới mặt đất); hienNgam: nạp lớp ngam-*; catPhang: mặt phẳng cắt; bong: đổ bóng (false ở Ngầm: mặt đất mờ 25 % + nhà ẩn nên bóng không mang thông tin, mà tốn ~1/3 khung hình).
 const CAU_HINH = {
-  '3d': { matDatMo: 1, hienNha: true, trucGiao: false, gocNghiengToiDa: 1.38, hienNgam: false, catPhang: false, bong: true },
-  '2d': { matDatMo: 1, hienNha: true, trucGiao: true, gocNghiengToiDa: 0, hienNgam: false, catPhang: false, bong: true },
-  ngam: { matDatMo: 0.25, hienNha: false, trucGiao: false, gocNghiengToiDa: 1.75, hienNgam: true, catPhang: false, bong: false },
-  'mat-cat': { matDatMo: 1, hienNha: true, trucGiao: false, gocNghiengToiDa: 1.38, hienNgam: true, catPhang: true, bong: true },
+  '3d': { matDatMo: 1, hienNha: true, hienCay: true, trucGiao: false, gocNghiengToiDa: 1.38, hienNgam: false, catPhang: false, bong: true },
+  '2d': { matDatMo: 1, hienNha: true, hienCay: true, trucGiao: true, gocNghiengToiDa: 0, hienNgam: false, catPhang: false, bong: true },
+  ngam: { matDatMo: 0.25, hienNha: false, hienCay: false, trucGiao: false, gocNghiengToiDa: 1.75, hienNgam: true, catPhang: false, bong: false },
+  'mat-cat': { matDatMo: 1, hienNha: true, hienCay: true, trucGiao: false, gocNghiengToiDa: 1.38, hienNgam: true, catPhang: true, bong: true },
 };
 
 /** Cấu hình cảnh của chế độ nhìn (đối tượng mới mỗi lần gọi); giá trị lạ → như '3d'. */

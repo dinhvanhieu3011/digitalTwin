@@ -24,10 +24,10 @@ test('hằng: bốn chế độ; 7 bộ môn đúng thứ tự, nhãn, màu', ()
 });
 
 test('cauHinhCanh: bốn chế độ đúng bảng; giá trị lạ như 3d', () => {
-  const k = (matDatMo, hienNha, trucGiao, gocNghiengToiDa, hienNgam, catPhang, bong = true) => ({ matDatMo, hienNha, trucGiao, gocNghiengToiDa, hienNgam, catPhang, bong });
+  const k = (matDatMo, hienNha, trucGiao, gocNghiengToiDa, hienNgam, catPhang, bong = true, hienCay = true) => ({ matDatMo, hienNha, hienCay, trucGiao, gocNghiengToiDa, hienNgam, catPhang, bong });
   assert.deepEqual(cauHinhCanh('3d'), k(1, true, false, 1.38, false, false));
   assert.deepEqual(cauHinhCanh('2d'), k(1, true, true, 0, false, false));
-  assert.deepEqual(cauHinhCanh('ngam'), k(0.25, false, false, 1.75, true, false, false)); // Ngầm: mặt đất 25 %, nhà ẩn → bóng đổ không mang thông tin, tắt (tốn ~1/3 khung hình)
+  assert.deepEqual(cauHinhCanh('ngam'), k(0.25, false, false, 1.75, true, false, false, false)); // Ngầm: mặt đất 25 %, nhà + cây ẩn → bóng đổ không mang thông tin, tắt (tốn ~1/3 khung hình)
   assert.deepEqual(cauHinhCanh('mat-cat'), k(1, true, false, 1.38, true, true));
   for (const la of ['xyz', '', null, undefined, 3, 'toString', '__proto__']) assert.deepEqual(cauHinhCanh(la), cauHinhCanh('3d'), String(la));
   // mỗi lần gọi một đối tượng mới: sửa kết quả không làm hỏng bảng

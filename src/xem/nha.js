@@ -32,3 +32,12 @@ export function phanLoaiNha(meshes) {
   meshes.forEach((m, i) => { const g = tenGoc(m.ten); if (g && dau[i]) nhom.set(g, true); });
   return meshes.map((m, i) => dau[i] || (!!tenGoc(m.ten) && !/^ct-/.test(m.ten) && nhom.get(tenGoc(m.ten)) === true));
 }
+
+const VAT_LIEU_CAY = /^(?:cay|tree_.+)$/;
+
+/**
+ * Tên vật liệu → có phải cây: vật liệu `cay` dùng chung (makeMats: cây ước tính 'Cây', cây IFC 'Cây' / 'Thân cây' của lớp cay-den, bụi dùng
+ * mesh tán 'Cây') và `tree_*` (tree_trunk, tree_leaf, tree_leaf_dark: cây của mô hình công trình thư viện, gộp trong mesh `ct-gop-khac_N`).
+ * Dùng để ẩn cây ở chế độ Ngầm — cây không phải hạ tầng ngầm và che ống.
+ */
+export const laVatLieuCay = ten => typeof ten === 'string' && VAT_LIEU_CAY.test(ten);
