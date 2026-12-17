@@ -7,9 +7,12 @@
 // còn bộ dựng ghi màu bản sao là `_COLOR` → thành thuộc tính bản sao thường của hình; chuyển nó thành instanceColor (như setColorAt
 // của trang sửa). Cột đèn: thuộc tính aLamp (1 = bóng đèn) không xuất ra GLB — suy lại từ màu đỉnh (bóng #e8e2d0, cột #5d636b).
 import * as THREE from 'three';
-import { U, buildingMaterial, roadMaterial, waterMaterial, flatMaterial, lampMaterial, vehicleMaterial } from '../scene/materials.js';
+import { U, buildingMaterial, roadMaterial, waterMaterial, flatMaterial, lampMaterial, vehicleMaterial, patch } from '../scene/materials.js';
 import { apTongMau } from '../scene/tong-mau.js';
-import { opXuong, tanGan } from '../scene/be-mat.js';
+import { opXuong } from '../scene/nha-xuong.js';
+import { dangKyTan, lamMemTan } from '../scene/cay-that.js';
+import { opDuong } from '../scene/duong-that.js';
+import { opBeNuoc } from '../scene/nuoc-that.js';
 import { LOP_CAY } from '../scene/khong-khi.js';
 
 /** Tên vật liệu (bộ dựng tile) được thay bằng bản vá shader. 'xe' giữ lại cho tile cũ; trang xem không dùng từ khi bỏ xe chạy. */
@@ -111,8 +114,13 @@ export function adoptMesh(mesh, mats, { tongMau = false, soCay = null } = {}) {
       }
     }
   }
-  if (tongMau) for (const m of [].concat(mesh.material ?? [])) apTongMau(m);
-  if (tongMau) opXuong(mesh);
+  if (tongMau) {
+    for (const m of [].concat(mesh.material ?? [])) apTongMau(m);
+    opXuong(mesh);
+    opDuong(mesh);
+    opBeNuoc(mesh, patch);
+    if (name === 'tree_leaf' || name === 'tree_leaf_dark') lamMemTan(mesh);
+  }
   mesh.castShadow = !KHONG_BONG.has(name);
   mesh.receiveShadow = true;
   // cây: đánh dấu lớp LOP_CAY (giữ lớp 0); đổ bóng theo tầm nhìn — đăng ký vào sổ cây của Stage (`soCay`, khong-khi.js taoSoCay):
@@ -121,12 +129,7 @@ export function adoptMesh(mesh, mats, { tongMau = false, soCay = null } = {}) {
     mesh.layers.enable(LOP_CAY);
     // Thân cây và tán dùng cùng tên vật liệu; chỉ tán có màu theo từng bản sao.
     if (soCay && tongMau && mesh.isInstancedMesh && mesh.instanceColor) {
-      let near;
-      soCay.dangKy(mesh, gan => {
-        mesh.geometry = gan ? (near ??= tanGan(g)) : g;
-        mesh.material.vertexColors = gan;
-        mesh.material.needsUpdate = true;
-      }, () => near?.dispose());
+      dangKyTan(mesh, soCay);
     } else soCay?.dangKy(mesh);
   }
 }

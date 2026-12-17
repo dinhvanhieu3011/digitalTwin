@@ -1,5 +1,6 @@
 // Vật liệu dùng chung. Tất cả dựa trên MeshStandard/MeshBasic + onBeforeCompile để xuất GLB vẫn được.
 import * as THREE from 'three';
+import { nuocThat } from './nuoc-that.js';
 
 export const U = {
   uNight: { value: 0 },
@@ -248,44 +249,8 @@ export function trafficMaterial() {
   });
 }
 
-// ---------- Mặt nước: kênh thật, xanh lục–lam trầm, phản chiếu trời, gợn nhẹ ----------
-// Màu: nước kênh đồng bằng (lục–lam trầm, không lam bão hoà) + loang màu tần số thấp (chu kỳ 70–260 m) để mặt nước không phẳng lì.
-// Gợn: lệch pháp tuyến (mặt nước nằm ngang: pháp tuyến thế giới (−∂h/∂x, 1, −∂h/∂z) đưa về hệ nhìn) → môi trường (scene.environment)
-// và nắng phản chiếu lấp lánh. Biên độ gợn giảm theo fwidth (một điểm ảnh phủ quá nửa bước sóng thì tắt dần) — không còn sọc răng cưa
-// (moiré) như bản cũ khi nhìn xa.
 export function waterMaterial() {
-  const m = new THREE.MeshStandardMaterial({ color: 0x267889, roughness: 0.19, metalness: 0.0, envMapIntensity: 1.0, // có tác dụng khi envMap gắn riêng (adopt.js ganMoiTruong)
-    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-  m.name = 'nuoc';
-  return patch(m, 'water', {
-    clip: true,
-    fragDecl: `
-      float wNoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x), mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y); }
-      vec2 wGon(vec2 p, float k, vec2 d, float sp){ float ph = dot(p, d) * k + uTime * sp; return d * k * cos(ph); }
-    `,
-    fragColor: `
-      {
-        vec2 p = vec2(vWPos.x, vWPos.z);
-        float n = wNoise(p / 260.0) * 0.6 + wNoise(p / 70.0) * 0.4;
-        diffuseColor.rgb *= 0.86 + 0.24 * n;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.12, 0.30), uNight * 0.55);
-      }
-    `,
-    fragNormal: `
-      {
-        vec2 p = vec2(vWPos.x, vWPos.z);
-        float fw = max(fwidth(p.x), fwidth(p.y));
-        vec2 g = vec2(0.0);
-        // ba bó sóng, bước sóng 9 m, 5,5 m, 3,2 m; mỗi bó tắt khi một điểm ảnh phủ quá nửa bước sóng
-        g += 0.035 * wGon(p, 0.70, normalize(vec2(1.0, 0.35)), 1.1) * (1.0 - smoothstep(1.5, 4.5, fw * 0.70 * 2.0));
-        g += 0.025 * wGon(p, 1.14, normalize(vec2(-0.4, 1.0)), 1.5) * (1.0 - smoothstep(1.5, 4.5, fw * 1.14 * 2.0));
-        g += 0.018 * wGon(p, 1.96, normalize(vec2(0.8, -0.6)), 2.1) * (1.0 - smoothstep(1.5, 4.5, fw * 1.96 * 2.0));
-        vec3 wn = normalize(vec3(-g.x, 1.0, -g.y));
-        normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
-      }
-    `,
-  });
+  return nuocThat(patch);
 }
 
 /** Mảng xanh, quảng trường... (màu theo đỉnh), cắt theo mép khu. */
