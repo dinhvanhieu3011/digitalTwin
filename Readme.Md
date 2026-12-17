@@ -13,7 +13,8 @@ số liệu vận hành là minh hoạ, đối tượng trên 3D (lô, đường
 - Node.js 22 trở lên.
 - Thư mục `data/` (khoảng 500 MB: tile 3D, lô, công trình, mô hình GLB, IFC gốc). Thư mục này **không nằm trong git**; chép tay
   vào gốc dự án. Tối thiểu để trang chạy: `data/tiles/songkhoai/`.
-- Trình duyệt Chrome hoặc Edge trên máy có card đồ hoạ. Màn hình rộng từ 1600 px; bố cục thiết kế cho 2520×1080.
+- Trình duyệt Chrome hoặc Edge trên máy có card đồ hoạ. Dashboard hiện ở mọi cỡ cửa sổ: màn siêu rộng, màn trình chiếu, laptop, máy tính bảng
+  ngang / dọc có cảm ứng (xem "Cỡ màn hình" dưới). Điện thoại dùng khung máy tính bảng dọc, chưa tối ưu.
 
 ## Chạy
 
@@ -31,6 +32,26 @@ Mở `http://127.0.0.1:8080/`.
 | `?du-an=<mã>` | Dự án khác trong `data/tiles/` (mặc định `songkhoai`) |
 
 Khi sửa mã: `npm run dev` (build lại mỗi lần tải trang, có sourcemap).
+
+### Cỡ màn hình
+
+Dashboard có **5 khung thiết kế cố định**; trang chọn khung theo cỡ cửa sổ rồi thu phóng cả khung cho vừa (`src/xem/dashboard/khung.js`,
+toạ độ panel từng màn × khung ở `bo-tri.js`). Cửa sổ dọc (cao > rộng) → `k820`; ngang → khung lớn nhất có tỉ lệ co `min(rộng / W, cao / H) ≥ 0,85`
+(chữ không nhỏ hơn ~85 % cỡ thiết kế); không khung nào đạt → `k1180`. Kéo cỡ cửa sổ / xoay máy tính bảng thì chọn lại khung; đối tượng đang chọn,
+khung BIM, chế độ nhìn giữ nguyên.
+
+| Khung | Cỡ thiết kế | Kiểu | Ví dụ cửa sổ | Bố trí |
+|---|---|---|---|---|
+| `k2520` | 2520×1080 | rộng | màn siêu rộng 21:9 (≥ ~2142×918) | Như mẫu đã duyệt: đủ 11 phân hệ trên thanh trên, cột trái / phải, panel dưới, thẻ tài sản nổi |
+| `k1920` | 1920×1080 | rộng | màn trình chiếu 1920×1080, màn 24" | Cột trái 300, phải 380; phân hệ chưa làm gom vào "Phân hệ khác ▾"; thanh chỉ số vuốt ngang |
+| `k1440` | 1440×900 | rộng (gọn) | MacBook 14" ~1512×860, laptop 1366×768 | Cột trái 280, phải 340; ẩn đồng hồ |
+| `k1180` | 1180×820 | bảng ngang | iPad ngang, màn chiếu 1280×720, 1024×768 | Cảnh 3D chiếm chỗ chính. Thanh trên gọn ("☰ Phân hệ", ⚙ công cụ cảnh); cột trái → **ngăn kéo trái**; cột phải / thẻ tài sản → **ngăn kéo phải** (tự mở khi chọn); panel dưới → **dải dưới** gập 44 px, chạm mở ~40 % |
+| `k820` | 820×1180 | bảng dọc | iPad dọc 820×1180, 768×1024 | Cảnh 3D phần trên; **tấm thẻ** có tab Chỉ số / Danh sách / Thông tin / Dưới đè ~45 % phía dưới (chọn đối tượng → tab Thông tin; ▾ thu gọn); tâm cảnh dời lên trên tấm thẻ |
+
+Khung bảng (k1180, k820): vùng chạm ≥ 36 px; chạm lên cảnh = chọn, kéo một ngón = xoay, chụm = thu phóng. Ngăn kéo đang mở: chạm lên cảnh chỉ
+đóng ngăn (lần chạm đó không chọn), kéo / chụm vẫn xoay / thu phóng và ngăn giữ nguyên; Esc đóng ngăn trước rồi mới bỏ chọn. Nhãn nổi tránh panel,
+ngăn và tấm thẻ đang mở (ngăn đóng không chặn nhãn). Khung BIM phủ cả khung ở mọi kiểu (bảng dọc: trình xem trên, thông số dưới).
+Ảnh duyệt 3 màn × 5 cỡ: `node scripts/khung/chup.mjs` → `tests/out/khung/<màn>-<rộng>x<cao>.png` + `tests/out/khung.html` (GPU thật; không vào git).
 
 | Biến môi trường | Mặc định | Ý nghĩa |
 |---|---|---|
@@ -51,13 +72,17 @@ npx playwright install chromium  # một lần
 npm run test:e2e                 # mở trang thật trên dữ liệu thật, ảnh chụp ra tests/out/
 ```
 
-`npm run test:e2e` có hai nhóm. A–G (đợt 0): hai màn hiện có và các tình huống dễ gặp lúc demo (mất mạng, thiếu bản tile, tham số địa chỉ
-lạ, đổi cỡ cửa sổ qua ngưỡng 1600 px). H–N (đợt 1, chỉ chạy khi `meta.json` có `haTang`, không thì in "Bỏ qua H–N"): Ngầm và Quy hoạch,
+`npm run test:e2e` có nhiều nhóm. A–G (đợt 0): hai màn hiện có và các tình huống dễ gặp lúc demo (mất mạng, thiếu bản tile, tham số địa chỉ
+lạ, đổi cỡ cửa sổ 2520 → 1512 → 1180 → 820 → 2520 giữ lô đang chọn, Dashboard luôn hiện). H–N (đợt 1, chỉ chạy khi `meta.json` có `haTang`, không thì in "Bỏ qua H–N"): Ngầm và Quy hoạch,
 bấm chọn ống, Mặt cắt + trắc dọc, 2D, khôi phục vật liệu / camera sau khi đổi chế độ, cây và đèn, giờ mặc định và tỉ lệ điểm ảnh.
 Các nhóm này bấm nút thật trên giao diện. Chạy bằng bộ dựng hình phần mềm (SwiftShader) nên chậm hơn máy thật nhiều lần: H–N dùng cửa sổ
-1680×860 (vẫn ≥ 1600 px) và cả lượt chạy A–P mất khoảng 46 phút (đo 2026-12-16, tile v53, 233 kiểm tra; `E2E_CHI_HN=1` bỏ A–F để lặp nhanh khi sửa H–N). Ảnh: `tests/out/dashboard-ngam.png`, `-ngam-quy-hoach`, `-mat-cat`, `-2d`.
+1680×860 (khung `k1440`; L đổi sang 1180×820 khi đang có mặt cắt) và cả lượt chạy A–Q mất khoảng 69 phút (đo 2026-12-17, tile v53, 359 kiểm tra; `E2E_CHI_HN=1` bỏ A–F để lặp nhanh khi sửa H–N). Ảnh: `tests/out/dashboard-ngam.png`, `-ngam-quy-hoach`, `-mat-cat`, `-2d`.
 Hai nhóm sau chỉ chạy khi bản dựng có dữ liệu tương ứng: O kiểm nhãn nổi (cần `nhan.json`), P kiểm hồ sơ tài sản và khung BIM (cần `tai-san/danh-muc.json`;
-xem "Hồ sơ tài sản và trình xem BIM"). `E2E_CHI_O=1` / `E2E_CHI_P=1` chỉ chạy một nhóm.
+xem "Hồ sơ tài sản và trình xem BIM"). Q (cần `tai-san/danh-muc.json`) kiểm nhiều khung: 5 cỡ cửa sổ (2520×1080, 1920×1080, 1512×860, 1180×820 và
+820×1180 có cảm ứng) × 3 màn — khung đúng; hộp mọi khối của Dashboard (cả thẻ tài sản nổi, nút chế độ nhìn, ngăn kéo, dải dưới, tấm thẻ) nằm trong
+khung, không chồng nhau, khi trống / đang chọn cột đèn / chọn + Mặt cắt; vùng chạm ≥ 36 px ở khung bảng; thẻ hiện đúng chỗ; khung BIM mở được và còn
+nguyên khi kéo cỡ cửa sổ 2520 → 820 → 2520; chạm chọn, kéo / chụm xoay, chạm đóng ngăn không chọn (k1180); nhãn không nằm dưới ngăn / tấm thẻ đang mở;
+k820: Mặt cắt bằng hai lần chạm → tab "Dưới" có Trắc dọc. `E2E_CHI_O=1` / `E2E_CHI_P=1` / `E2E_CHI_Q=1` chỉ chạy một nhóm.
 
 ## Cấu trúc
 
@@ -115,7 +140,7 @@ Bốn nút **2D | 3D | Ngầm | Mặt cắt** ở cuối phải thanh chỉ số
   đang bật, chọn mạng có tuyến ống đi liền dọc mặt cắt dài nhất (cách mặt cắt ≤ 15 m, lệch hướng ≤ 30°); trục ngang là lý trình, trục dọc là cao độ,
   dải ống giữa đáy và đỉnh, đường mặt đất nét đứt, vạch đứng tại hố ga / van. Tắt bớt mạng ở "Lớp hiển thị" để xem tuyến khác. Không có ống gần:
   "Không có tuyến ống gần mặt cắt".
-- Cửa sổ hẹp hơn 1600 px (Dashboard ẩn, không còn nút) áp như 3D nhưng vẫn nhớ chế độ đã chọn; rộng lại thì áp lại.
+- Bốn nút có ở mọi khung (xem "Cỡ màn hình"); bảng Trắc dọc ở khung bảng ngang nằm trong dải dưới, ở khung bảng dọc trong tab "Dưới".
 
 ## Dựng lại dữ liệu hạ tầng từ IFC
 
@@ -201,6 +226,10 @@ Cùng đợt đo (toàn cảnh): Quy hoạch tắt 27,1, bóng tắt 36,0, nhà 
 
 **v43 (lấp 17 lô, 2026-12-14):** lớp `cong-trinh` nặng thêm 12,5 → 15,9 MB trên đĩa (17 GLB khớp lô, nhiều texture lặp); tổng GLB nạp ~445 MB trong trần bộ nhớ đệm chung 0,7 GB (còn ~255 MB dự trữ). Chỉ lớp `lo` có bộ nhớ đệm riêng và cảnh báo khi bị từ chối; các lớp khác (kể cả `cong-trinh`) dùng bộ nhớ đệm chung **không có chốt chặn** — thêm công trình nữa thì phải đo lại `stats.refused`.
 **Việc phải làm trước buổi demo:** đo lại trên M1 Pro (đoạn mã dưới; mục tiêu ≥ 50 khung/giây); nếu thấp thì cắt / chia sẻ texture lặp trong GLB khớp lô (~90 MB).
+
+**Nhiều khung (2026-12-17, `scripts/do-hieu-nang/fps-khung.mjs`, Intel UHD 630, Tổng quan, camera xoay, xen kẽ bản `main` / nhánh, trung vị):**
+1512×860 — `main` ẩn Dashboard (cửa sổ < 1600 px) **25,4**, nhánh hiện Dashboard khung `k1440` **25,9** khung/giây (5 lượt; −2 %, không tụt);
+2520×1080 (`k2520` cả hai) **21,8 / 22,1** (3 lượt; −1,4 %). Đổi khung chỉ chạy khi `resize` / `orientationchange`, không thêm việc mỗi khung hình.
 
 Đọc số: GPU tích hợp ở 2520×1080 chưa đạt 30 khung/giây ở 3D mặc định (bóng đổ chiếm gần 1/3 thời gian khung hình); Ngầm 7 mạng 34,3, Ngầm + Quy hoạch (nay là mặc định) 26,7.
 Đợt sửa giao thông gần như không đổi hiệu năng: số tam giác giảm (bỏ vỉa hè tự sinh và gần 4.200 cây, bụi, đèn trong nước / trên đường; mặt đường IFC thêm 14.448 tam giác),
@@ -363,6 +392,7 @@ Số đo (tile v49, 2026-12-15; v50 2026-12-16 chỉ đổi mặt nước — c�
 | 1b | Giao thông theo IFC thiết kế (mặt đường, hè; hào + dải cỏ giữa khoét), cây / bụi / đèn bỏ trong nước và trên đường, bỏ xe chạy, sửa lệch toạ độ IFC 0,54 % | **Xong** (tile v28) |
 | 2 (rút gọn) | Bảng công trình đặc biệt, nhãn nổi, so ảnh vệ tinh 6 vị trí (khoanh lại nhà xưởng chưa làm) | **Xong** (tile v42) |
 | Hồ sơ tài sản | Danh mục tài sản từ IFC, hồ sơ bảo trì minh hoạ, thẻ tài sản, khung BIM 360°, màn 11 Tài sản & Bảo trì; nhìn xuyên đối tượng ngầm, cống theo hình IFC (cả lớp ngầm, tối giản), kết nối hai đầu tuyến | **Xong** (tile v53, e2e P; 6 ảnh khung BIM chờ duyệt) |
+| Nhiều khung | Dashboard xem được trên laptop, màn trình chiếu, máy tính bảng ngang / dọc (cảm ứng): 5 khung thiết kế, ngăn kéo, dải dưới, tấm thẻ có tab; bỏ ngưỡng 1600 px | **Xong** (e2e Q; 15 ảnh `tests/out/khung.html` chờ duyệt) |
 | 3 | Cấp điện, Cấp nước, Thoát nước, Xử lý nước thải | Chưa làm |
 | 4 | Khách hàng, Môi trường, An ninh, Giao thông | Chưa làm |
 | 5 | Kịch bản demo, số liệu "trực tiếp", hiệu năng | Chưa làm |
@@ -407,3 +437,12 @@ Số đo (tile v49, 2026-12-15; v50 2026-12-16 chỉ đổi mặt nước — c�
 - **Khung BIM:** mỗi loại thiết bị một mô hình đại diện (co giãn theo kích thước của đối tượng), ống sinh trụ theo DN; mở lại < 1 s chưa đo trên
   M1. Chủ dự án chưa duyệt 6 ảnh khung BIM (`tests/out/bim.html`).
 - **`tai-san/danh-muc.json` 4,0 MB** (gzip 0,4 MB) và máy chủ không nén: chạy máy cục bộ ổn, qua mạng chậm lần nạp đầu.
+
+## Giới hạn đã biết của Dashboard nhiều khung
+
+- **Chủ dự án chưa duyệt 15 ảnh** 3 màn × 5 cỡ (`tests/out/khung.html`); chưa thử trên iPad thật (e2e giả lập cảm ứng bằng Playwright `hasTouch`).
+- **Điện thoại** dùng khung bảng dọc `k820` thu nhỏ (chữ dưới 85 %), chưa tối ưu.
+- **k1440:** thanh chỉ số thấy ~4–5 ô, còn lại vuốt / cuộn ngang; dòng chi tiết thứ hai của "Trạng thái hệ thống" và chú thích dài của dòng thời gian bị ẩn.
+  Ở 1366×768 chữ còn ~85 % cỡ thiết kế.
+- **k1180:** mở cả hai ngăn thì dải dưới hẹp lại (tên trong lịch bảo trì bị cắt "…"); Quỹ đất + bộ lọc cần cuộn trong ngăn trái.
+- **Trạng thái ngăn / tab** riêng mỗi màn: đổi phân hệ thì ngăn đóng, tấm thẻ về tab "Chỉ số" (trừ khi đang chọn: tab "Thông tin").

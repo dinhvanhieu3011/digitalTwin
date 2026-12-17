@@ -24,9 +24,14 @@ const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const OUT = path.join(ROOT, 'tests/out');
 const DATA = path.resolve(process.env.TWIN_DATA ?? path.join(ROOT, 'data'));
 const DIST = path.join(ROOT, 'dist');
-const WIDE = { width: 2520, height: 1080 }, NARROW = { width: 1440, height: 860 };
-// H–N (hạ tầng ngầm): SwiftShader vẽ 15 lớp ngầm ở 2520×1080 chỉ ~0,3 khung/giây; 1680 px vẫn ≥ 1600 nên giữ Dashboard.
+const WIDE = { width: 2520, height: 1080 };
+// H–N (hạ tầng ngầm): SwiftShader vẽ 15 lớp ngầm ở 2520×1080 chỉ ~0,3 khung/giây → cửa sổ nhỏ hơn (khung thiết kế k1440).
 const VIEW_NGAM = { width: 1680, height: 860 };
+// Khung thiết kế Dashboard theo cỡ cửa sổ (src/xem/dashboard/khung.js): 5 cỡ của phần Q.
+const CO_KHUNG = [
+  { w: 2520, h: 1080, k: 'k2520' }, { w: 1920, h: 1080, k: 'k1920' }, { w: 1512, h: 860, k: 'k1440' },
+  { w: 1180, h: 820, k: 'k1180', cham: true }, { w: 820, h: 1180, k: 'k820', cham: true },
+];
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 const CAM = ['undefined', 'NaN', 'Phú An Tây', '[object Object]'];
 
@@ -46,8 +51,8 @@ async function moMayChu(dataRoot) {
 
 let browser = null;
 /** anh: 'gia' (PNG 1×1) | 'chan' (mất mạng). boQuaLoi: biểu thức cho console.error được phép. */
-async function moTrang(url, { viewport = WIDE, anh = 'gia', boQuaLoi = null, dsf = 1, truoc = null } = {}) {
-  const page = await browser.newPage({ viewport, deviceScaleFactor: dsf });
+async function moTrang(url, { viewport = WIDE, anh = 'gia', boQuaLoi = null, dsf = 1, truoc = null, cham = false } = {}) {
+  const page = await browser.newPage({ viewport, deviceScaleFactor: dsf, hasTouch: cham }); // cham: màn cảm ứng (máy tính bảng)
   page.setDefaultTimeout(240_000);
   page.on('pageerror', e => fail('pageerror: ' + (e.stack || e.message)));
   page.on('console', m => { if (m.type() === 'warning' && /^lớp lô: .*LRU/.test(m.text())) fail('lớp lô bị bộ nhớ đệm từ chối: ' + m.text()); });
@@ -76,6 +81,7 @@ const camTarget = page => page.evaluate(() => window.xem.stage.controls.target.t
 const CHI_HN = process.env.E2E_CHI_HN === '1';
 const CHI_O = process.env.E2E_CHI_O === '1'; // chỉ chạy O (nhãn)
 const CHI_P = process.env.E2E_CHI_P === '1'; // chỉ chạy P (tài sản & BIM)
+const CHI_Q = process.env.E2E_CHI_Q === '1'; // chỉ chạy Q (nhiều khung)
 let page = null;
 const { s: server, base } = await moMayChu(DATA);
 const tam = [];
@@ -85,7 +91,7 @@ try {
     ? { headless: false, args: ['--ignore-gpu-blocklist'] }
     : { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 
-  if (!CHI_HN && !CHI_O && !CHI_P) {
+  if (!CHI_HN && !CHI_O && !CHI_P && !CHI_Q) {
   // ---------- A. Tổng quan ----------
   console.log('== A. Tổng quan ==');
   page = await moTrang(`${base}/`);
@@ -103,13 +109,14 @@ try {
     font: getComputedStyle(document.querySelector('.db')).fontFamily,
     fontNap: [...document.fonts].some(f => /Inter Variable/.test(f.family) && f.status === 'loaded'),
     phanHe: window.xem.cauNoi.get().phanHe,
-    hep: document.getElementById('hep').hidden,
+    hep: !!document.getElementById('hep'),
+    khung: window.xem.cauNoi.get().khung,
   }));
   check(a.title === 'KCN Amata Sông Khoai — Digital Twin', `tiêu đề trang: ${a.title}`);
   check(a.ten === 'KCN Amata Sông Khoai' && a.phu === 'Quảng Yên, Quảng Ninh', `tên: ${a.ten} · ${a.phu}`);
   check(a.muc.length === 12 && a.muc[11] === 'Báo cáo', `menu 12 mục (${a.muc.length}), mục cuối "${a.muc[11]}"`);
   check(a.nut.length === 3 && a.nut[0] === 'Tổng quan' && a.nut[1] === 'Đất đai & Quy hoạch' && a.nut[2] === 'Tài sản & Bảo trì', `3 mục bấm được: ${a.nut.join(' | ')}`);
-  check(a.phanHe === 'tong-quan' && a.hep === true, 'mặc định Tổng quan, không có băng màn hẹp');
+  check(a.phanHe === 'tong-quan' && !a.hep && a.khung === 'k2520', `mặc định Tổng quan, khung ${a.khung}, không còn băng màn hẹp #hep`);
   check(/Inter Variable/.test(a.font) && a.fontNap, 'font Inter gói kèm đã nạp');
   const chuA = await chu(page);
   for (const c of CAM) check(!chuA.includes(c), `chữ trên trang không chứa "${c}"`);
@@ -174,24 +181,24 @@ try {
   }
   await page.screenshot({ path: path.join(OUT, 'dashboard-dat-dai.png'), timeout: 240_000 });
 
-  // ---------- E. đổi cỡ cửa sổ qua ngưỡng 1600 px ----------
+  // ---------- E. đổi cỡ cửa sổ qua các khung thiết kế (2520 → 1512 → 1180 → 820 → 2520): Dashboard luôn hiện ----------
   console.log('== E. đổi cỡ cửa sổ ==');
   const n0 = await daNap(page);
   await page.evaluate(() => { window.__taiLai = false; window.addEventListener('beforeunload', () => { window.__taiLai = true; }); window.__moc = window.xem.stage; });
-  await page.setViewportSize(NARROW);
-  await page.waitForFunction(() => document.getElementById('hep').hidden === false, null, { timeout: 30_000 });
-  await settle(page);
-  check(await page.evaluate(() => document.getElementById('dashboard').hidden === true), 'hẹp 1440: băng hiện, lớp Dashboard ẩn');
-  check(await page.evaluate(() => window.xem.lo3d.soLopPhu()) === 0, 'hẹp: gỡ tô màu lô');
-  const n1 = await daNap(page);
-  check(n1 > 0, `hẹp: tile vẫn còn (${n0} → ${n1})`);
-  await page.setViewportSize(WIDE);
-  await page.waitForFunction(() => document.getElementById('hep').hidden === true && document.getElementById('dashboard').hidden === false, null, { timeout: 30_000 });
-  await page.waitForFunction(() => window.xem.lo3d.soLopPhu() > 0, null, { timeout: 30_000 });
-  const e = await page.evaluate(() => ({ ma: window.xem.cauNoi.get().loChon?.ma, cung: window.__moc === window.xem.stage, taiLai: window.__taiLai, ph: window.xem.cauNoi.get().phanHe }));
-  check(e.ma === ma, `rộng lại: lô đang chọn còn nguyên (${e.ma})`);
-  check(e.cung && !e.taiLai, 'cảnh 3D không dựng lại, trang không tải lại');
-  check(e.ph === 'dat-dai' && (await chu(page)).includes(`Lô ${ma}`), 'rộng lại: vẫn ở Đất đai, bảng lô còn');
+  for (const c of [CO_KHUNG[2], CO_KHUNG[3], CO_KHUNG[4], CO_KHUNG[0]]) {
+    await page.setViewportSize({ width: c.w, height: c.h });
+    await page.waitForFunction(k => window.xem.cauNoi.get().khung === k && !!document.querySelector(`.db-khung--${k}`), c.k, { timeout: 30_000 });
+    await settle(page);
+    const e = await page.evaluate(() => ({
+      ma: window.xem.cauNoi.get().loChon?.ma, ph: window.xem.cauNoi.get().phanHe, che: window.xem.cauNoi.get().cheDoNhin,
+      db: document.getElementById('dashboard').hidden, hep: !!document.getElementById('hep'), phu: window.xem.lo3d.soLopPhu(),
+      cung: window.__moc === window.xem.stage, taiLai: window.__taiLai,
+    }));
+    check(!e.db && !e.hep && e.ma === ma && e.ph === 'dat-dai' && e.che === '3d' && e.phu > 0 && e.cung && !e.taiLai,
+      `${c.w}×${c.h} → ${c.k}: Dashboard hiện, lô ${e.ma} còn chọn, vẫn Đất đai, chế độ ${e.che}, tô màu lô (${e.phu}), cảnh không dựng lại / không tải lại`);
+  }
+  check((await daNap(page)) > 0, `tile vẫn còn sau khi đổi cỡ (${n0} → ${await daNap(page)})`);
+  check((await chu(page)).includes(`Lô ${ma}`), 'rộng lại (k2520): bảng lô còn');
   await page.close();
 
   // ---------- C. tham số lạ ----------
@@ -252,7 +259,7 @@ try {
   // ====================== H–N: hạ tầng ngầm (chỉ khi bản dựng có meta.haTang) ======================
   const meta = await (await fetch(`${base}/3d/songkhoai/meta.json`)).json();
   const coNgam = !!meta.haTang && ((meta.haTang.boMon?.length ?? 0) > 0);
-  if (CHI_O || CHI_P) { /* bỏ H–N */ } else if (!coNgam) console.log('Bỏ qua H–N: bản dựng chưa có hạ tầng ngầm');
+  if (CHI_O || CHI_P || CHI_Q) { /* bỏ H–N */ } else if (!coNgam) console.log('Bỏ qua H–N: bản dựng chưa có hạ tầng ngầm');
   else {
     console.log(`\n(H–N chạy trên bản dựng v${meta.rev}, cửa sổ ${VIEW_NGAM.width}×${VIEW_NGAM.height})`);
     const MA_NGAM = meta.haTang.boMon;
@@ -501,17 +508,21 @@ try {
     // đặt hai điểm của J (trong lô có mô hình xưởng, dọc cạnh đã làm) bằng matCat.bam → có mặt phẳng cắt, rồi mới thu hẹp (J đã kiểm bấm thật)
     await page.evaluate(([a, b]) => { window.xem.matCat.bam([a[0], a[1], 0.3]); window.xem.matCat.bam([b[0], b[1], 0.3]); }, [aP, bP]);
     await cho(() => { const m = window.xem.cauNoi.get().matCat; return m && m.b && !m.dangTinh && (m.tracDoc || m.thongBao); }, null, 120_000);
-    check(await page.evaluate(() => window.xem.stage.renderer.clippingPlanes.length) === 1, 'L: trước khi thu hẹp, đã đặt 2 điểm → clippingPlanes.length === 1');
-    await page.setViewportSize(NARROW);
-    await page.waitForFunction(() => document.getElementById('hep').hidden === false, null, { timeout: 30_000 });
+    check(await page.evaluate(() => window.xem.stage.renderer.clippingPlanes.length) === 1, 'L: trước khi đổi khung, đã đặt 2 điểm → clippingPlanes.length === 1');
+    // đổi sang khung bảng ngang (1180×820): Dashboard vẫn hiện, mặt cắt giữ nguyên; dải dưới mở ra là Trắc dọc
+    await page.setViewportSize({ width: 1180, height: 820 });
+    await page.waitForFunction(() => window.xem.cauNoi.get().khung === 'k1180' && !!document.querySelector('.db-khung--k1180 .db-dai'), null, { timeout: 30_000 });
     await settle(page, 6);
-    const hep = await page.evaluate(() => ({ cat: window.xem.stage.renderer.clippingPlanes.length, mc: window.xem.cauNoi.get().matCat, che: window.xem.cauNoi.get().cheDoNhin }));
-    check(hep.cat === 0 && hep.mc === null && hep.che === 'mat-cat', `hẹp 1440 ở Mặt cắt: bỏ cắt (${hep.cat}), matCat ${hep.mc}, vẫn nhớ chế độ ${hep.che}`);
+    const hep = await page.evaluate(() => ({ cat: window.xem.stage.renderer.clippingPlanes.length, mc: !!window.xem.cauNoi.get().matCat?.b, che: window.xem.cauNoi.get().cheDoNhin, db: document.getElementById('dashboard').hidden }));
+    check(hep.cat === 1 && hep.mc && hep.che === 'mat-cat' && !hep.db, `1180×820 (k1180) ở Mặt cắt: Dashboard hiện, vẫn cắt (${hep.cat}), giữ hai điểm, chế độ ${hep.che}`);
+    await page.evaluate(() => document.querySelector('.db-dai__gap').click());
+    await page.waitForSelector('.db-dai .db-td canvas', { timeout: 60_000 }).catch(() => {});
+    check(await page.evaluate(() => !!document.querySelector('.db-dai.is-mo .db-td canvas')), 'k1180: mở dải dưới → bảng Trắc dọc có biểu đồ');
     await page.setViewportSize(VIEW_NGAM);
-    await page.waitForFunction(() => document.getElementById('hep').hidden === true && document.getElementById('dashboard').hidden === false, null, { timeout: 30_000 });
+    await page.waitForFunction(() => window.xem.cauNoi.get().khung === 'k1440' && !!document.querySelector('.db-khung--k1440 .db-td'), null, { timeout: 30_000 });
     await settle(page, 6); await idle(page);
-    const rong = await page.evaluate(() => ({ cat: window.xem.stage.renderer.clippingPlanes.length, mc: window.xem.cauNoi.get().matCat }));
-    check(rong.cat === 0 && rong.mc === null, `rộng lại: chưa đặt điểm mới thì vẫn không cắt (${rong.cat}), matCat ${rong.mc}`);
+    const rong = await page.evaluate(() => ({ cat: window.xem.stage.renderer.clippingPlanes.length, mc: !!window.xem.cauNoi.get().matCat?.b }));
+    check(rong.cat === 1 && rong.mc, `về 1680×860 (k1440): mặt cắt còn (${rong.cat}), bảng Trắc dọc ở panel dưới`);
     await bamChu('button.db-nav__m', 'Tổng quan');
     await page.waitForFunction(() => window.xem.cauNoi.get().phanHe === 'tong-quan', null, { timeout: 30_000 });
     await doiChe('3D', '3d');
@@ -571,7 +582,7 @@ try {
 
   // ====================== O. Nhãn nổi (cần nhan.json trong bản dựng hiện hành) ======================
   const nhanJson = await fetch(`${base}/3d/songkhoai/nhan.json`).then(r => (r.ok ? r.json() : null), () => null);
-  if (CHI_P) { /* bỏ O */ } else if (!nhanJson?.nhan?.length) console.log('Bỏ qua O: bản dựng hiện hành chưa có nhan.json (dựng lại tile: node server/tiles/worker.mjs --du-an songkhoai --giu 30)');
+  if (CHI_P || CHI_Q) { /* bỏ O */ } else if (!nhanJson?.nhan?.length) console.log('Bỏ qua O: bản dựng hiện hành chưa có nhan.json (dựng lại tile: node server/tiles/worker.mjs --du-an songkhoai --giu 30)');
   else {
     console.log('== O. Nhãn ==');
     const dsNhan = nhanJson.nhan;
@@ -696,12 +707,19 @@ try {
     check(d.length > 0 && d.every(x => x.loai === 'cong-trinh'), `chế độ Ngầm: ${d.length} nhãn, đều là công trình`);
     await page.evaluate(() => window.xem.cauNoi.lenh.datCheDoNhin('3d')); await settle(page, 6);
 
-    // cửa sổ hẹp 1400 px: Dashboard ẩn, nhãn vẫn chạy
+    // cửa sổ 1400 px (khung k1440): Dashboard vẫn hiện, nhãn vẫn chạy và tránh panel
     await page.setViewportSize({ width: 1400, height: 860 });
-    await page.waitForFunction(() => document.getElementById('hep').hidden === false, null, { timeout: 30_000 });
+    await page.waitForFunction(() => window.xem.cauNoi.get().khung === 'k1440' && !!document.querySelector('.db-khung--k1440'), null, { timeout: 30_000 });
     await page.evaluate(() => window.xem.home()); await settle(page, 10);
     await choDs(() => window.xem.nhan.ds() > 0);
-    check(await page.evaluate(() => document.getElementById('dashboard').hidden === true && window.xem.nhan.ds() >= 10), `cửa sổ 1400 px (Dashboard ẩn): ${await page.evaluate(() => window.xem.nhan.ds())} nhãn`);
+    await page.waitForTimeout(400); // doOChan hẹn 120 ms sau đổi bố cục
+    await settle(page, 4);
+    const o14 = await page.evaluate(() => {
+      const panel = [...document.querySelectorAll('#dashboard .db-khung > *')].map(e => e.getBoundingClientRect()).filter(r => r.width > 1 && r.height > 1);
+      const ten = [...document.querySelectorAll('.xm-nhan:not(.is-an) .xm-nhan__ten')].map(e => e.getBoundingClientRect());
+      return { db: document.getElementById('dashboard').hidden, n: window.xem.nhan.ds(), che: ten.filter(r => panel.some(p => r.left < p.right && p.left < r.right && r.top < p.bottom && p.top < r.bottom)).length };
+    });
+    check(!o14.db && o14.n >= 5 && o14.che === 0, `cửa sổ 1400 px (k1440, Dashboard hiện): ${o14.n} nhãn, ${o14.che} nhãn dưới panel`);
     await page.close();
 
     // bản dựng cũ không có nhan.json (máy chủ trả 404 như bản ≤ v40): chạy như trước, không lỗi, không toast
@@ -716,7 +734,7 @@ try {
 
   // ====================== P. Tài sản & BIM (cần tai-san/danh-muc.json trong bản dựng hiện hành) ======================
   const dmTs = await fetch(`${base}/3d/songkhoai/tai-san/danh-muc.json`).then(r => (r.ok ? r.json() : null), () => null);
-  if (CHI_HN || CHI_O) { /* bỏ P */ } else if (!dmTs?.taiSan?.length) console.log('Bỏ qua P: bản dựng hiện hành chưa có tai-san/danh-muc.json (dựng lại tile: node server/tiles/worker.mjs --du-an songkhoai --giu 30)');
+  if (CHI_HN || CHI_O || CHI_Q) { /* bỏ P */ } else if (!dmTs?.taiSan?.length) console.log('Bỏ qua P: bản dựng hiện hành chưa có tai-san/danh-muc.json (dựng lại tile: node server/tiles/worker.mjs --du-an songkhoai --giu 30)');
   else {
     console.log(`\n== P. Tài sản & BIM (v${meta.rev}, cửa sổ ${VIEW_NGAM.width}×${VIEW_NGAM.height}) ==`);
     const CAO_DO_GOC = Number.isFinite(meta.caoDoGoc) ? meta.caoDoGoc : 2.1;
@@ -1327,6 +1345,383 @@ try {
         check(la404.length === 0, `P.6 404 chỉ của tai-san/ (bản cũ không có): ${[...new Set(loi404)].join(', ') || 'không có'}${la404.length ? ' — LẠ: ' + la404.join(', ') : ''}`);
         await page.close();
       } finally { await new Promise(r => m3.s.close(r)); }
+    }
+  }
+
+  // ====================== Q. Nhiều khung: 5 cỡ cửa sổ × 3 màn (hộp panel, thẻ, khung BIM, đổi cỡ, chạm, nhãn, Mặt cắt) ======================
+  const dmQ = await fetch(`${base}/3d/songkhoai/tai-san/danh-muc.json`).then(r => (r.ok ? r.json() : null), () => null);
+  if (CHI_HN || CHI_O || CHI_P) { /* bỏ Q */ } else if (!dmQ?.taiSan?.length) console.log('Bỏ qua Q: bản dựng hiện hành chưa có tai-san/danh-muc.json');
+  else {
+    console.log('\n== Q. Nhiều khung ==');
+    const MAN_Q = [['tong-quan', 'Tổng quan KCN'], ['dat-dai', 'Đất đai & Quy hoạch'], ['tai-san', 'Tài sản & Bảo trì']];
+    const denQ = dmQ.taiSan.filter(m => m.l === 'den' && m.s === 'da-lam' && m.bim);
+    /**
+     * Hộp các phần tử con hiện của .db-khung (px thiết kế, trừ chú thích "Dữ liệu minh hoạ" không nhận chuột và khung BIM phủ cả khung):
+     * tràn khung, chồng nhau (trừ nút chế độ nhìn đặt trên thanh chỉ số — có chủ đích); khung bảng: nút < 36 px thiết kế (trừ công tắc
+     * 26×14 có vùng chạm nới bằng ::after).
+     */
+    const doHop = pg => pg.evaluate(() => {
+      const k = document.querySelector('#dashboard .db-khung');
+      const kr = k.getBoundingClientRect(), s = kr.width / k.offsetWidth, W = k.offsetWidth, H = k.offsetHeight;
+      const hop = r => ({ x0: (r.left - kr.left) / s, y0: (r.top - kr.top) / s, x1: (r.right - kr.left) / s, y1: (r.bottom - kr.top) / s });
+      const ds = [...k.children].filter(e => !e.matches('.db-minh-hoa, .db-bim') && !e.closest('[hidden]'))
+        .map(e => ({ ten: e.classList[0] + (e.classList[1] ? '.' + e.classList[1] : ''), ...hop(e.getBoundingClientRect()) }))
+        .filter(d => d.x1 - d.x0 > 0.5 && d.y1 - d.y0 > 0.5);
+      const loi = [];
+      for (const d of ds) if (d.x0 < -0.5 || d.y0 < -0.5 || d.x1 > W + 0.5 || d.y1 > H + 0.5) loi.push(`tràn: ${d.ten} [${[d.x0, d.y0, d.x1, d.y1].map(Math.round)}]`);
+      const duoc = (a, b) => (a.ten.startsWith('db-cdn') && b.ten.startsWith('db-kpi')) || (b.ten.startsWith('db-cdn') && a.ten.startsWith('db-kpi'));
+      for (let i = 0; i < ds.length; i++) for (let j = i + 1; j < ds.length; j++) {
+        const a = ds[i], b = ds[j];
+        if (a.x0 < b.x1 - 0.5 && b.x0 < a.x1 - 0.5 && a.y0 < b.y1 - 0.5 && b.y0 < a.y1 - 0.5 && !duoc(a, b)) loi.push(`chồng: ${a.ten} × ${b.ten}`);
+      }
+      const bang = !k.classList.contains('db-khung--rong'), nho = [];
+      if (bang) for (const e of k.querySelectorAll('button, input[type=range]')) {
+        if (e.closest('[hidden], .db-bim') || e.matches('.db-tg')) continue;
+        const r = e.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1) continue;
+        if (r.height / s < 35.5) nho.push(`${(e.className || e.textContent).slice(0, 28)} ${Math.round(r.width / s)}×${Math.round(r.height / s)}`);
+      }
+      return { ma: window.xem.cauNoi.get().khung, s: +s.toFixed(3), ten: ds.map(d => d.ten), loi, nho: [...new Set(nho)] };
+    });
+    const kiemHop = async (pg, nhan) => {
+      const h = await doHop(pg);
+      check(h.loi.length === 0, `Q ${h.ma} ${nhan}: ${h.ten.length} khối trong khung, không chồng (${h.ten.join(', ')})${h.loi.length ? ' — ' + h.loi.join('; ') : ''}`);
+      if (h.nho.length || /bang/.test(nhan)) check(h.nho.length === 0, `Q ${h.ma} ${nhan}: vùng chạm ≥ 36 px${h.nho.length ? ' — NHỎ: ' + h.nho.join('; ') : ''}`);
+      return h;
+    };
+    const choIdle = async pg => { await settle(pg, 4); await idle(pg); await settle(pg, 6); };
+    const camQ = (pg, x, y, z, cao, lui) => pg.evaluate(([x, y, z, cao, lui]) => {
+      const st = window.xem.stage, c = st.camera;
+      st._fly?.done(); c.position.set(x + lui * 0.3, y + cao, z + lui); st.controls.target.set(x, y, z); st.controls.update(); c.updateMatrixWorld();
+    }, [x, y, z, cao, lui]);
+    const manHinhQ = (pg, p) => pg.evaluate(([x, y, z]) => {
+      const st = window.xem.stage, v = st.camera.position.clone().set(x, y, z).project(st.camera), r = st.renderer.domElement.getBoundingClientRect();
+      return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height];
+    }, p);
+    const ttQ = pg => pg.evaluate(() => {
+      const t = window.xem.cauNoi.get(), c = window.xem.stage.camera;
+      return { khoa: t.doiTuongChon?.khoa ?? null, lo: t.loChon?.ma ?? null, khung: t.khung, bim: t.bimMo?.k ?? null, cam: c.position.toArray().map(v => v.toFixed(2)).join(','),
+        phai: document.querySelector('.db-ngan--phai')?.dataset.mo === '1', trai: document.querySelector('.db-ngan--trai')?.dataset.mo === '1',
+        tab: document.querySelector('.db-the__tab.is-act')?.id?.replace('db-the-tab-', '') ?? null };
+    });
+    const boChonQ = async pg => {
+      await pg.evaluate(() => { window.xem.cauNoi.lenh.chonDoiTuong(null); window.xem.cauNoi.set({ loChon: null }); });
+      await pg.waitForFunction(() => !window.xem.cauNoi.get().doiTuongChon && !window.xem.cauNoi.get().loChon, null, { timeout: 15_000 });
+      await settle(pg, 4);
+    };
+    const choThe = (pg, k) => pg.waitForFunction(k => {
+      const e = document.querySelector('.db-ts');
+      return window.xem.cauNoi.get().doiTuongChon?.khoa === k && !!e && !e.querySelector('.db-ts__tai') && !!e.querySelector('.db-li__d');
+    }, k, { timeout: 60_000 }).then(() => true, () => false);
+    /** Thẻ tài sản đang hiện đúng chỗ của khung: rộng → thẻ nổi (Tài sản: panel phải); bảng ngang → trong ngăn phải đang mở; bảng dọc → tab Thông tin. */
+    const theDungCho = (pg, kieu, man) => pg.evaluate(([kieu, man]) => {
+      if (kieu === 'rong') return !!document.querySelector(man === 'tai-san' ? '.db-khung > .db-ts--panel' : '.db-khung > .db-ts--noi');
+      if (kieu === 'bang-ngang') return document.querySelector('.db-ngan--phai')?.dataset.mo === '1' && !!document.querySelector('.db-ngan--phai .db-ts');
+      return document.querySelector('#db-the-tab-thong-tin')?.getAttribute('aria-selected') === 'true' && !!document.querySelector('#db-the-nd-thong-tin:not([hidden]) .db-ts');
+    }, [kieu, man]);
+    const moBimQ = async pg => {
+      await pg.evaluate(() => { const b = document.querySelector('.db-ts__bim'); if (!b || b.disabled) throw new Error('nút BIM không bấm được'); b.click(); });
+      return pg.waitForFunction(() => window.xem.bim.sanSang(), null, { timeout: 120_000, polling: 100 }).then(() => true, () => false);
+    };
+    const dongBimQ = async pg => {
+      await pg.evaluate(() => document.querySelector('.db-bim__dong')?.click());
+      await pg.waitForFunction(() => !document.querySelector('.db-bim') && !window.xem.stage.dangTamDung, null, { timeout: 15_000 });
+    };
+    /** Nhãn nổi đang hiện có hộp chữ chồng lên các hộp `sel` (vùng ngăn / tấm thẻ) → số nhãn chồng / tổng. */
+    const nhanDuoi = (pg, sel) => pg.evaluate(sel => {
+      const vung = [...document.querySelectorAll(sel)].filter(e => !e.closest('[hidden]')).map(e => e.getBoundingClientRect()).filter(r => r.width > 1 && r.height > 1);
+      const ten = [...document.querySelectorAll('.xm-nhan:not(.is-an) .xm-nhan__ten')].map(e => e.getBoundingClientRect());
+      return { n: ten.length, che: ten.filter(r => vung.some(p => r.left < p.right && p.left < r.right && r.top < p.bottom && p.top < r.bottom)).length };
+    }, sel);
+    const choNhan = async pg => { await pg.waitForTimeout(450); await settle(pg, 6); }; // doOChan hẹn 120 ms sau đổi bố cục, rồi một khung chọn lại nhãn
+    /** Kéo một / hai ngón bằng sự kiện chạm (CDP) — pointerType 'touch' như máy tính bảng. */
+    const keoCham = async (pg, tu, toi, buoc = 10) => {
+      const cdp = await pg.context().newCDPSession(pg);
+      const gui = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+      await gui('touchStart', tu);
+      for (let i = 1; i <= buoc; i++) { await gui('touchMove', tu.map(([x, y], k) => [x + (toi[k][0] - x) * i / buoc, y + (toi[k][1] - y) * i / buoc])); await pg.waitForTimeout(16); }
+      await gui('touchEnd', []);
+      await cdp.detach();
+      await settle(pg, 6);
+    };
+    /**
+     * Chạm (touchscreen.tap) lên cột đèn trên cảnh: bay gần một cột đèn, dò quanh hình chiếu điểm ảnh có tia trúng mesh đèn của chính
+     * mục đó, chạm. Vùng `yMax`: điểm phải nằm trên đỉnh tấm thẻ (k820). → { k, x, y } | null.
+     */
+    const chamCotDen = async (pg, yMax = Infinity) => {
+      // cột đèn có bản sao trong cảnh (bộ dựng bỏ đèn trong nước / trên đường): instance mesh vật liệu 'den' của các ô tat-ca đã nạp,
+      // khớp mục danh mục cách ≤ 1,5 m → [{ k, p: [x, y, z] gốc instance }]
+      await pg.evaluate(() => window.xem.home()); await choIdle(pg);
+      const ds = await pg.evaluate(() => {
+        const x = window.xem, M = x.stage.camera.matrixWorld.constructor, V = x.stage.camera.position.constructor, mm = new M(), p = new V(), out = new Map();
+        x.tiles['tat-ca'].forEachLoadedModel(sc => {
+          sc.updateMatrixWorld(true);
+          sc.traverse(o => {
+            if (!o.isInstancedMesh || o.material?.name !== 'den') return;
+            for (let i = 0; i < o.count && out.size < 40; i++) {
+              o.getMatrixAt(i, mm); mm.premultiply(o.matrixWorld); p.setFromMatrixPosition(mm);
+              const m = x.taiSan.timGan(p.x, -p.z, ['den'], 1.5);
+              if (m && !out.has(m.k)) out.set(m.k, [p.x, p.y, p.z]);
+            }
+          });
+        });
+        return [...out].map(([k, p]) => ({ k, p }));
+      });
+      for (const m of ds.slice(0, 12)) {
+        await boChonQ(pg);
+        const diem = [m.p[0], m.p[1] + 1, m.p[2]];
+        // cây hai bên đường hay che cột: thử camera 8 hướng quanh cột (nhìn gần ngang, cách 26 m), giữ hướng có điểm ảnh trúng chính cột này
+        let tot = null;
+        for (let h = 0; h < 8 && !tot; h++) {
+          const g = h * Math.PI / 4;
+          await pg.evaluate(([x, y, z, g]) => {
+            const st = window.xem.stage, c = st.camera;
+            st._fly?.done(); c.position.set(x + Math.sin(g) * 26, y + 6, z + Math.cos(g) * 26); st.controls.target.set(x, y, z); st.controls.update(); c.updateMatrixWorld();
+          }, [...diem, g]);
+          if (h === 0) await choIdle(pg); else await settle(pg, 2);
+          const [px, py] = await manHinhQ(pg, diem);
+          tot = await pg.evaluate(([px, py, k, yMax]) => {
+            const t = window.xem;
+            for (let r = 0; r <= 48; r += 3) for (let a = 0; a < (r ? 24 : 1); a++) {
+              const x = px + r * Math.cos(a * Math.PI / 12), y = py + r * Math.sin(a * Math.PI / 12);
+              if (y > yMax) continue;
+              const h = t.stage._ray(x, y).intersectObject(t.tiles['tat-ca'].group, true).find(h => h.object.visible !== false);
+              if (h?.object.material?.name === 'den' && t.taiSan.timGan(h.point.x, -h.point.z, ['den'], 3)?.k === k) return [x, y];
+            }
+            return null;
+          }, [px, py, m.k, yMax]);
+        }
+        if (tot) await settle(pg, 4);
+        if (!tot) { console.log(`  · ${m.k}: không thấy điểm ảnh trúng thân cột — thử cột kế`); continue; }
+        await pg.touchscreen.tap(tot[0], tot[1]);
+        const ok = await pg.waitForFunction(k => window.xem.cauNoi.get().doiTuongChon?.khoa === k, m.k, { timeout: 10_000 }).then(() => true, () => false);
+        if (ok) return { k: m.k, x: tot[0], y: tot[1] };
+        console.log(`  · ${m.k}: chạm (${Math.round(tot[0])}, ${Math.round(tot[1])}) → ${(await ttQ(pg)).khoa ?? 'không chọn'} — thử cột kế`);
+      }
+      return null;
+    };
+
+    for (const c of CO_KHUNG) {
+      console.log(`-- ${c.w}×${c.h}${c.cham ? ' (cảm ứng)' : ''} → ${c.k}`);
+      const pg = await moTrang(`${base}/?phan-he=tong-quan`, { viewport: { width: c.w, height: c.h }, cham: c.cham });
+      page = pg;
+      await idle(pg);
+      await pg.waitForFunction(() => !!window.xem.taiSan, null, { timeout: 60_000 });
+      await settle(pg, 6);
+      const kieu = await pg.evaluate(() => [...document.querySelector('.db-khung').classList].find(x => /^db-khung--(rong|bang-ngang|bang-doc)$/.test(x))?.slice(10));
+      const kq0 = await ttQ(pg);
+      check(kq0.khung === c.k && await pg.evaluate(k => !!document.querySelector(`.db-khung--${k}`) && !document.getElementById('dashboard').hidden, c.k), `Q ${c.w}×${c.h}: cauNoi.khung = ${kq0.khung} (${kieu}), Dashboard hiện`);
+      const den = denQ[0];
+
+      // ---- 3 màn: trống / chọn thiết bị / chọn + Mặt cắt ----
+      for (const [man, tieuDe] of MAN_Q) {
+        await pg.evaluate(m => window.xem.cauNoi.set({ phanHe: m }), man);
+        await pg.waitForFunction(t => [...document.querySelectorAll('.db-kpi__td')].some(e => e.textContent === t), tieuDe, { timeout: 60_000 });
+        await pg.waitForTimeout(400); await settle(pg, 4);
+        await kiemHop(pg, `${man} (trống)`);
+        if (kieu === 'bang-ngang') { // mở cả hai ngăn + dải dưới: dải hẹp lại tránh ngăn, không chồng
+          await pg.evaluate(() => { document.querySelector('.db-ngan-tay--trai')?.click(); document.querySelector('.db-ngan-tay--phai')?.click(); });
+          await pg.waitForTimeout(300);
+          await pg.evaluate(() => document.querySelector('.db-dai__gap')?.click());
+          await pg.waitForTimeout(400); await settle(pg, 4);
+          await kiemHop(pg, `${man} (bang ngang: hai ngăn + dải dưới mở)`);
+          await pg.evaluate(() => { document.querySelector('.db-dai__dong')?.click(); for (const b of document.querySelectorAll('.db-ngan__dong')) b.click(); });
+          await pg.waitForFunction(() => [...document.querySelectorAll('.db-ngan')].every(e => e.hidden), null, { timeout: 5_000 });
+        }
+        if (kieu === 'bang-doc') for (const tab of ['danh-sach', 'duoi']) {
+          await pg.evaluate(t => document.querySelector(`#db-the-tab-${t}`)?.click(), tab);
+          await pg.waitForTimeout(300);
+          await kiemHop(pg, `${man} (bang doc: tab ${tab})`);
+        }
+        await pg.evaluate(k => window.xem.cauNoi.lenh.chonTaiSan(k), den.k);
+        const coThe = await choThe(pg, den.k);
+        await pg.waitForTimeout(400); await settle(pg, 4);
+        check(coThe && await theDungCho(pg, kieu, man), `Q ${c.k} ${man}: chọn ${den.k} → thẻ hiện ${kieu === 'rong' ? (man === 'tai-san' ? '(panel phải)' : '(thẻ nổi .db-ts--noi)') : kieu === 'bang-ngang' ? '(ngăn phải tự mở)' : '(tab Thông tin)'}`);
+        await kiemHop(pg, `${man} (chọn thiết bị)`);
+        if (man !== 'tai-san') {
+          await pg.evaluate(() => window.xem.cauNoi.lenh.datCheDoNhin('mat-cat'));
+          await pg.waitForFunction(() => !!document.querySelector('.db-td') || window.xem.cauNoi.get().khung === 'k1180' || window.xem.cauNoi.get().khung === 'k820', null, { timeout: 30_000 });
+          await pg.waitForTimeout(400); await settle(pg, 4);
+          check((await ttQ(pg)).khoa === den.k, `Q ${c.k} ${man}: Mặt cắt giữ lựa chọn`);
+          await kiemHop(pg, `${man} (chọn + Mặt cắt)`);
+          if (kieu === 'bang-ngang') {
+            await pg.evaluate(() => document.querySelector('.db-dai__gap')?.click());
+            await pg.waitForSelector('.db-dai.is-mo .db-td', { timeout: 15_000 }).catch(() => {});
+            await pg.waitForTimeout(300);
+            check(await pg.evaluate(() => !!document.querySelector('.db-dai.is-mo .db-td')), `Q ${c.k} ${man}: Mặt cắt → dải dưới là Trắc dọc`);
+            await kiemHop(pg, `${man} (bang ngang: chọn + Mặt cắt + dải dưới mở)`);
+            await pg.evaluate(() => document.querySelector('.db-dai__dong')?.click());
+          }
+          if (kieu === 'bang-doc') {
+            await pg.evaluate(() => document.querySelector('#db-the-tab-duoi')?.click());
+            await pg.waitForTimeout(300);
+            check(await pg.evaluate(() => !!document.querySelector('#db-the-nd-duoi:not([hidden]) .db-td')), `Q ${c.k} ${man}: Mặt cắt → tab "Dưới" là Trắc dọc`);
+          }
+          await pg.evaluate(() => window.xem.cauNoi.lenh.datCheDoNhin('3d'));
+          await pg.waitForFunction(() => window.xem.cauNoi.get().cheDoNhin === '3d', null, { timeout: 30_000 });
+        }
+        await boChonQ(pg);
+      }
+
+      // ---- khung BIM (Tổng quan, cột đèn) ----
+      await pg.evaluate(() => window.xem.cauNoi.set({ phanHe: 'tong-quan' }));
+      await pg.waitForFunction(() => [...document.querySelectorAll('.db-kpi__td')].some(e => e.textContent === 'Tổng quan KCN'), null, { timeout: 60_000 });
+      await pg.evaluate(k => window.xem.cauNoi.lenh.chonTaiSan(k), den.k);
+      await choThe(pg, den.k);
+      await pg.waitForTimeout(300);
+      const bimOk = await moBimQ(pg);
+      check(bimOk, `Q ${c.k}: bấm "Xem mô hình BIM" → xem.bim.sanSang()`);
+      if (bimOk && c.k === 'k2520') {
+        // Review Focus 1: đang chọn + khung BIM mở, kéo cỡ cửa sổ qua mọi khung → vẫn chọn, khung BIM còn, không lỗi
+        for (const d of [CO_KHUNG[1], CO_KHUNG[2], CO_KHUNG[3], CO_KHUNG[4], CO_KHUNG[0]]) {
+          await pg.setViewportSize({ width: d.w, height: d.h });
+          await pg.waitForFunction(k => window.xem.cauNoi.get().khung === k && !!document.querySelector(`.db-khung--${k}`), d.k, { timeout: 30_000 });
+          await pg.waitForTimeout(300);
+          const t = await ttQ(pg);
+          const bimHien = await pg.evaluate(() => { const r = document.querySelector('.db-bim')?.getBoundingClientRect(); return !!r && r.width > 100 && r.height > 100; });
+          check(t.khoa === den.k && t.bim === den.k && bimHien && await pg.evaluate(() => window.xem.stage.dangTamDung === true),
+            `Q đổi cỡ ${d.w}×${d.h} (${d.k}) khi khung BIM mở: vẫn chọn ${t.khoa}, bimMo ${t.bim}, khung BIM hiện, cảnh tạm dừng`);
+        }
+        check(await pg.evaluate(() => window.xem.bim.sanSang()), 'Q về 2520×1080: khung BIM vẫn sẵn sàng');
+      }
+      if (bimOk) await dongBimQ(pg); else await pg.evaluate(() => window.xem.cauNoi.lenh.dongBim());
+      check((await ttQ(pg)).khoa === den.k, `Q ${c.k}: đóng khung BIM → vẫn chọn ${den.k}`);
+      await boChonQ(pg);
+
+      // ---- khung bảng ngang: nhãn tránh ngăn đang mở; chạm chọn; kéo xoay; chạm đóng ngăn (không chọn) ----
+      if (kieu === 'bang-ngang') {
+        await pg.evaluate(() => window.xem.home()); await choIdle(pg);
+        await pg.waitForFunction(() => window.xem.nhan.ds() > 0, null, { timeout: 120_000, polling: 300 });
+        await choNhan(pg);
+        // vùng ngăn phải khi mở (bo-tri nganPhai) đo trên ngăn thật: mở, đo hộp, đóng
+        const dong0 = await pg.evaluate(() => {
+          const k = document.querySelector('.db-khung').getBoundingClientRect(), s = k.width / 1180;
+          const p = { l: k.right - (16 + 360) * s, r: k.right - 16 * s, t: k.top + 152 * s, b: k.bottom - 76 * s };
+          const ten = [...document.querySelectorAll('.xm-nhan:not(.is-an) .xm-nhan__ten')].map(e => e.getBoundingClientRect());
+          return { n: ten.length, trong: ten.filter(r => r.left < p.r && p.l < r.right && r.top < p.b && p.t < r.bottom).length };
+        });
+        console.log(`  · ngăn đóng: ${dong0.n} nhãn, ${dong0.trong} nằm ở vùng ngăn phải (ngăn đóng không chặn nhãn)`);
+        await pg.evaluate(() => { document.querySelector('.db-ngan-tay--trai')?.click(); document.querySelector('.db-ngan-tay--phai')?.click(); });
+        await pg.waitForFunction(() => [...document.querySelectorAll('.db-ngan')].every(e => e.dataset.mo === '1'), null, { timeout: 5_000 });
+        await choNhan(pg);
+        const mo = await nhanDuoi(pg, '.db-ngan');
+        check(mo.che === 0, `Q k1180 Review Focus 2: hai ngăn mở → ${mo.che}/${mo.n} nhãn nằm dưới ngăn`);
+        await pg.keyboard.press('Escape'); // Esc: đóng ngăn (không có lựa chọn)
+        await pg.waitForFunction(() => [...document.querySelectorAll('.db-ngan')].every(e => e.hidden), null, { timeout: 5_000 });
+        await choNhan(pg);
+        const dong1 = await pg.evaluate(() => {
+          const k = document.querySelector('.db-khung').getBoundingClientRect(), s = k.width / 1180;
+          const p = { l: k.right - (16 + 360) * s, r: k.right - 16 * s, t: k.top + 152 * s, b: k.bottom - 76 * s };
+          const ten = [...document.querySelectorAll('.xm-nhan:not(.is-an) .xm-nhan__ten')].map(e => e.getBoundingClientRect());
+          return ten.filter(r => r.left < p.r && p.l < r.right && r.top < p.b && p.t < r.bottom).length;
+        });
+        check(dong1 === dong0.trong, `Q k1180: đóng lại ngăn → nhãn ở vùng ngăn phải như trước (${dong1} / ${dong0.trong})`);
+
+        await pg.evaluate(() => window.xem.cauNoi.lenh.batLop('nhan', false)); // chạm thử không trúng nhãn (bấm nhãn = bay tới)
+        const ch = await chamCotDen(pg);
+        check(!!ch, `Q k1180 Review Focus 3: chạm (touchscreen.tap) lên cột đèn trên cảnh → chọn ${ch?.k}${ch ? ` (${Math.round(ch.x)}, ${Math.round(ch.y)})` : ''}`);
+        if (ch) {
+          await pg.waitForFunction(() => document.querySelector('.db-ngan--phai')?.dataset.mo === '1', null, { timeout: 5_000 }).catch(() => {});
+          const t1 = await ttQ(pg);
+          check(t1.phai && await pg.evaluate(() => !!document.querySelector('.db-ngan--phai .db-ts')), 'Q k1180: chạm chọn → ngăn phải tự mở, có thẻ tài sản');
+          await keoCham(pg, [[300, 450]], [[520, 500]]);
+          const t2 = await ttQ(pg);
+          check(t2.cam !== t1.cam && t2.phai && t2.khoa === ch.k, `Q k1180: kéo một ngón trên cảnh → camera đổi (${t2.cam !== t1.cam}), ngăn phải còn mở (${t2.phai}), vẫn chọn`);
+          await keoCham(pg, [[350, 420], [550, 420]], [[250, 420], [650, 420]]);
+          const t3 = await ttQ(pg);
+          check(t3.cam !== t2.cam && t3.phai && t3.khoa === ch.k, `Q k1180: chụm hai ngón → camera đổi (${t3.cam !== t2.cam}), ngăn phải còn mở (${t3.phai}), vẫn chọn`);
+          await pg.evaluate(() => { window.xem.picked = null; });
+          await pg.touchscreen.tap(420, 430);
+          await pg.waitForFunction(() => !!document.querySelector('.db-ngan--phai[hidden]'), null, { timeout: 5_000 }).catch(() => {});
+          const t4 = await ttQ(pg);
+          check(!t4.phai && t4.khoa === ch.k && await pg.evaluate(() => window.xem.picked === null), `Q k1180: chạm cảnh khi ngăn mở → ngăn đóng, không chọn gì mới (vẫn ${t4.khoa})`);
+        }
+        await pg.evaluate(() => window.xem.cauNoi.lenh.batLop('nhan', true));
+      }
+
+      // ---- khung bảng dọc: nhãn tránh tấm thẻ; chạm chọn → tab Thông tin; kéo xoay; Mặt cắt bằng hai lần chạm → tab "Dưới" có Trắc dọc ----
+      if (kieu === 'bang-doc') {
+        await pg.evaluate(() => window.xem.home()); await choIdle(pg);
+        await pg.waitForFunction(() => window.xem.nhan.ds() > 0, null, { timeout: 120_000, polling: 300 });
+        await choNhan(pg);
+        const nd = await nhanDuoi(pg, '#dashboard .db-khung > *');
+        check(nd.che === 0 && nd.n > 0, `Q k820 Review Focus 2: ${nd.n} nhãn, ${nd.che} nằm dưới tấm thẻ / panel`);
+        const yThe = await pg.evaluate(() => document.querySelector('.db-the').getBoundingClientRect().top);
+        await pg.evaluate(() => window.xem.cauNoi.lenh.batLop('nhan', false));
+        await pg.evaluate(() => document.querySelector('#db-the-tab-chi-so')?.click());
+        const ch = await chamCotDen(pg, yThe - 8);
+        check(!!ch, `Q k820 Review Focus 3: chạm lên cột đèn (trên tấm thẻ) → chọn ${ch?.k}${ch ? ` (${Math.round(ch.x)}, ${Math.round(ch.y)})` : ''}`);
+        if (ch) {
+          await pg.waitForTimeout(300);
+          const t1 = await ttQ(pg);
+          check(t1.tab === 'thong-tin' && await pg.evaluate(() => !!document.querySelector('#db-the-nd-thong-tin:not([hidden]) .db-ts')), `Q k820: chạm chọn → tab ${t1.tab}, có thẻ tài sản`);
+          await keoCham(pg, [[300, 300]], [[500, 340]]);
+          const t2 = await ttQ(pg);
+          check(t2.cam !== t1.cam && t2.tab === 'thong-tin' && t2.khoa === ch.k, `Q k820: kéo một ngón trên cảnh → camera đổi (${t2.cam !== t1.cam}), tab giữ, vẫn chọn`);
+        }
+        await boChonQ(pg);
+        // Mặt cắt: hai lần chạm trên mặt đất cạnh một ống đã làm (lệch 6–12 m vào trong, camera dốc) — như J, bằng chạm
+        await pg.evaluate(() => window.xem.cauNoi.lenh.datCheDoNhin('mat-cat'));
+        await pg.waitForFunction(() => window.xem.cauNoi.get().cheDoNhin === 'mat-cat', null, { timeout: 30_000 });
+        const ungVienQ = [];
+        for (const ma of meta.haTang?.mang ?? []) {
+          const g = await fetch(`${base}/3d/songkhoai/mang/${ma}.json`).then(r => r.json());
+          const nut = new Map(g.nut.map(n => [n.id, n]));
+          for (const e of g.canh) {
+            const p = nut.get(e.a), q = nut.get(e.b), Lc = p && q ? Math.hypot(q.x - p.x, q.y - p.y) : 0;
+            if (e.trangThai !== 'da-lam' || Lc < 30) continue;
+            const ex = (q.x - p.x) / Lc, ey = (q.y - p.y) / Lc;
+            for (const off of [6, 9]) for (const ben of [1, -1]) {
+              const d = t => [p.x + ex * Lc * t - ey * off * ben, -(p.y + ey * Lc * t + ex * off * ben)];
+              ungVienQ.push({ a: d(0.2), b: d(0.8), ux: ex, uy: ey });
+            }
+          }
+          if (ungVienQ.length > 400) break;
+        }
+        let datDuoc = null;
+        for (const u of ungVienQ.filter((_, i) => i % 37 === 0).slice(0, 8)) {
+          const cx = (u.a[0] + u.b[0]) / 2, cz = (u.a[1] + u.b[1]) / 2;
+          await pg.evaluate(([cx, cz, ux, uy]) => { const st = window.xem.stage, c = st.camera; st._fly?.done(); c.position.set(cx + uy * 25, 90, cz + ux * 25); st.controls.target.set(cx, 0, cz); st.controls.update(); c.updateMatrixWorld(); }, [cx, cz, u.ux, u.uy]);
+          await choIdle(pg);
+          const diem = await pg.evaluate(([u, yMax]) => {
+            const t = window.xem, R = t.stage._ray(0, 0).constructor, ray = new R(), r = t.stage.renderer.domElement.getBoundingClientRect(), out = [];
+            for (const [X, Z] of [u.a, u.b]) {
+              ray.set({ x: X, y: 300, z: Z }, { x: 0, y: -1, z: 0 });
+              const h = ray.intersectObject(t.tiles['tat-ca'].group, true).find(h => h.object.visible !== false);
+              if (!h || t.laNha(h.object)) return null;
+              const v = t.stage.camera.position.clone().set(X, h.point.y, Z).project(t.stage.camera);
+              const sx = r.left + (v.x + 1) / 2 * r.width, sy = r.top + (1 - v.y) / 2 * r.height;
+              if (sx < 20 || sx > r.right - 20 || sy < 120 || sy > yMax) return null;
+              const tia = t.stage._ray(sx, sy), hh = tia.intersectObject(t.tiles['tat-ca'].group, true).find(h => h.object.visible !== false);
+              if (t.ngam.chamNgam(tia) || (hh && t.laNha(hh.object))) return null;
+              out.push([sx, sy]);
+            }
+            return out;
+          }, [u, yThe - 8]);
+          if (!diem) continue;
+          await pg.evaluate(() => window.xem.matCat.xoa());
+          for (const [x, y] of diem) { await pg.touchscreen.tap(x, y); await settle(pg, 4); }
+          const mc = await pg.evaluate(() => { const m = window.xem.cauNoi.get().matCat; return { a: !!m?.a, b: !!m?.b }; });
+          if (mc.a && mc.b) { datDuoc = diem; break; }
+        }
+        check(!!datDuoc, `Q k820: Mặt cắt — hai lần chạm trên mặt đất đặt hai điểm${datDuoc ? ` (${datDuoc.map(p => p.map(Math.round).join(',')).join(' → ')})` : ''}`);
+        if (datDuoc) {
+          await pg.waitForFunction(() => { const m = window.xem.cauNoi.get().matCat; return m && m.b && !m.dangTinh && (m.tracDoc || m.thongBao); }, null, { timeout: 120_000, polling: 400 });
+          await pg.evaluate(() => document.querySelector('#db-the-tab-duoi')?.click());
+          await pg.waitForSelector('#db-the-nd-duoi:not([hidden]) .db-td', { timeout: 30_000 });
+          await pg.waitForSelector('#db-the-nd-duoi:not([hidden]) .db-td canvas', { timeout: 15_000 }).catch(() => {});
+          await settle(pg, 6);
+          const td = await pg.evaluate(() => ({
+            td: document.querySelector('#db-the-nd-duoi .db-panel__td')?.textContent ?? '', canvas: !!document.querySelector('#db-the-nd-duoi .db-td canvas'),
+            chu: document.querySelector('#db-the-nd-duoi .db-td__chu')?.textContent ?? null, cat: window.xem.stage.renderer.clippingPlanes.length,
+          }));
+          check(td.cat === 1 && (td.canvas || (td.chu && !/Bấm hai điểm/.test(td.chu))), `Q k820: tab "Dưới" hiện Trắc dọc của mặt cắt vừa đặt — "${td.td}"${td.canvas ? ', có biểu đồ' : `, "${td.chu}"`}, clippingPlanes ${td.cat}`);
+          await pg.screenshot({ path: path.join(OUT, 'dashboard-q-k820-mat-cat.png'), timeout: 240_000 }).catch(e => console.log('  · chụp k820 Mặt cắt treo: ' + e.message));
+        }
+        await pg.evaluate(() => window.xem.cauNoi.lenh.datCheDoNhin('3d'));
+        await pg.evaluate(() => window.xem.cauNoi.lenh.batLop('nhan', true));
+      }
+      await pg.close();
     }
   }
 } catch (e) {

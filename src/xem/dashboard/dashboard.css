@@ -410,10 +410,13 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 .db-khung--k1920 .db-kpi, .db-khung--k1440 .db-kpi { padding-right: 234px; }
 .db-khung--k1920 .db-kpi__ds, .db-khung--k1440 .db-kpi__ds {
   display: flex; align-items: center; align-self: stretch; flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden;
-  scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+  /* thanh cuộn kiểu cổ điển (Windows, macOS "luôn hiện") ăn ~11 px chiều cao dải 70–78 px → ô cao 67–70 bị cắt dòng trên; ẩn thanh cuộn,
+     vệt mờ mép phải báo còn ô; cuộn bằng bàn di / Shift + lăn / vuốt */
+  scrollbar-width: none;
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
 }
+.db-khung--k1920 .db-kpi__ds::-webkit-scrollbar, .db-khung--k1440 .db-kpi__ds::-webkit-scrollbar { display: none; }
 .db-khung--k1920 .db-kpi__o, .db-khung--k1440 .db-kpi__o { flex: none; }
 .db-khung--k1920 .db-kpi__o:last-child, .db-khung--k1440 .db-kpi__o:last-child { margin-right: 28px; }
 .db-khung--k1440 .db-kpi__dau { gap: 10px; padding: 0 16px 0 14px; }
@@ -462,6 +465,8 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 .db-khung--k1440 .db-tl__ngay { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .db-khung--k1920 .db-tl__dau > .db-panel__td, .db-khung--k1440 .db-tl__dau > .db-panel__td { flex: none; white-space: nowrap; }
 
+/* k2520 Đất đai: danh sách lô (y 896–1064) → thẻ nổi (top 156) dừng trên nó 16 px (e2e Q bắt chồng 20 px khi thẻ dài). */
+.db-khung--k2520:has(> .db-lg) > .db-ts--noi { max-height: 724px; }
 /* k2520 Mặt cắt: trắc dọc (y 784–1064) thay panel dưới → thẻ nổi (top 156) dừng trên trắc dọc 16 px. */
 .db-khung--k2520:has(.db-td) > .db-ts--noi { max-height: 612px; }
 
