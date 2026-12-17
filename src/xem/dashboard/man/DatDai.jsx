@@ -17,7 +17,7 @@ import { khoaCua } from '../../tai-san.js';
 import { layDuLieu } from '../du-lieu.js';
 import { bangMauLo, locLoTrong } from '../logic.js';
 import { LOC_MAC_DINH, locReducer, thamSoLoc, sapLoTrong } from '../dat-dai.js';
-import { boTri, hopDaiDuoi } from '../bo-tri.js';
+import { boTri, hopDaiDuoi, kieuHop } from '../bo-tri.js';
 
 // Dữ liệu tĩnh: tính một lần ở mức module (tham chiếu ổn định cho useMemo của con).
 const KPI = layDuLieu('dat-dai-kpi');
@@ -57,7 +57,7 @@ export default function DatDai({ cauNoi, khung }) {
   };
 
   const matCat = tt.cheDoNhin === 'mat-cat';
-  const kpi = <KpiBar icon="dat-dai" tieuDe="Đất đai & Quy hoạch" phu="Khu công nghiệp" items={KPI} style={B.kpi} />;
+  const kpi = <KpiBar icon="dat-dai" tieuDe="Đất đai & Quy hoạch" phu="Khu công nghiệp" items={KPI} style={kieuHop(B.kpi)} />;
   const quyDat = (st, lop) => (
     <Panel tieuDe="Quỹ đất" phu="theo trạng thái" className={lop} style={st}>
       <LandMix quyDat={QUY_DAT} />
@@ -97,7 +97,7 @@ export default function DatDai({ cauNoi, khung }) {
             : <LotInfo loChon={tt.loChon} lopLo={tt.lopLo} hienTrangLo={tt.hienTrangLo} />}
         </NganKeo>
         <DaiDuoi tieuDe={matCat ? 'Trắc dọc' : 'Lô trống sẵn sàng cho thuê'} phu={matCat ? tomTatTracDoc(tt.matCat) : `${ds.length} lô · sắp theo mức sẵn sàng hạ tầng`}
-          mo={moDuoi} onDoi={setMoDuoi} style={hopDaiDuoi(B, { mo: moDuoi, trai: moTrai, phai: moPhai })}>
+          mo={moDuoi} onDoi={setMoDuoi} style={kieuHop(hopDaiDuoi(B, { mo: moDuoi, trai: moTrai, phai: moPhai }))}>
           {matCat ? <TracDoc matCat={tt.matCat} /> : loGrid()}
         </DaiDuoi>
       </>
@@ -111,8 +111,8 @@ export default function DatDai({ cauNoi, khung }) {
       <LotInfo loChon={tt.loChon} lopLo={tt.lopLo} hienTrangLo={tt.hienTrangLo} style={B.phai} />
       {lopNgam(B.lopNgam)}
       {matCat
-        ? <TracDoc matCat={tt.matCat} style={B.duoiMatCat} />
-        : loGrid(B.duoi)}
+        ? <TracDoc matCat={tt.matCat} style={kieuHop(B.duoiMatCat)} />
+        : loGrid(kieuHop(B.duoi))}
     </>
   );
 }

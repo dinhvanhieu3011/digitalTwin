@@ -11,7 +11,7 @@ import DaiDuoi from '../components/DaiDuoi.jsx';
 import TamThe, { useTabTheoChon } from '../components/TamThe.jsx';
 import { layDuLieu } from '../du-lieu.js';
 import { ghepKpiTongQuan } from '../tong-quan.js';
-import { boTri, hopDaiDuoi } from '../bo-tri.js';
+import { boTri, hopDaiDuoi, kieuHop } from '../bo-tri.js';
 import { KHUNG } from '../khung.js';
 import { khoaCua } from '../../tai-san.js';
 import { tomTatTracDoc } from '../components/trac-doc.js';
@@ -36,7 +36,7 @@ export default function TongQuan({ cauNoi, khung }) {
   const [moDuoi, setMoDuoi] = useState(false);
   const doc = useTabTheoChon(tt.doiTuongChon, tt.loChon);
   const matCat = tt.cheDoNhin === 'mat-cat';
-  const kpi = <KpiBar icon="tong-quan" tieuDe="Tổng quan KCN" phu="Hôm nay" items={KPI} style={B.kpi} />;
+  const kpi = <KpiBar icon="tong-quan" tieuDe="Tổng quan KCN" phu="Hôm nay" items={KPI} style={kieuHop(B.kpi)} />;
   const lop = (st) => (
     <LayerToggles lopBat={tt.lopBat} lopLo={tt.lopLo} onBat={(ma, b) => cauNoi.lenh.batLop(ma, b)} style={st}
       ngam={{ lopNgam: tt.lopNgam, quyHoach: tt.quyHoach, haTang: tt.haTang, onBatLop: (ma, b) => cauNoi.lenh.batLopNgam(ma, b), onBatQuyHoach: (b) => cauNoi.lenh.batQuyHoach(b) }} />
@@ -72,7 +72,7 @@ export default function TongQuan({ cauNoi, khung }) {
             : <AlertList ds={CANH_BAO} />}
         </NganKeo>
         <DaiDuoi tieuDe={matCat ? 'Trắc dọc' : 'Dòng thời gian vận hành'} phu={matCat ? tomTatTracDoc(tt.matCat) : DONG_THOI_GIAN?.ngay}
-          mo={moDuoi} onDoi={setMoDuoi} style={hopDaiDuoi(B, { mo: moDuoi, trai: moTrai, phai: moPhai })}>
+          mo={moDuoi} onDoi={setMoDuoi} style={kieuHop(hopDaiDuoi(B, { mo: moDuoi, trai: moTrai, phai: moPhai }))}>
           {matCat ? <TracDoc matCat={tt.matCat} /> : <Timeline du={DONG_THOI_GIAN} />}
         </DaiDuoi>
       </>
@@ -86,8 +86,8 @@ export default function TongQuan({ cauNoi, khung }) {
       {lop(B.lop)}
       <AlertList ds={CANH_BAO} style={B.phai} />
       {matCat
-        ? <TracDoc matCat={tt.matCat} style={B.duoiMatCat} />
-        : <Timeline du={DONG_THOI_GIAN} style={B.duoi} />}
+        ? <TracDoc matCat={tt.matCat} style={kieuHop(B.duoiMatCat)} />
+        : <Timeline du={DONG_THOI_GIAN} style={kieuHop(B.duoi)} />}
     </>
   );
 }

@@ -33,7 +33,7 @@ import { taoMatCat, viecBamMatCat } from './mat-cat.js';
 import { taoKhoTaiSan, khoaCua, bimCua, cacVanh, diemBay, laNgam, cocNgam, nhanSau, lopNgamCua, ketNoi } from './tai-san.js';
 import { viecChon } from './chon-tai-san.js';
 import { docPhanHe } from './dashboard/logic.js';
-import { chonKhung, KHUNG, tyLeKhung } from './dashboard/khung.js';
+import { chonKhung, KHUNG, kichThuocKhung } from './dashboard/khung.js';
 import { BO_TRI, cheDuoiCanh } from './dashboard/bo-tri.js';
 import { laCham, dongMoiNgan } from './dashboard/ngan.js';
 import { layDuLieu } from './dashboard/du-lieu.js';
@@ -128,7 +128,7 @@ function datVungCanh() {
   const che = Math.round(cheDuoiCanh(ma, innerWidth, innerHeight));
   if (che > 0) host.style.setProperty('--xm-che-duoi', `${che}px`); else host.style.removeProperty('--xm-che-duoi');
   if (!K || K.kieu !== 'bang-doc' || !B?.the) { vungCanh = null; stage?.setLechTam(0); return; }
-  const s = tyLeKhung(ma, innerWidth, innerHeight), dinh = innerHeight / 2 - (K.h / 2) * s;
+  const { s } = kichThuocKhung(ma, innerWidth, innerHeight), dinh = innerHeight / 2 - (K.h / 2) * s;
   const theY = K.h - B.the.bottom - B.the.height;
   vungCanh = [dinh + 56 * s, dinh + theY * s];
   stage?.setLechTam(innerHeight / 2 - (vungCanh[0] + vungCanh[1]) / 2);

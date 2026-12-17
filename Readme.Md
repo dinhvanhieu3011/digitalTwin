@@ -35,10 +35,11 @@ Khi sửa mã: `npm run dev` (build lại mỗi lần tải trang, có sourcemap
 
 ### Cỡ màn hình
 
-Dashboard có **5 khung thiết kế cố định**; trang chọn khung theo cỡ cửa sổ rồi thu phóng cả khung cho vừa (`src/xem/dashboard/khung.js`,
-toạ độ panel từng màn × khung ở `bo-tri.js`). Cửa sổ dọc (cao > rộng) → `k820`; ngang → khung lớn nhất có tỉ lệ co `min(rộng / W, cao / H) ≥ 0,85`
-(chữ không nhỏ hơn ~85 % cỡ thiết kế); không khung nào đạt → `k1180`. Kéo cỡ cửa sổ / xoay máy tính bảng thì chọn lại khung; đối tượng đang chọn,
-khung BIM, chế độ nhìn giữ nguyên.
+Dashboard có **5 khung thiết kế**; trang chọn khung theo cỡ cửa sổ rồi thu phóng khung (`src/xem/dashboard/khung.js`, toạ độ panel từng màn × khung ở
+`bo-tri.js`). Cửa sổ dọc (cao > rộng) → `k820` (căn giữa). Cửa sổ ngang: khung giữ nguyên **chiều cao** thiết kế (`s = cao / H`), còn **chiều rộng giãn ra
+cho kín cửa sổ** — thanh trên, ngăn kéo / cột phải chạm sát mép cửa sổ, thanh chỉ số và dải dưới giãn theo (`--db-dw` = phần rộng thêm, px thiết kế; hộp có cờ
+`gian` ở `bo-tri.js`). Chọn khung ngang lớn nhất có `s ≥ 0,85` (chữ không nhỏ hơn ~85 % cỡ thiết kế) và `rộng / s ≥ W` (cửa sổ đủ rộng cho khung); không
+khung nào đạt → `k1180`. Kéo cỡ cửa sổ / xoay máy tính bảng thì chọn lại khung; đối tượng đang chọn, khung BIM, chế độ nhìn giữ nguyên.
 
 | Khung | Cỡ thiết kế | Kiểu | Ví dụ cửa sổ | Bố trí |
 |---|---|---|---|---|

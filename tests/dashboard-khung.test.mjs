@@ -1,7 +1,7 @@
 // khung.js: chọn khung thiết kế theo cỡ cửa sổ (spec §4).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { KHUNG, chonKhung, tyLeKhung } from '../src/xem/dashboard/khung.js';
+import { KHUNG, chonKhung, tyLeKhung, kichThuocKhung } from '../src/xem/dashboard/khung.js';
 
 test('KHUNG: 5 khung, kích thước + kiểu, đóng băng', () => {
   assert.deepEqual(Object.keys(KHUNG), ['k2520', 'k1920', 'k1440', 'k1180', 'k820']);
@@ -21,8 +21,38 @@ test('chonKhung: bảng 9 cỡ của spec §4', () => {
   for (const [w, h, ma] of bang) assert.equal(chonKhung(w, h), ma, `${w}×${h}`);
 });
 
-test('chonKhung: màn cực lớn → k2520; cực nhỏ → k1180; dọc → k820', () => {
-  assert.equal(chonKhung(3840, 2160), 'k2520');
+test('chonKhung: khung giãn ngang — cỡ laptop thực (Windows scale 125 %) và màn rộng hơn khung', () => {
+  const bang = [
+    [1532, 742, 'k1180'], [1536, 730, 'k1180'], [1920, 930, 'k1920'], [2560, 1300, 'k1920'], [2560, 1080, 'k2520'], [2880, 1200, 'k2520'],
+    [1700, 1080, 'k1180'], // hẹp hơn mọi khung rộng ở chiều cao thiết kế → rơi xuống k1180 (giãn)
+  ];
+  for (const [w, h, ma] of bang) assert.equal(chonKhung(w, h), ma, `${w}×${h}`);
+});
+
+test('kichThuocKhung: khung ngang giữ cao thiết kế, giãn rộng cho kín cửa sổ; khung dọc / cửa sổ hẹp → dw = 0', () => {
+  const gan = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ≠ ${b}`);
+  let k = kichThuocKhung('k1180', 1532, 742);
+  gan(k.s, 742 / 820); gan(k.wf, 1532 / (742 / 820)); gan(k.dw, k.wf - 1180);
+  assert.ok(k.wf > 1690 && k.wf < 1696, `wf ${k.wf}`);
+  k = kichThuocKhung('k2520', 2520, 1080);
+  assert.deepEqual(k, { s: 1, wf: 2520, dw: 0 });
+  k = kichThuocKhung('k1920', 1920, 930);
+  gan(k.s, 930 / 1080); gan(k.wf * k.s, 1920); // khung phủ đúng bề rộng cửa sổ
+  k = kichThuocKhung('k1180', 1024, 768); // hẹp hơn khung → co theo chiều rộng, không giãn
+  gan(k.s, 1024 / 1180); assert.equal(k.wf, 1180); assert.equal(k.dw, 0);
+  k = kichThuocKhung('k820', 820, 1180);
+  assert.deepEqual(k, { s: 1, wf: 820, dw: 0 });
+  k = kichThuocKhung('k820', 1000, 1180); // khung dọc không giãn (căn giữa)
+  assert.equal(k.dw, 0);
+  for (const [ma, w, h] of [['k1440', 1512, 860], ['k1920', 2560, 1300], ['k1180', 1532, 742]]) {
+    const r = kichThuocKhung(ma, w, h);
+    gan(r.wf * r.s, w); assert.ok(r.dw >= 0);
+  }
+});
+
+test('chonKhung: màn cực lớn → khung lớn nhất đủ rộng (4K 16:9 → k1920 co 2×, siêu rộng → k2520); cực nhỏ → k1180; dọc → k820', () => {
+  assert.equal(chonKhung(3840, 2160), 'k1920');
+  assert.equal(chonKhung(5120, 1440), 'k2520');
   assert.equal(chonKhung(600, 400), 'k1180');
   assert.equal(chonKhung(400, 800), 'k820');
 });

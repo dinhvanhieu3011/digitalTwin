@@ -1,4 +1,4 @@
-// Khung thiết kế của Dashboard: 5 khung cố định, chọn theo cỡ cửa sổ; App co giãn khung vừa cửa sổ (scale). Thuần JS, test được trong Node.
+// Khung thiết kế của Dashboard: 5 khung, chọn theo cỡ cửa sổ; App co khung theo chiều cao (scale) và giãn chiều rộng cho kín cửa sổ (khung ngang). Thuần JS, test được trong Node.
 
 export const KHUNG = Object.freeze({
   k2520: Object.freeze({ w: 2520, h: 1080, kieu: 'rong' }),
@@ -11,13 +11,29 @@ export const KHUNG = Object.freeze({
 const NGANG = ['k2520', 'k1920', 'k1440', 'k1180'];
 const NGUONG_VUA = 0.85; // tỉ lệ co tối thiểu để khung còn đọc được
 
-/** Tỉ lệ co khung `ma` vào cửa sổ w × h. */
+/** Tỉ lệ co khung `ma` vào cửa sổ w × h (khung cố định cả hai chiều). */
 export const tyLeKhung = (ma, w, h) => Math.min(w / KHUNG[ma].w, h / KHUNG[ma].h);
 
-/** Cửa sổ dọc (h > w) → k820; ngang → khung lớn nhất có tỉ lệ co ≥ 0,85; không khung nào vừa → k1180. */
+/**
+ * Cỡ khung thực: khung ngang giữ nguyên CHIỀU CAO thiết kế (co theo chiều cao cửa sổ), còn chiều rộng giãn ra cho kín cửa sổ để thanh trên /
+ * ngăn kéo / cột phải chạm sát mép cửa sổ (không chừa dải cảnh trống hai bên). `s` = tỉ lệ co, `wf` = rộng khung (px thiết kế, ≥ rộng
+ * thiết kế), `dw` = wf − rộng thiết kế (px thiết kế; CSS đọc qua --db-dw). Khung dọc (k820) và cửa sổ hẹp hơn khung (co theo chiều
+ * rộng) → dw = 0, khung căn giữa như cũ.
+ */
+export function kichThuocKhung(ma, w, h) {
+  const K = KHUNG[ma], s = tyLeKhung(ma, w, h);
+  if (K.kieu === 'bang-doc') return { s, wf: K.w, dw: 0 };
+  const wf = Math.max(K.w, w / s);
+  return { s, wf, dw: wf - K.w };
+}
+
+/**
+ * Cửa sổ dọc (h > w) → k820; ngang → khung lớn nhất đủ rộng khi giữ chiều cao thiết kế: s = h / H ≥ 0,85 và w / s ≥ W (khung được giãn
+ * ngang chứ không co); không khung nào vừa → k1180.
+ */
 export function chonKhung(w, h) {
   if (h > w) return 'k820';
-  return NGANG.find((ma) => tyLeKhung(ma, w, h) >= NGUONG_VUA) ?? 'k1180';
+  return NGANG.find((ma) => h / KHUNG[ma].h >= NGUONG_VUA && w / (h / KHUNG[ma].h) >= KHUNG[ma].w) ?? 'k1180';
 }
 
 /** Kiểu bảng ngang (k1180): ngăn kéo phải mở khi đang chọn đối tượng hoặc lô, đóng khi bỏ chọn (spec §5). */

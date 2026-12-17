@@ -10,7 +10,7 @@ import TamThe, { useTabTheoChon } from '../components/TamThe.jsx';
 import { KHUNG } from '../khung.js';
 import { khoaCua } from '../../tai-san.js';
 import { thongKeTaiSan, ngayVN } from '../tai-san.js';
-import { boTri, hopDaiDuoi } from '../bo-tri.js';
+import { boTri, hopDaiDuoi, kieuHop } from '../bo-tri.js';
 
 /**
  * Màn Tài sản & Bảo trì (toạ độ theo khung ở bo-tri.js; k2520 theo mẫu 11-TaiSan, bỏ cột công cụ trái). Bản dựng chưa có danh mục → chỉ
@@ -42,7 +42,7 @@ export default function TaiSan({ cauNoi, khung }) {
   ] : [];
 
   const coThe = !!ds && !!(khoaChon || tt.doiTuongChon?.cls === 'ha_tang');
-  const kpi = <KpiBar icon="tai-san" tieuDe="Tài sản & Bảo trì" phu={homNay ? `GIS → BIM → thiết bị · tính đến ${ngayVN(homNay)}` : 'GIS → BIM → thiết bị'} items={items} style={B.kpi} />;
+  const kpi = <KpiBar icon="tai-san" tieuDe="Tài sản & Bảo trì" phu={homNay ? `GIS → BIM → thiết bị · tính đến ${ngayVN(homNay)}` : 'GIS → BIM → thiết bị'} items={items} style={kieuHop(B.kpi)} />;
   const cay = (st) => <CayTaiSan ds={ds} theoKhoa={theoKhoa} khoaChon={khoaChon} onBay={bay} style={st} />;
   const the = (st) => (ds ? <TheTaiSan cauNoi={cauNoi} doiTuongChon={tt.doiTuongChon} cheDoNhin={tt.cheDoNhin} kieu="panel" style={st} /> : null);
   const rong = (st) => (!coThe ? (
@@ -73,7 +73,7 @@ export default function TaiSan({ cauNoi, khung }) {
           {rong()}
         </NganKeo>
         <DaiDuoi tieuDe="Lịch bảo trì" phu={tk ? `${tk.quaHan} quá hạn · ${tk.sapHan30} sắp đến hạn 30 ngày · minh hoạ` : null}
-          mo={moDuoi} onDoi={setMoDuoi} style={hopDaiDuoi(B, { mo: moDuoi, trai: moTrai, phai: moPhai })}>
+          mo={moDuoi} onDoi={setMoDuoi} style={kieuHop(hopDaiDuoi(B, { mo: moDuoi, trai: moTrai, phai: moPhai }))}>
           {baoTri()}
         </DaiDuoi>
       </>
@@ -86,7 +86,7 @@ export default function TaiSan({ cauNoi, khung }) {
       {cay(B.trai)}
       {the(B.phai)}
       {rong(B.phai)}
-      {baoTri(B.duoi)}
+      {baoTri(kieuHop(B.duoi))}
     </>
   );
 }

@@ -31,6 +31,8 @@ const VIEW_NGAM = { width: 1680, height: 860 };
 const CO_KHUNG = [
   { w: 2520, h: 1080, k: 'k2520' }, { w: 1920, h: 1080, k: 'k1920' }, { w: 1512, h: 860, k: 'k1440' },
   { w: 1180, h: 820, k: 'k1180', cham: true }, { w: 820, h: 1180, k: 'k820', cham: true },
+  // laptop Windows scale 125 % (ảnh chủ dự án): khung k1180 giãn ngang (dw > 0) — thanh trên / ngăn kéo phải chạm sát mép cửa sổ
+  { w: 1532, h: 742, k: 'k1180', cham: true, gian: true },
 ];
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 const CAM = ['undefined', 'NaN', 'Phú An Tây', '[object Object]'];
@@ -1535,6 +1537,15 @@ try {
       const kq0 = await ttQ(pg);
       check(kq0.khung === c.k && await pg.evaluate(k => !!document.querySelector(`.db-khung--${k}`) && !document.getElementById('dashboard').hidden, c.k), `Q ${c.w}×${c.h}: cauNoi.khung = ${kq0.khung} (${kieu}), Dashboard hiện`);
       const den = denQ[0];
+      // ---- khung ngang phủ kín bề rộng cửa sổ (giãn, không chừa dải cảnh trống hai bên); thanh trên + cột phải chạm mép ----
+      if (kieu !== 'bang-doc') {
+        const ph = await pg.evaluate(() => {
+          const k = document.querySelector('.db-khung'), kr = k.getBoundingClientRect(), t = document.querySelector('.db-top').getBoundingClientRect();
+          return { l: kr.left, r: kr.right, tl: t.left, tr: t.right, w: innerWidth, dw: k.style.getPropertyValue('--db-dw'), wf: k.offsetWidth };
+        });
+        check(Math.abs(ph.l) < 1 && Math.abs(ph.r - ph.w) < 1 && Math.abs(ph.tl) < 1 && Math.abs(ph.tr - ph.w) < 1 && (!c.gian || Number.parseFloat(ph.dw) > 400),
+          `Q ${c.w}×${c.h}: khung ngang phủ kín bề rộng cửa sổ (khung [${Math.round(ph.l)}, ${Math.round(ph.r)}] / ${ph.w}, thanh trên [${Math.round(ph.tl)}, ${Math.round(ph.tr)}], rộng ${Math.round(ph.wf)}, --db-dw ${ph.dw})`);
+      }
 
       // ---- 3 màn: trống / chọn thiết bị / chọn + Mặt cắt ----
       for (const [man, tieuDe] of MAN_Q) {
@@ -1645,7 +1656,7 @@ try {
         await choNhan(pg);
         // vùng ngăn phải khi mở (bo-tri nganPhai) đo trên ngăn thật: mở, đo hộp, đóng
         const dong0 = await pg.evaluate(() => {
-          const k = document.querySelector('.db-khung').getBoundingClientRect(), s = k.width / 1180;
+          const k = document.querySelector('.db-khung').getBoundingClientRect(), s = k.width / document.querySelector('.db-khung').offsetWidth;
           const p = { l: k.right - (16 + 360) * s, r: k.right - 16 * s, t: k.top + 152 * s, b: k.bottom - 76 * s };
           const ten = [...document.querySelectorAll('.xm-nhan:not(.is-an) .xm-nhan__ten')].map(e => e.getBoundingClientRect());
           return { n: ten.length, trong: ten.filter(r => r.left < p.r && p.l < r.right && r.top < p.b && p.t < r.bottom).length };
@@ -1660,7 +1671,7 @@ try {
         await pg.waitForFunction(() => [...document.querySelectorAll('.db-ngan')].every(e => e.hidden), null, { timeout: 5_000 });
         await choNhan(pg);
         const dong1 = await pg.evaluate(() => {
-          const k = document.querySelector('.db-khung').getBoundingClientRect(), s = k.width / 1180;
+          const k = document.querySelector('.db-khung').getBoundingClientRect(), s = k.width / document.querySelector('.db-khung').offsetWidth;
           const p = { l: k.right - (16 + 360) * s, r: k.right - 16 * s, t: k.top + 152 * s, b: k.bottom - 76 * s };
           const ten = [...document.querySelectorAll('.xm-nhan:not(.is-an) .xm-nhan__ten')].map(e => e.getBoundingClientRect());
           return ten.filter(r => r.left < p.r && p.l < r.right && r.top < p.b && p.t < r.bottom).length;

@@ -1,7 +1,7 @@
 // bo-tri.js: bảng toạ độ panel theo màn × khung kiểu rộng (spec §5). Hộp nằm trong khung, dưới thanh trên, không chồng nhau.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BO_TRI, hopCua, boTri, hopDaiDuoi } from '../src/xem/dashboard/bo-tri.js';
+import { BO_TRI, hopCua, boTri, hopDaiDuoi, kieuHop, rongHop } from '../src/xem/dashboard/bo-tri.js';
 import { KHUNG } from '../src/xem/dashboard/khung.js';
 
 const RONG = ['k2520', 'k1920', 'k1440'];
@@ -48,8 +48,11 @@ test('BO_TRI.k2520 khớp đúng toạ độ cũ của 3 màn (kể cả thứ t
   };
   for (const man of MAN) {
     for (const [ten, st] of Object.entries(cu[man])) {
-      assert.deepEqual(BO_TRI[man].k2520[ten], st, `${man} ${ten}`);
-      assert.deepEqual(Object.keys(BO_TRI[man].k2520[ten]), Object.keys(st), `${man} ${ten}: thứ tự khoá (style giữ y)`);
+      // cờ `gian` (hộp giãn theo khung rộng hơn thiết kế) là thêm mới; bỏ cờ thì còn đúng toạ độ cũ
+      const { gian, ...con } = BO_TRI[man].k2520[ten];
+      assert.equal(!!gian, ['kpi', 'duoi', 'duoiMatCat'].includes(ten), `${man} ${ten}: cờ gian`);
+      assert.deepEqual(con, st, `${man} ${ten}`);
+      assert.deepEqual(Object.keys(con), Object.keys(st), `${man} ${ten}: thứ tự khoá (style giữ y)`);
     }
   }
 });
@@ -222,4 +225,57 @@ test('cheDuoiCanh: phần dưới cảnh bị Dashboard che cố định (px c�
   assert.ok(Math.abs(cheDuoiCanh('k1180', 1024, 768) - (768 - (768 / 2 - 410 * (1024 / 1180)) - 760 * (1024 / 1180))) < 0.5);
   // k820 ở 820×1180: tấm thẻ mở đỉnh y 634 → che 546
   assert.equal(cheDuoiCanh('k820', 820, 1180), 546);
+});
+
+test('hopCua với dW (khung giãn ngang): neo trái giữ nguyên, neo phải bám mép phải mới, hộp gian rộng thêm dW', () => {
+  assert.deepEqual(hopCua({ left: 16, top: 64, width: 100, height: 80 }, 'k1920', 300), { x0: 16, y0: 64, x1: 116, y1: 144 });
+  assert.deepEqual(hopCua({ right: 16, top: 64, width: 380, height: 1000 }, 'k1920', 300), { x0: 1824, y0: 64, x1: 2204, y1: 1064 });
+  assert.deepEqual(hopCua({ gian: true, left: 16, top: 64, width: 1492, height: 80 }, 'k1920', 300), { x0: 16, y0: 64, x1: 1808, y1: 144 });
+  assert.equal(rongHop({ gian: true, width: 10 }, 5), 15);
+  assert.equal(rongHop({ width: 10 }, 5), 10);
+  assert.deepEqual(hopCua(BO_TRI['dat-dai'].k1920.trai, 'k1920', 0), hopCua(BO_TRI['dat-dai'].k1920.trai, 'k1920'));
+});
+
+test('mọi khung ngang, mọi dW: thanh chỉ số và dải dưới vẫn cách cột phải 16 px (khung giãn thì cột phải bám mép, hộp gian giãn theo)', () => {
+  for (const man of MAN) {
+    for (const k of ['k2520', 'k1920', 'k1440']) {
+      for (const dW of [0, 137, 513]) {
+        const B = BO_TRI[man][k];
+        const hp = hopCua(B.phai, k, dW), hk = hopCua(B.kpi, k, dW), hd = hopCua(B.duoi, k, dW);
+        assert.equal(hp.x1, KHUNG[k].w + dW - 16, `${man} ${k} dW=${dW}: cột phải sát mép phải`);
+        assert.equal(hk.x1, hp.x0 - 16, `${man} ${k} dW=${dW}: thanh chỉ số`);
+        assert.equal(hd.x1 - hd.x0, B.duoi.width + dW, `${man} ${k} dW=${dW}: dải dưới giãn`);
+      }
+    }
+  }
+});
+
+test('k1180 với dW: ngăn phải sát mép phải, thanh chỉ số / dải dưới tới sát lề phải 16; dải mở hẹp lại vẫn tránh ngăn kéo', () => {
+  for (const man of MAN) {
+    const B = BO_TRI[man].k1180;
+    for (const dW of [0, 513]) {
+      const W = KHUNG.k1180.w + dW;
+      assert.equal(hopCua(B.nganPhai, 'k1180', dW).x1, W - 16);
+      assert.equal(hopCua(B.kpi, 'k1180', dW).x1, W - 16);
+      assert.equal(hopCua(B.duoiGap, 'k1180', dW).x1, W - 16);
+      for (const [trai, phai] of [[true, false], [false, true], [true, true]]) {
+        const d = hopCua(hopDaiDuoi(B, { mo: true, trai, phai }), 'k1180', dW);
+        if (trai) assert.ok(!chong(d, hopCua(B.nganTrai, 'k1180', dW)), `${man} dW=${dW} tránh ngăn trái`);
+        if (phai) assert.ok(!chong(d, hopCua(B.nganPhai, 'k1180', dW)), `${man} dW=${dW} tránh ngăn phải`);
+        assert.equal(d.x1, phai ? hopCua(B.nganPhai, 'k1180', dW).x0 - 16 : W - 16, `${man} dW=${dW}: mép phải dải mở`);
+      }
+    }
+  }
+});
+
+test('kieuHop: hộp gian → width calc(... + var(--db-dw)) và bỏ cờ; hộp thường / rỗng giữ nguyên', () => {
+  const kpi = BO_TRI['tong-quan'].k1180.kpi;
+  const st = kieuHop(kpi);
+  assert.equal(st.width, 'calc(1148px + var(--db-dw, 0px))');
+  assert.ok(!('gian' in st));
+  assert.equal(st.left, 16); assert.equal(st['--kpi-o'], '170px');
+  const phai = BO_TRI['tong-quan'].k1920.phai;
+  assert.equal(kieuHop(phai), phai);
+  assert.equal(kieuHop(undefined), undefined);
+  assert.equal(BO_TRI['tong-quan'].k1180.kpi.width, 1148); // bảng bố trí vẫn là số thiết kế
 });

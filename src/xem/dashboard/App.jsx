@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { PHAN_HE } from './logic.js';
-import { KHUNG, tyLeKhung } from './khung.js';
+import { KHUNG, kichThuocKhung } from './khung.js';
 import Seg from './components/Seg.jsx';
 import CheDoNhin from './components/CheDoNhin.jsx';
 import TheTaiSan from './components/TheTaiSan.jsx';
@@ -117,10 +117,15 @@ export default function App({ cauNoi }) {
     window.addEventListener('orientationchange', f);
     return () => { window.removeEventListener('resize', f); window.removeEventListener('orientationchange', f); };
   }, []);
-  const s = tyLeKhung(ma, cuaSo[0], cuaSo[1]);
+  // khung ngang: giữ cao thiết kế, giãn rộng cho kín cửa sổ (mép trái / phải khung = mép cửa sổ); khung dọc: căn giữa như cũ
+  const { s, wf, dw } = kichThuocKhung(ma, cuaSo[0], cuaSo[1]);
+  const giua = K.kieu === 'bang-doc';
+  const kieuKhung = giua
+    ? { width: K.w, height: K.h, transform: `translate(-50%, -50%) scale(${s})` }
+    : { width: wf, height: K.h, left: 0, transformOrigin: '0 50%', transform: `translateY(-50%) scale(${s})`, '--db-dw': `${dw}px` };
 
   return (
-    <div className={`db-khung db-khung--${K.kieu} db-khung--${ma}`} style={{ width: K.w, height: K.h, transform: `translate(-50%, -50%) scale(${s})` }}>
+    <div className={`db-khung db-khung--${K.kieu} db-khung--${ma}`} style={kieuKhung}>
       <header className="db-top">
         {K.kieu !== 'rong' ? (
           <ThanhTrenGon logo={LOGO} ten={tenGon(tt.ten)} phanHe={tt.phanHe} laMan={coMan} onChon={(phanHe) => cauNoi.set({ phanHe })}
