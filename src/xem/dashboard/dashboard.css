@@ -355,14 +355,37 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 .db-ts-rong .db-panel__dau { position: absolute; left: 16px; top: 14px; }
 
 .db-ts-cay { display: flex; flex-direction: column; }
-.db-ts-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
-.db-ts-chip {
-  height: 22px; padding: 0 8px; border-radius: 11px; border: 1px solid rgba(255, 255, 255, 0.12); background: transparent;
-  font: inherit; font-size: 11px; color: #A3A8B0; cursor: pointer; white-space: nowrap;
+/* Bộ lọc bộ môn: nút thả chọn nhiều; danh sách nổi trong panel (cuộn bên trong, chiều cao tối đa do LocBoMon đo). */
+.db-ts-bm { position: relative; flex: none; margin-bottom: 8px; }
+.db-ts-bm__nut {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 10px; box-sizing: border-box; border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.04); font: inherit; font-size: 12.5px; color: var(--db-chu);
+  text-align: left; cursor: pointer;
 }
-.db-ts-chip:hover { color: var(--db-chu); }
-.db-ts-chip[aria-pressed='true'] { color: var(--db-chu); background: rgba(91, 163, 245, 0.2); border-color: rgba(91, 163, 245, 0.55); }
-.db-ts-chip:focus-visible, .db-tn:focus-visible, .db-bt__d:focus-visible { outline: 2px solid var(--db-xanh); outline-offset: 1px; }
+.db-ts-bm__nut:hover, .db-ts-bm__nut.is-mo { background: rgba(255, 255, 255, 0.08); }
+.db-ts-bm__nut.co-chon { background: rgba(91, 163, 245, 0.16); border-color: rgba(91, 163, 245, 0.55); }
+.db-ts-bm__nhan { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-ts-bm__mt { display: flex; flex: none; color: var(--db-phu); transition: transform 0.1s; }
+.db-ts-bm__mt.is-mo { transform: rotate(180deg); }
+.db-ts-bm__ds {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 5; display: flex; flex-direction: column; gap: 1px; padding: 4px; box-sizing: border-box;
+  overflow-y: auto; overscroll-behavior: contain; border-radius: 10px; background: #16181b; border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+}
+.db-ts-bm__o {
+  display: flex; align-items: center; gap: 8px; flex: none; width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent;
+  font: inherit; font-size: 12.5px; color: var(--db-chu); text-align: left; cursor: pointer;
+}
+.db-ts-bm__o:hover { background: rgba(255, 255, 255, 0.07); }
+.db-ts-bm__o.is-chon { background: rgba(91, 163, 245, 0.14); }
+.db-ts-bm__o--tat { border-bottom: 1px solid rgba(255, 255, 255, 0.08); border-radius: 6px 6px 0 0; margin-bottom: 3px; }
+.db-ts-bm__hop {
+  display: flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; border-radius: 4px; box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.3); color: #fff;
+}
+.db-ts-bm__o.is-chon .db-ts-bm__hop { background: rgba(91, 163, 245, 0.85); border-color: rgba(91, 163, 245, 1); }
+.db-ts-bm__ten { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.db-ts-bm__so { flex: none; font-size: 11.5px; color: var(--db-phu); font-variant-numeric: tabular-nums; }
+.db-ts-bm__nut:focus-visible, .db-ts-bm__o:focus-visible, .db-tn:focus-visible, .db-bt__d:focus-visible { outline: 2px solid var(--db-xanh); outline-offset: 1px; }
 .db-ts-seg { margin-bottom: 8px; }
 .db-ts-seg .db-seg__n { padding: 0 8px; font-size: 11.5px; }
 .db-ts-cay__ds { flex: 1; min-height: 0; overflow-y: auto; margin-right: -8px; padding-right: 8px; }
@@ -518,7 +541,9 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 :is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-lf__cb { height: 36px; }
 :is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-lf__in { height: 36px; }
 :is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-tn { height: 36px; }
-:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-ts-chip { height: 36px; padding: 0 12px; border-radius: 18px; font-size: 12px; }
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) :is(.db-ts-bm__nut, .db-ts-bm__o) { height: 40px; font-size: 13px; }
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-ts-bm__o { height: 36px; }
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-ts-bm__hop { width: 20px; height: 20px; }
 :is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-bt__d { height: 36px; }
 :is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-ts__dong { width: 36px; height: 36px; margin: -8px -10px 0 0; }
 :is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-ts__noi { min-height: 36px; }

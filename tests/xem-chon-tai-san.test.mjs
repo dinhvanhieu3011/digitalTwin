@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { viecChon, VAT_LIEU_CAY_DEN, VAT_LIEU_NUOC } from '../src/xem/chon-tai-san.js';
+import { viecChon, nhaThuocLo, VAT_LIEU_CAY_DEN, VAT_LIEU_NUOC } from '../src/xem/chon-tai-san.js';
 import { taoKhoTaiSan } from '../src/xem/tai-san.js';
 
 const DEN = { k: 'ifc:DEN1', b: 'chieu-sang', l: 'den', t: 'Cột đèn 8 m', v: [0, 0, 2.5] };
@@ -44,4 +44,30 @@ test('viecChon: bảng trường hợp', () => {
 test('viecChon: điểm bấm hỏng không ném', () => {
   assert.deepEqual(viecChon({ f1: null, h1: { vatLieu: 'den', diem: null }, kho }), { kieu: 'bo-qua' });
   assert.deepEqual(viecChon({}), { kieu: 'tiep' });
+});
+
+test('viecChon chiChonLo (màn Đất đai): hạ tầng / tài sản / bỏ qua → tiếp; nhà, lô, mặt nước ngoài vành vẫn tiếp', () => {
+  const ca = [
+    ['hạ tầng', { f1: { cls: 'ha_tang', row: {} }, h1: hit('ngam', 0, 0), kho }],
+    ['hạ tầng, kho null', { f1: { cls: 'ha_tang', row: {} }, h1: hit('ngam', 0, 0), kho: null }],
+    ['công trình có hồ sơ', { f1: CT({ ma_cho_dat: 'ct-1' }), h1: hit('x', 300, 300), kho }],
+    ['cột đèn', { f1: null, h1: hit('den', 1, 1), kho }],
+    ['cây', { f1: null, h1: hit('cay', 52, 0), kho }],
+    ['cây quá xa (trước là bo-qua)', { f1: null, h1: hit('cay', 55, 0), kho }],
+    ['mặt nước trong kênh', { f1: null, h1: hit('nuoc', 104, 3), kho }],
+    ['nhà', { f1: { cls: 'nha', row: { ma_lo: 'CN-A' } }, h1: hit('nha', 0, 0), kho }],
+    ['không trúng gì', { f1: null, h1: null, kho }],
+  ];
+  for (const [ten, v] of ca) assert.deepEqual(viecChon({ ...v, chiChonLo: true }), { kieu: 'tiep' }, ten);
+  // không truyền chiChonLo: hành vi cũ giữ nguyên
+  assert.deepEqual(viecChon({ f1: null, h1: hit('den', 1, 1), kho, chiChonLo: false }), { kieu: 'tai-san', muc: DEN });
+});
+
+test('nhaThuocLo: chỉ đối tượng nhà có ma_lo mới dẫn tới lô khi chỉ chọn lô', () => {
+  assert.equal(nhaThuocLo({ cls: 'nha', row: { ma_lo: 'CN-A' } }), 'CN-A');
+  assert.equal(nhaThuocLo({ cls: 'nha', row: { ma_lo: '' } }), null);
+  assert.equal(nhaThuocLo({ cls: 'ha_tang', row: { ma_lo: 'CN-A' } }), null);
+  assert.equal(nhaThuocLo({ cls: 'cong_trinh', row: { ma_cho_dat: 'ct-1' } }), null);
+  assert.equal(nhaThuocLo({ cls: 'lo', row: { ma_lo: 'CN-A' } }), null); // lô đi đường tia lô riêng
+  assert.equal(nhaThuocLo(null), null);
 });

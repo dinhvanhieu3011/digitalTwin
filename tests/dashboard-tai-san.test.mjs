@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KHONG_KPI, thongKeTaiSan, cayDanhMuc, dsSapHan, dsMoiLap, ngayVN } from '../src/xem/dashboard/tai-san.js';
+import { KHONG_KPI, THU_TU_BO_MON, thongKeTaiSan, cayDanhMuc, boMonHienTheoCheDo, boMonChonHieuLuc, demBoMon, nhanNutBoMon, dsSapHan, dsMoiLap, ngayVN } from '../src/xem/dashboard/tai-san.js';
 
 const HOM_NAY = '2026-12-15';
 const M = (k, o) => ({ k, b: 'cap-nuoc', l: 'van', t: 'Van', kl: 'IfcValve', v: [1, 2, 3], s: 'da-lam', ...o });
@@ -111,4 +111,46 @@ test('dsSapHan / dsMoiLap: n = Infinity trả đủ danh sách (để đếm t�
   assert.equal(dsSapHan(nhieu, HOM_NAY).length, 50);
   assert.equal(dsSapHan(nhieu, HOM_NAY, Infinity).length, 80);
   assert.equal(dsMoiLap(nhieu, Infinity).length, 80);
+});
+
+test('boMonHienTheoCheDo: Ngầm chỉ giữ 7 bộ môn hạ tầng + chiếu sáng; chế độ khác đủ 11 nhóm', () => {
+  assert.deepEqual(boMonHienTheoCheDo('ngam'), ['thoat-mua', 'cap-nuoc', 'tai-su-dung', 'thoat-thai', 'dien-trung-the', 'dien-ha-the', 'thong-tin', 'chieu-sang']);
+  for (const cd of ['3d', '2d', 'mat-cat', undefined, null, 'xyz']) assert.deepEqual(boMonHienTheoCheDo(cd), [...THU_TU_BO_MON], String(cd));
+  assert.equal(THU_TU_BO_MON.length, 11);
+});
+
+test('cayDanhMuc: ở Ngầm bỏ cây xanh / kênh hồ / công trình; chế độ khác giữ', () => {
+  const ngam = cayDanhMuc(DS, { boMon: null, trangThai: 'tat-ca', cheDoNhin: 'ngam' });
+  assert.deepEqual(ngam.map((n) => n.b), ['thoat-mua', 'cap-nuoc', 'dien-trung-the', 'chieu-sang']);
+  assert.equal(cayDanhMuc(DS, { boMon: null, trangThai: 'tat-ca', cheDoNhin: '3d' }).length, 6);
+  assert.equal(cayDanhMuc(DS, { boMon: null, trangThai: 'tat-ca' }).length, 6); // không truyền chế độ = như 3D
+});
+
+test('boMonChonHieuLuc: bỏ bộ môn bị ẩn ở Ngầm; Set rỗng sau khi bỏ = tất cả (không mất lựa chọn gốc)', () => {
+  const goc = new Set(['cay-xanh', 'cap-nuoc']);
+  assert.deepEqual([...boMonChonHieuLuc(goc, 'ngam')], ['cap-nuoc']);
+  assert.deepEqual([...boMonChonHieuLuc(goc, '3d')], ['cay-xanh', 'cap-nuoc']);
+  assert.equal(boMonChonHieuLuc(new Set(['cay-xanh']), 'ngam').size, 0); // chỉ chọn nhóm bị ẩn → như chưa chọn
+  assert.equal(goc.size, 2); // không sửa Set gốc
+  assert.equal(boMonChonHieuLuc(null, 'ngam').size, 0);
+  // cayDanhMuc: chọn 'cay-xanh' ở Ngầm → bỏ qua lựa chọn → đủ 4 nhóm hạ tầng
+  const c = cayDanhMuc(DS, { boMon: new Set(['cay-xanh']), trangThai: 'tat-ca', cheDoNhin: 'ngam' });
+  assert.deepEqual(c.map((n) => n.b), ['thoat-mua', 'cap-nuoc', 'dien-trung-the', 'chieu-sang']);
+});
+
+test('demBoMon: số mục theo bộ môn (mọi trạng thái), chỉ các nhóm đang hiện', () => {
+  const d = demBoMon(DS, '3d');
+  assert.deepEqual(Object.keys(d), [...THU_TU_BO_MON]);
+  assert.equal(d['cap-nuoc'], 4);
+  assert.equal(d['cay-xanh'], 2);
+  assert.equal(d['mat-nuoc'], 0);
+  assert.deepEqual(Object.keys(demBoMon(DS, 'ngam')), boMonHienTheoCheDo('ngam'));
+  assert.deepEqual(demBoMon(null, '3d')['cap-nuoc'], 0);
+});
+
+test('nhanNutBoMon: Tất cả bộ môn / tên / "n bộ môn"', () => {
+  assert.equal(nhanNutBoMon(new Set()), 'Tất cả bộ môn');
+  assert.equal(nhanNutBoMon(null), 'Tất cả bộ môn');
+  assert.equal(nhanNutBoMon(new Set(['cap-nuoc'])), 'Cấp nước');
+  assert.equal(nhanNutBoMon(new Set(['cap-nuoc', 'cay-xanh'])), '2 bộ môn');
 });

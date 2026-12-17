@@ -18,9 +18,9 @@ const GIU = ['opacity', 'transparent', 'depthWrite', 'blending', 'blendSrc', 'bl
 
 /**
  * deps: stage, makeTiles(lop) → TilesRenderer (đã gắn vào cảnh), mats (makeMats), cauNoi, tiles (xem.tiles: lớp → renderer; ngam.js
- * thêm / xoá khoá của lớp mình), imagery (createImagery, tuỳ chọn), coLop(lop) → bản dựng có lớp đó và chưa bị tắt, datNha(hien).
+ * thêm / xoá khoá của lớp mình), imagery (createImagery, tuỳ chọn), coLop(lop) → bản dựng có lớp đó và chưa bị tắt, datNha(hien), datCay(hien).
  */
-export function taoNgam({ stage, makeTiles, mats, cauNoi, tiles, imagery = null, coLop = () => true, datNha = null }) {
+export function taoNgam({ stage, makeTiles, mats, cauNoi, tiles, imagery = null, coLop = () => true, datNha = null, datCay = null }) {
   const lops = new Set();      // lớp do ngam.js nạp (có thể đã bị degrade → tiles[lop] null)
   const goc = new WeakMap();   // vật liệu → giá trị gốc (chỉ khi đang bị đổi)
   let mo = 1;
@@ -85,9 +85,10 @@ export function taoNgam({ stage, makeTiles, mats, cauNoi, tiles, imagery = null,
 
   imagery?.group.addEventListener('childadded', ({ child }) => { if (mo < 1 && child.isMesh) apVatLieu(child.material, true); });
 
-  /** Độ đục mặt đất (1 = như gốc) + nhà hiện / ẩn. */
-  function apDungMatDat(moMoi, hienNha = true) {
+  /** Độ đục mặt đất (1 = như gốc) + nhà, cây hiện / ẩn. */
+  function apDungMatDat(moMoi, hienNha = true, hienCay = true) {
     datNha?.(!!hienNha);
+    datCay?.(!!hienCay);
     const v = Number.isFinite(moMoi) ? Math.min(1, Math.max(0, moMoi)) : 1;
     if (v === mo) return;
     mo = v;

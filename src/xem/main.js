@@ -24,14 +24,14 @@ import { makeMats, adoptScene, boDangKyCay, ganMoiTruong, openMask } from './ado
 import { featureOf, boundaryEdges, featureTriangles } from './features.js';
 import { taoLo3d, bayToi } from './lo-3d.js';
 import { chonNhanHien, nhanTaiDiem, taoLopNhan, uocRongNhan } from './nhan.js';
-import { phanLoaiNha } from './nha.js';
+import { phanLoaiNha, laVatLieuCay } from './nha.js';
 import { bboxOfVung, areaRingOf, radiusOf } from './vung.js';
 import { taoCauNoi } from './dashboard/cau-noi.js';
 import { CHE_DO_NHIN, BO_MON, cauHinhCanh, phaiBoChon } from './che-do-nhin.js';
 import { taoNgam } from './ngam.js';
 import { taoMatCat, viecBamMatCat } from './mat-cat.js';
 import { taoKhoTaiSan, khoaCua, bimCua, cacVanh, diemBay, laNgam, cocNgam, nhanSau, lopNgamCua, ketNoi } from './tai-san.js';
-import { viecChon } from './chon-tai-san.js';
+import { viecChon, nhaThuocLo } from './chon-tai-san.js';
 import { docPhanHe } from './dashboard/logic.js';
 import { chonKhung, KHUNG, kichThuocKhung } from './dashboard/khung.js';
 import { BO_TRI, cheDuoiCanh } from './dashboard/bo-tri.js';
@@ -233,6 +233,7 @@ function makeTiles(lop, { metadata = true } = {}) {
     adoptScene(scene, mats, { tongMau: true, soCay: stage.soCay }); // tông màu giống ảnh thật (tong-mau.js), trước khi ngam.js nhớ giá trị gốc; bóng cây theo tầm nhìn
     ngam?.nhanTile(scene); // mặt đất nạp khi đang ở chế độ Ngầm: nhận độ mờ hiện hành
     if (lop === 'tat-ca' && !lopHieuLuc().nha) apDungNha(scene, false); // tile nạp sau khi đã tắt Nhà xưởng (hoặc đang ở Ngầm)
+    if (lop === 'tat-ca' && !cayTheoCheDo) apDungCay(scene, false); // tile nạp khi đang ở Ngầm: ẩn cây
     if (lop === 'lo') { adoptLots(scene); lo3d?.themTile(scene); }
   });
   t.addEventListener('dispose-model', ({ scene }) => {
@@ -253,6 +254,7 @@ function makeTiles(lop, { metadata = true } = {}) {
   if (lop === 'tat-ca') {
     t.addEventListener('tile-visibility-change', ({ scene, visible }) => {
       if (visible && !lopHieuLuc().nha) apDungNha(scene, false); // tile đệm quay lại vùng nhìn khi Nhà xưởng đang tắt
+      if (visible && !cayTheoCheDo) apDungCay(scene, false); // ... và khi đang ở Ngầm (cây ẩn)
       if (!visible || xem.firstBuildingFrame != null) return;
       let has = false;
       scene.traverse(o => { if (o.material === mats.nha) has = true; });
@@ -326,6 +328,14 @@ xem.laNha = laNha; // cho kiểm thử trình duyệt: mesh → có phải nhà
 function apDungNha(scene, hien) {
   scene.traverse(o => { if (o.isMesh && laNha(o)) o.visible = hien; });
 }
+// Cây (tán + thân, ước tính lẫn IFC: mesh dùng vật liệu `cay`) ẩn ở chế độ Ngầm — cùng khuôn với nhà: ẩn từng mesh (ẩn thì không bấm
+// được: pick bỏ mesh visible === false), áp lại khi tile nạp / quay lại từ bộ nhớ đệm, trả lại mọi tile đã nạp khi rời Ngầm.
+let cayTheoCheDo = true; // false ở chế độ nhìn ẩn cây (Ngầm): ngam.apDungMatDat → datCay
+function apDungCay(scene, hien) {
+  const nhaTat = !lopHieuLuc().nha; // mesh vừa là cây vừa bị xếp là nhà (nếu có) không được lộ ra khi lớp Nhà xưởng đang tắt
+  scene.traverse(o => { if (o.isMesh && laVatLieuCay(o.material?.name)) o.visible = hien && !(nhaTat && laNha(o)); });
+}
+xem.laCay = o => !!o?.isMesh && laVatLieuCay(o.material?.name); // cho kiểm thử trình duyệt: mesh → có phải cây
 function apDungLop() {
   if (!dashboardSanSang) return;
   const w = lopHieuLuc();
@@ -360,7 +370,7 @@ function apDungCheDoNhin() {
   matCat?.dongBo(cd, t); // rời Mặt cắt: bỏ mặt phẳng cắt, vạch, matCat; bộ môn / Quy hoạch đổi: tính lại trắc dọc
   // vào 2D: đổi camera trước (nhớ hướng, độ nghiêng); ra: đặt giới hạn nghiêng trước để camera phối cảnh trả về đã kẹp
   if (k.trucGiao) { stage.setTopDown(true); stage.setTiltLimit(k.gocNghiengToiDa); } else { stage.setTiltLimit(k.gocNghiengToiDa); stage.setTopDown(false); }
-  ngam.apDungMatDat(k.matDatMo, k.hienNha);
+  ngam.apDungMatDat(k.matDatMo, k.hienNha, k.hienCay);
   stage.setBong(k.bong);
   // lớp của đối tượng hạ tầng đang chọn vừa bị gỡ → bỏ chọn nó (theo doiTuongChon của cầu nối, không đụng lô đang chọn)
   if (phaiBoChon(cauNoi.get().doiTuongChon, ngam.lopDangCo())) boChonDoiTuong();
@@ -910,14 +920,30 @@ function pick(clientX, clientY) {
     if (viec === 'chon') { if (n) chonHaTang(n.hit, n.f, n.lop); else chonHaTang(h1, f1, 'tat-ca'); } else if (viec === 'diem') datDiemCat(ray, h1, h2);
     return;
   }
-  if (n && cauHinhCanh(cauNoi.get().cheDoNhin).hienNgam) { chonHaTang(n.hit, n.f, n.lop); return; }
+  // màn Đất đai & Quy hoạch: chỉ bấm chọn được LÔ (nhà → lô của nó, công trình / cột đèn / cây / đường... → lô nằm dưới điểm bấm); hạ tầng, tài sản bỏ qua
+  const chiLo = cauNoi.get().phanHe === 'dat-dai';
+  if (n && !chiLo && cauHinhCanh(cauNoi.get().cheDoNhin).hienNgam) { chonHaTang(n.hit, n.f, n.lop); return; }
   // thiết bị nổi (lớp thiet-bi trong tat-ca): mọi chế độ; cột đèn, cây, kênh / hồ, công trình lớn của lô có hồ sơ tài sản
-  const viec = viecChon({ f1, h1: h1 ? { vatLieu: h1.object.material?.name, diem: xyCua(h1) } : null, kho: khoTaiSan });
+  const viec = viecChon({ f1, h1: h1 ? { vatLieu: h1.object.material?.name, diem: xyCua(h1) } : null, kho: khoTaiSan, chiChonLo: chiLo });
   if (viec.kieu === 'ha-tang') { chonHaTang(h1, f1, 'tat-ca'); return; }
   // thiết bị quy hoạch (qh-thiet-bi) nạp ở mọi chế độ khi bật Quy hoạch: chọn được nếu không bị nhà / công trình che
-  if (n && !f1 && (!h1 || n.hit.distance <= h1.distance + 1)) { chonHaTang(n.hit, n.f, n.lop); return; }
+  if (!chiLo && n && !f1 && (!h1 || n.hit.distance <= h1.distance + 1)) { chonHaTang(n.hit, n.f, n.lop); return; }
   if (viec.kieu === 'tai-san') { chonTaiSanMuc(viec.muc, h1); return; }
   if (viec.kieu === 'bo-qua') { boChon(); return; }
+  if (chiLo) { // nhà có mã lô → lô đó (giữ phân hệ); còn lại: tia thẳng đứng từ điểm trúng xuống mặt lô, không trúng gì → tia gốc
+    const ma = nhaThuocLo(f1);
+    if (ma) { xem.picked = f1; cauNoi.lenh.chonLo(ma); cauNoi.set({ phanHe: 'dat-dai', doiTuongChon: null }); return; }
+    const tiaXuong = h1 && lo ? new THREE.Raycaster(h1.point.clone().setY(h1.point.y + 1000), new THREE.Vector3(0, -1, 0)) : ray;
+    const g2 = lo ? tiaXuong.intersectObject(lo.group, true).find(conLai) : null, g = featureOf(g2);
+    if (g && g.cls === 'lo') {
+      xem.picked = g;
+      hiliteMesh(g2.object, g.id);
+      cauNoi.set({ loChon: { ma: g.row.ma_lo, hang: g.row }, phanHe: 'dat-dai', doiTuongChon: null });
+      return;
+    }
+    boChon();
+    return;
+  }
   if (f1 && f1.cls !== 'lo') {
     xem.picked = f1;
     const ma = f1.row?.ma_lo; // nhà có ma_lo; công trình chỉ có ma_cho_dat → bỏ chọn lô, giữ phân hệ
@@ -1198,6 +1224,7 @@ async function load() {
   ngam = taoNgam({
     stage, makeTiles, mats, cauNoi, tiles: xem.tiles, imagery, coLop: layerOk,
     datNha(hien) { if (nhaTheoCheDo !== hien) { nhaTheoCheDo = hien; apDungLop(); } },
+    datCay(hien) { if (cayTheoCheDo !== hien) { cayTheoCheDo = hien; xem.tiles['tat-ca']?.forEachLoadedModel(sc => apDungCay(sc, hien)); } },
   });
   xem.ngam = ngam;
   matCat = taoMatCat({ stage, cauNoi, layMang: ma => getJson(`${base}/mang/${encodeURIComponent(ma)}.json`), caoDoGoc });
