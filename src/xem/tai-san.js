@@ -3,6 +3,7 @@
 import { BO_MON, TEN_LOAI, hangDoiTuong } from './che-do-nhin.js';
 import { fmtSo } from './dashboard/logic.js';
 import { pointInRing } from '../geo.js';
+import { nhomQuanTrac } from './quan-trac-nuoc-thai.js';
 
 /** Nhãn bộ môn của hồ sơ tài sản (7 bộ môn hạ tầng + chiếu sáng, cây xanh, kênh / hồ, công trình hạ tầng). */
 export const NHAN_BO_MON_TS = Object.freeze({
@@ -344,9 +345,10 @@ const them = (dong, nhan, gt) => { if (gt != null && gt !== '') dong.push([nhan,
 /**
  * Nội dung thẻ thông tin. `xy` (tuỳ chọn) = toạ độ cục bộ điểm bấm, dùng khi mục không phải điểm (tuyến, lô, mặt nước). `ketNoi`
  * (tuỳ chọn, Muc[] của ketNoi) → nhóm "Kết nối": dòng [tên loại, 'tên · mã ngắn'], `khoa` song song từng dòng (bấm → bay tới).
+ * `quanTrac` (tuỳ chọn, nội dung quan-trac-nuoc-thai.json) → lô công năng xlnt có trạm trong đó: thêm hai nhóm quan trắc nước thải cuối thẻ.
  * → { tieuDe, phu, nhom: [{ ten, nguon, minhHoa, dong: [[nhãn, giá trị]], khoa? }] }; giá trị thiếu → bỏ dòng.
  */
-export function noiDungThe({ muc, chiTiet, row, lonLat, nguonTep, xy, ketNoi: dsNoi } = {}) {
+export function noiDungThe({ muc, chiTiet, row, lonLat, nguonTep, xy, ketNoi: dsNoi, quanTrac } = {}) {
   if (!muc) {
     const h = hangDoiTuong(row);
     return { tieuDe: h.tieuDe, phu: null, nhom: [{ ten: 'Thông số', nguon: null, minhHoa: false, dong: h.dong }] };
@@ -451,5 +453,6 @@ export function noiDungThe({ muc, chiTiet, row, lonLat, nguonTep, xy, ketNoi: ds
     });
   }
   if (bt.length) nhom.push({ ten: 'Lắp đặt & bảo trì', nguon: 'minh hoạ', minhHoa: true, dong: bt });
+  if (quanTrac) nhom.push(...nhomQuanTrac(muc, quanTrac));
   return { tieuDe, phu, nhom };
 }

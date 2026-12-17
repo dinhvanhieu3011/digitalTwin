@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { noiDungThe } from '../../tai-san.js';
+import { layDuLieu } from '../du-lieu.js';
 import { dongPset, ktHienThi } from '../../bim/bim-logic.js';
 
 const NGAY_RE = /^\d{2}\/\d{2}\/\d{4}$/; // dòng lịch sử bảo trì của noiDungThe: [ngày, việc]
@@ -108,7 +109,7 @@ export default function KhungBim({ cauNoi, k }) {
   const batTuXoay = () => { const b = !tuXoay; setTuXoay(b); xem()?.datTuXoay(b); };
 
   const the = ho
-    ? noiDungThe({ muc: ho.muc, chiTiet: ho.chiTiet, row: cauNoi.get().doiTuongChon?.row, lonLat: ho.lonLat, nguonTep: ho.nguonTep, xy: cauNoi.get().doiTuongChon?.xy })
+    ? noiDungThe({ muc: ho.muc, chiTiet: ho.chiTiet, row: cauNoi.get().doiTuongChon?.row, lonLat: ho.lonLat, nguonTep: ho.nguonTep, xy: cauNoi.get().doiTuongChon?.xy, quanTrac: layDuLieu('quan-trac-nuoc-thai') })
     : null;
   const pset = dongPset(ho?.chiTiet?.thongSo?.pset);
   const nguonIfc = ho?.nguonTep ? `IFC · ${ho.nguonTep}` : 'IFC';

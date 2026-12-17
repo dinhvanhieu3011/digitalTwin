@@ -18,10 +18,10 @@
   {
     "nhan": "Xử lý nước thải",
     "giaTri": 7850,
-    "donVi": "/ 12.000 m³",
-    "phu": "65% công suất",
+    "donVi": "/ 16.000 m³/ngày",
+    "phu": "49% công suất · theo amatavn.com",
     "mucDo": null,
-    "thanh": 0.65
+    "thanh": 0.49
   },
   {
     "nhan": "Doanh thu Q4 (lũy kế)",

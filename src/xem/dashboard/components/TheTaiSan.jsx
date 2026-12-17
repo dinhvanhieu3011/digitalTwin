@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import Panel from './Panel.jsx';
 import { BO_MON } from '../../che-do-nhin.js';
 import { khoaCua, bimCua, noiDungThe, laNgam } from '../../tai-san.js';
+import { layDuLieu } from '../du-lieu.js';
 
 const MAU_BO_MON = {
   ...Object.fromEntries(BO_MON.map((b) => [b.ma, b.mau])),
@@ -30,7 +31,7 @@ export default function TheTaiSan({ cauNoi, doiTuongChon, cheDoNhin = '3d', kieu
   const dangTai = !!k && kq?.k !== k;
   const hs = !dangTai && k ? kq.hs : null;
   const the = hs
-    ? noiDungThe({ muc: hs.muc, chiTiet: hs.chiTiet, row: doiTuongChon.row, lonLat: hs.lonLat, nguonTep: hs.nguonTep, xy, ketNoi: hs.ketNoi })
+    ? noiDungThe({ muc: hs.muc, chiTiet: hs.chiTiet, row: doiTuongChon.row, lonLat: hs.lonLat, nguonTep: hs.nguonTep, xy, ketNoi: hs.ketNoi, quanTrac: layDuLieu('quan-trac-nuoc-thai') })
     : noiDungThe({ muc: null, row: doiTuongChon.row });
   const bim = hs ? hs.bim : bimCua(null);
   const mau = MAU_BO_MON[hs?.muc?.b ?? doiTuongChon.row?.bo_mon] ?? '#8E949C';

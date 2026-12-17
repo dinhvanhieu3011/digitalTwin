@@ -8,6 +8,7 @@ import datDaiKpi from './du-lieu/dat-dai-kpi.json' with { type: 'json' };
 import quyDat from './du-lieu/quy-dat.json' with { type: 'json' };
 import thongTinLoJson from './du-lieu/thong-tin-lo.json' with { type: 'json' };
 import loTrong from './du-lieu/lo-trong.json' with { type: 'json' };
+import quanTracNuocThai from './du-lieu/quan-trac-nuoc-thai.json' with { type: 'json' };
 
 const KHO = {
   'du-an': duAn,
@@ -19,6 +20,7 @@ const KHO = {
   'quy-dat': quyDat,
   'thong-tin-lo': thongTinLoJson,
   'lo-trong': loTrong,
+  'quan-trac-nuoc-thai': quanTracNuocThai,
 };
 
 export const DS_DU_LIEU = Object.keys(KHO);

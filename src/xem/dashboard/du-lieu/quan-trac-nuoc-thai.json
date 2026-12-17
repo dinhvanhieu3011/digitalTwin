@@ -1,0 +1,22 @@
+{
+  "nguon": {
+    "ten": "amatavn.com",
+    "url": "https://amatavn.com/vi/industrial-parks/amata-city-ha-long-industrial-park/",
+    "ngayDoc": "2026-12-17"
+  },
+  "thong": {
+    "congSuatToanKcm3Ngay": 16000,
+    "tyLeNuocThaiTrenNuocCap": 0.8
+  },
+  "tram": {
+    "HT-04": { "ten": "Trạm xử lý nước thải số 1" },
+    "HT-01": { "ten": "Trạm xử lý nước thải số 2" }
+  },
+  "chiTieu": [
+    { "ma": "ph", "nhan": "pH", "donVi": "", "khoang": [6.9, 7.6], "soLe": 2, "soLeNguong": 1, "nguong": { "min": 6, "max": 9 } },
+    { "ma": "cod", "nhan": "COD", "donVi": "mg/L", "khoang": [36, 62], "soLe": 0, "nguong": { "max": 75 } },
+    { "ma": "tss", "nhan": "TSS", "donVi": "mg/L", "khoang": [14, 34], "soLe": 0, "nguong": { "max": 50 } },
+    { "ma": "nh4", "nhan": "NH4+", "donVi": "mg/L", "khoang": [2.0, 6.5], "soLe": 1, "nguong": { "max": 10 } },
+    { "ma": "luuLuong", "nhan": "Lưu lượng", "donVi": "m³/h", "khoang": [300, 360], "soLe": 0, "nguong": { "max": 450 } }
+  ]
+}
