@@ -34,7 +34,7 @@ import { taoKhoTaiSan, khoaCua, bimCua, cacVanh, diemBay, laNgam, cocNgam, nhanS
 import { viecChon } from './chon-tai-san.js';
 import { docPhanHe } from './dashboard/logic.js';
 import { chonKhung, KHUNG, tyLeKhung } from './dashboard/khung.js';
-import { BO_TRI } from './dashboard/bo-tri.js';
+import { BO_TRI, cheDuoiCanh } from './dashboard/bo-tri.js';
 import { laCham, dongMoiNgan } from './dashboard/ngan.js';
 import { layDuLieu } from './dashboard/du-lieu.js';
 import { moDashboard } from './dashboard/index.jsx';
@@ -124,12 +124,14 @@ let vungCanh = null;
 function datVungCanh() {
   const ma = cauNoi.get().khung, K = KHUNG[ma];
   const B = BO_TRI['tong-quan'][ma];
-  if (!K || K.kieu !== 'bang-doc' || !B?.the) { vungCanh = null; stage?.setLechTam(0); host.style.removeProperty('--xm-che-duoi'); return; }
+  // dòng ghi nguồn ảnh vệ tinh / phiên bản (.xm-credits) nằm trên phần Dashboard che cố định: tấm thẻ (k820), dải dưới gập (k1180)
+  const che = Math.round(cheDuoiCanh(ma, innerWidth, innerHeight));
+  if (che > 0) host.style.setProperty('--xm-che-duoi', `${che}px`); else host.style.removeProperty('--xm-che-duoi');
+  if (!K || K.kieu !== 'bang-doc' || !B?.the) { vungCanh = null; stage?.setLechTam(0); return; }
   const s = tyLeKhung(ma, innerWidth, innerHeight), dinh = innerHeight / 2 - (K.h / 2) * s;
   const theY = K.h - B.the.bottom - B.the.height;
   vungCanh = [dinh + 56 * s, dinh + theY * s];
   stage?.setLechTam(innerHeight / 2 - (vungCanh[0] + vungCanh[1]) / 2);
-  host.style.setProperty('--xm-che-duoi', `${Math.round(innerHeight - vungCanh[1])}px`); // dòng ghi nguồn nền / phiên bản nằm trên tấm thẻ
 }
 window.addEventListener('resize', doiKhung);
 window.addEventListener('orientationchange', doiKhung);

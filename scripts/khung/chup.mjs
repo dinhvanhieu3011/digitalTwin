@@ -1,7 +1,7 @@
 // Ảnh duyệt Dashboard nhiều khung: 3 màn × 5 cỡ cửa sổ → tests/out/khung/<màn>-<rộng>x<cao>.png + tests/out/khung.html (lưới ảnh, chú thích).
 // Mỗi ảnh có một cột đèn đang chọn (thẻ tài sản hiện: thẻ nổi ở kiểu rộng, ngăn phải ở bảng ngang, tab "Thông tin" ở bảng dọc), camera bay tới
 // cột đèn rồi lùi ra nhìn nghiêng. Máy chủ tạm cổng ngẫu nhiên; cần dist/ (npm run build) và data/. GPU thật (Chromium có cửa sổ).
-//   node scripts/khung/chup.mjs [--swiftshader]
+//   node scripts/khung/chup.mjs [--swiftshader] [--co 1180x820,820x1180]   (--co: chỉ chụp lại các cỡ này; khung.html dựng từ mọi ảnh đang có)
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
@@ -19,6 +19,8 @@ const OUT = 'tests/out/khung';
 fs.mkdirSync(OUT, { recursive: true });
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 const SW = process.argv.includes('--swiftshader');
+const iCo = process.argv.indexOf('--co');
+const CHI = iCo > 0 ? new Set(process.argv[iCo + 1].split(',')) : null;
 
 const s = createServer({ dataRoot: 'data', distRoot: 'dist', log: () => {} });
 await new Promise((r) => s.listen(0, '127.0.0.1', r));
@@ -30,7 +32,7 @@ try {
   b = await chromium.launch(SW
     ? { args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }
     : { headless: false, args: ['--ignore-gpu-blocklist', '--window-size=2560,1300'] });
-  for (const c of CO) {
+  for (const c of CO.filter((c) => !CHI || CHI.has(`${c.w}x${c.h}`))) {
     for (const [man, tenMan] of MAN) {
       const ctx = await b.newContext({ viewport: { width: c.w, height: c.h }, deviceScaleFactor: 1, hasTouch: !!c.cham });
       const page = await ctx.newPage();
@@ -81,6 +83,11 @@ try {
   await new Promise((r) => s.close(r));
 }
 
+// ảnh của cỡ không chụp lại lần này: giữ ảnh cũ trên đĩa (chú thích chỉ còn khung)
+for (const c of CO) for (const [man, tenMan] of MAN) {
+  const tep = `${man}-${c.w}x${c.h}.png`;
+  if (!ketQua.some((r) => r.tep === tep) && fs.existsSync(path.join(OUT, tep))) ketQua.push({ c, man, tenMan, tep, tt: { khung: c.k } });
+}
 const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
 const hang = CO.map((c) => `<section><h2>${esc(c.w)}×${esc(c.h)} → <code>${c.k}</code> · ${esc(c.ten)}</h2><div class="luoi${c.h > c.w ? ' doc' : ''}">${
   ketQua.filter((r) => r.c === c).map((r) => `<figure><a href="khung/${r.tep}"><img src="khung/${r.tep}" alt="${esc(r.tenMan)} ${c.w}×${c.h}" loading="lazy"></a><figcaption>${esc(r.tenMan)} — khung ${esc(r.tt.khung)}${r.tt.tab ? `, tab "${esc(r.tt.tab)}"` : ''}${r.tt.ngan ? ', ngăn phải mở' : ''}</figcaption></figure>`).join('')

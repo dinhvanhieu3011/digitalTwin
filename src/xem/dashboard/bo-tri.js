@@ -129,6 +129,18 @@ export function hopCua(st, khung) {
 }
 
 /**
+ * Phần dưới cảnh bị Dashboard che cố định (px cửa sổ, cửa sổ w × h, khung `ma` co giãn giữa cửa sổ): bảng dọc → từ đỉnh tấm thẻ mở;
+ * bảng ngang → từ đỉnh dải dưới gập (thanh 44 px luôn có); kiểu rộng → 0. main.js dùng để nâng dòng ghi nguồn ảnh vệ tinh / phiên bản.
+ */
+export function cheDuoiCanh(ma, w, h) {
+  const K = KHUNG[ma], B = BO_TRI['tong-quan'][ma];
+  const hop = K?.kieu === 'bang-doc' ? B?.the : K?.kieu === 'bang-ngang' ? B?.duoiGap : null;
+  if (!hop) return 0;
+  const s = Math.min(w / K.w, h / K.h), dinh = h / 2 - (K.h / 2) * s;
+  return h - (dinh + hopCua(hop, ma).y0 * s);
+}
+
+/**
  * Hộp dải dưới khung bảng ngang: gập → `duoiGap`; mở → `duoi`, hẹp lại tránh ngăn kéo đang mở (ngăn trái / phải cùng chiều cao với
  * phần trên của dải mở) để danh sách / biểu đồ không bị che.
  */

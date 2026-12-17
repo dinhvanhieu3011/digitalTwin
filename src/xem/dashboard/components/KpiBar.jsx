@@ -1,13 +1,28 @@
+import { useEffect, useRef } from 'react';
 import Icon from './Icon.jsx';
-import { fmtSo, MUC_DO } from '../logic.js';
+import { fmtSo, MUC_DO, doiLanNgang } from '../logic.js';
 
 const kep = (v) => Math.max(0, Math.min(1, v));
 
 /**
  * Thanh KPI ngang: khối tiêu đề phân hệ + các chỉ số (giá trị lớn, đơn vị, dòng phụ, thanh tiến độ 3 px). `phai` là vùng bên phải.
- * Các ô nằm trong dải `.db-kpi__ds`: thanh hẹp (khung nhỏ) → dải cuộn ngang, khối tiêu đề luôn thấy.
+ * Các ô nằm trong dải `.db-kpi__ds`: thanh hẹp (khung nhỏ) → dải cuộn ngang, khối tiêu đề luôn thấy. Thanh cuộn của dải ẩn (k1920 / k1440)
+ * → lăn chuột dọc trên dải cuộn ngang (logic.js doiLanNgang; chỉ khi dải tràn, lăn dọc trội; bàn di / vuốt / Shift + lăn như thường).
  */
 export default function KpiBar({ icon, tieuDe, phu, items = [], phai, className = '', style }) {
+  const ds = useRef(null);
+  useEffect(() => {
+    const e = ds.current;
+    if (!e) return undefined;
+    const lan = (ev) => {
+      const x = doiLanNgang(e, ev);
+      if (x == null) return;
+      ev.preventDefault();
+      e.scrollLeft = x;
+    };
+    e.addEventListener('wheel', lan, { passive: false }); // passive: false → chặn được cuộn trang khi đã đổi sang cuộn ngang
+    return () => e.removeEventListener('wheel', lan);
+  }, []);
   return (
     <section className={`db-kpi${className ? ` ${className}` : ''}`} style={style} aria-label="Tiêu đề phân hệ và chỉ số">
       <div className="db-kpi__dau">
@@ -17,7 +32,7 @@ export default function KpiBar({ icon, tieuDe, phu, items = [], phai, className 
           {phu ? <span className="db-kpi__ph">{phu}</span> : null}
         </div>
       </div>
-      <div className="db-kpi__ds">
+      <div className="db-kpi__ds" ref={ds}>
         {items.map((k, i) => {
           const mau = MUC_DO[k.mucDo];
           return (

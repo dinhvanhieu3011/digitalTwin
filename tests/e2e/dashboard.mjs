@@ -1360,13 +1360,14 @@ try {
      * tràn khung, chồng nhau (trừ nút chế độ nhìn đặt trên thanh chỉ số — có chủ đích); khung bảng: nút < 36 px thiết kế (trừ công tắc
      * 26×14 có vùng chạm nới bằng ::after).
      */
-    const doHop = pg => pg.evaluate(() => {
+    const doHop = (pg, can = []) => pg.evaluate(can => {
       const k = document.querySelector('#dashboard .db-khung');
       const kr = k.getBoundingClientRect(), s = kr.width / k.offsetWidth, W = k.offsetWidth, H = k.offsetHeight;
       const hop = r => ({ x0: (r.left - kr.left) / s, y0: (r.top - kr.top) / s, x1: (r.right - kr.left) / s, y1: (r.bottom - kr.top) / s });
       const ds = [...k.children].filter(e => !e.matches('.db-minh-hoa, .db-bim') && !e.closest('[hidden]'))
-        .map(e => ({ ten: e.classList[0] + (e.classList[1] ? '.' + e.classList[1] : ''), ...hop(e.getBoundingClientRect()) }))
+        .map(e => ({ e, ten: [...e.classList].join('.'), ...hop(e.getBoundingClientRect()) }))
         .filter(d => d.x1 - d.x0 > 0.5 && d.y1 - d.y0 > 0.5);
+      const thieu = can.filter(sel => !ds.some(d => d.e.matches(sel))); // khối phải có (hiện, có hộp) ở khung / màn / trạng thái này
       const loi = [];
       for (const d of ds) if (d.x0 < -0.5 || d.y0 < -0.5 || d.x1 > W + 0.5 || d.y1 > H + 0.5) loi.push(`tràn: ${d.ten} [${[d.x0, d.y0, d.x1, d.y1].map(Math.round)}]`);
       const duoc = (a, b) => (a.ten.startsWith('db-cdn') && b.ten.startsWith('db-kpi')) || (b.ten.startsWith('db-cdn') && a.ten.startsWith('db-kpi'));
@@ -1381,11 +1382,32 @@ try {
         if (r.width < 1 || r.height < 1) continue;
         if (r.height / s < 35.5) nho.push(`${(e.className || e.textContent).slice(0, 28)} ${Math.round(r.width / s)}×${Math.round(r.height / s)}`);
       }
-      return { ma: window.xem.cauNoi.get().khung, s: +s.toFixed(3), ten: ds.map(d => d.ten), loi, nho: [...new Set(nho)] };
-    });
-    const kiemHop = async (pg, nhan) => {
-      const h = await doHop(pg);
+      return { ma: window.xem.cauNoi.get().khung, s: +s.toFixed(3), ten: ds.map(d => d.ten), loi, nho: [...new Set(nho)], thieu };
+    }, can);
+    /**
+     * Khối (con trực tiếp của .db-khung) phải hiện theo kiểu khung × màn × trạng thái: một panel ngừng dựng ở khung nào thì Q hỏng.
+     * tt: 'trong' | 'mo-het' (bảng ngang: hai ngăn + dải mở) | 'tab' (bảng dọc) | 'chon' | 'mat-cat' | 'mat-cat-dai' (bảng ngang: + dải mở).
+     */
+    const KHOI_RONG = {
+      'tong-quan': ['.db-tq-trai', '.db-lopds', '.db-cbl'], 'dat-dai': ['.db-dd-trai', '.db-li', '.db-ln'], 'tai-san': ['.db-ts-cay', '.db-bt'],
+    };
+    const DUOI_RONG = { 'tong-quan': '.db-tl', 'dat-dai': '.db-lg' };
+    const canCo = (kieu, man, tt) => {
+      const chon = tt === 'chon' || tt.startsWith('mat-cat'), cat = tt.startsWith('mat-cat');
+      if (kieu === 'bang-doc') return ['.db-top', '.db-the.is-mo', '.db-cdn'];
+      if (kieu === 'bang-ngang') {
+        const ngan = tt === 'mo-het' ? ['.db-ngan--trai', '.db-ngan--phai'] : chon ? ['.db-ngan-tay--trai', '.db-ngan--phai'] : ['.db-ngan-tay--trai', '.db-ngan-tay--phai'];
+        return ['.db-top', '.db-kpi', '.db-cdn', tt === 'mo-het' || tt === 'mat-cat-dai' ? '.db-dai.is-mo' : '.db-dai:not(.is-mo)', ...ngan];
+      }
+      const ds = ['.db-top', '.db-kpi', '.db-cdn', ...KHOI_RONG[man]];
+      if (man === 'tai-san') ds.push(chon ? '.db-ts.db-ts--panel' : '.db-ts-rong');
+      else { ds.push(cat ? '.db-td' : DUOI_RONG[man]); if (chon) ds.push('.db-ts.db-ts--noi'); }
+      return ds;
+    };
+    const kiemHop = async (pg, nhan, can = []) => {
+      const h = await doHop(pg, can);
       check(h.loi.length === 0, `Q ${h.ma} ${nhan}: ${h.ten.length} khối trong khung, không chồng (${h.ten.join(', ')})${h.loi.length ? ' — ' + h.loi.join('; ') : ''}`);
+      check(can.length > 0 && h.thieu.length === 0 && (!can.includes('.db-the.is-mo') || h.ten.length === 3), `Q ${h.ma} ${nhan}: đủ khối phải có [${can.join(' ')}]${h.thieu.length ? ' — THIẾU: ' + h.thieu.join(' ') : ''}`);
       if (h.nho.length || /bang/.test(nhan)) check(h.nho.length === 0, `Q ${h.ma} ${nhan}: vùng chạm ≥ 36 px${h.nho.length ? ' — NHỎ: ' + h.nho.join('; ') : ''}`);
       return h;
     };
@@ -1518,38 +1540,38 @@ try {
         await pg.evaluate(m => window.xem.cauNoi.set({ phanHe: m }), man);
         await pg.waitForFunction(t => [...document.querySelectorAll('.db-kpi__td')].some(e => e.textContent === t), tieuDe, { timeout: 60_000 });
         await pg.waitForTimeout(400); await settle(pg, 4);
-        await kiemHop(pg, `${man} (trống)`);
+        await kiemHop(pg, `${man} (trống)`, canCo(kieu, man, 'trong'));
         if (kieu === 'bang-ngang') { // mở cả hai ngăn + dải dưới: dải hẹp lại tránh ngăn, không chồng
           await pg.evaluate(() => { document.querySelector('.db-ngan-tay--trai')?.click(); document.querySelector('.db-ngan-tay--phai')?.click(); });
           await pg.waitForTimeout(300);
           await pg.evaluate(() => document.querySelector('.db-dai__gap')?.click());
           await pg.waitForTimeout(400); await settle(pg, 4);
-          await kiemHop(pg, `${man} (bang ngang: hai ngăn + dải dưới mở)`);
+          await kiemHop(pg, `${man} (bang ngang: hai ngăn + dải dưới mở)`, canCo(kieu, man, 'mo-het'));
           await pg.evaluate(() => { document.querySelector('.db-dai__dong')?.click(); for (const b of document.querySelectorAll('.db-ngan__dong')) b.click(); });
           await pg.waitForFunction(() => [...document.querySelectorAll('.db-ngan')].every(e => e.hidden), null, { timeout: 5_000 });
         }
         if (kieu === 'bang-doc') for (const tab of ['danh-sach', 'duoi']) {
           await pg.evaluate(t => document.querySelector(`#db-the-tab-${t}`)?.click(), tab);
           await pg.waitForTimeout(300);
-          await kiemHop(pg, `${man} (bang doc: tab ${tab})`);
+          await kiemHop(pg, `${man} (bang doc: tab ${tab})`, canCo(kieu, man, 'tab'));
         }
         await pg.evaluate(k => window.xem.cauNoi.lenh.chonTaiSan(k), den.k);
         const coThe = await choThe(pg, den.k);
         await pg.waitForTimeout(400); await settle(pg, 4);
         check(coThe && await theDungCho(pg, kieu, man), `Q ${c.k} ${man}: chọn ${den.k} → thẻ hiện ${kieu === 'rong' ? (man === 'tai-san' ? '(panel phải)' : '(thẻ nổi .db-ts--noi)') : kieu === 'bang-ngang' ? '(ngăn phải tự mở)' : '(tab Thông tin)'}`);
-        await kiemHop(pg, `${man} (chọn thiết bị)`);
+        await kiemHop(pg, `${man} (chọn thiết bị)`, canCo(kieu, man, 'chon'));
         if (man !== 'tai-san') {
           await pg.evaluate(() => window.xem.cauNoi.lenh.datCheDoNhin('mat-cat'));
           await pg.waitForFunction(() => !!document.querySelector('.db-td') || window.xem.cauNoi.get().khung === 'k1180' || window.xem.cauNoi.get().khung === 'k820', null, { timeout: 30_000 });
           await pg.waitForTimeout(400); await settle(pg, 4);
           check((await ttQ(pg)).khoa === den.k, `Q ${c.k} ${man}: Mặt cắt giữ lựa chọn`);
-          await kiemHop(pg, `${man} (chọn + Mặt cắt)`);
+          await kiemHop(pg, `${man} (chọn + Mặt cắt)`, canCo(kieu, man, 'mat-cat'));
           if (kieu === 'bang-ngang') {
             await pg.evaluate(() => document.querySelector('.db-dai__gap')?.click());
             await pg.waitForSelector('.db-dai.is-mo .db-td', { timeout: 15_000 }).catch(() => {});
             await pg.waitForTimeout(300);
             check(await pg.evaluate(() => !!document.querySelector('.db-dai.is-mo .db-td')), `Q ${c.k} ${man}: Mặt cắt → dải dưới là Trắc dọc`);
-            await kiemHop(pg, `${man} (bang ngang: chọn + Mặt cắt + dải dưới mở)`);
+            await kiemHop(pg, `${man} (bang ngang: chọn + Mặt cắt + dải dưới mở)`, canCo(kieu, man, 'mat-cat-dai'));
             await pg.evaluate(() => document.querySelector('.db-dai__dong')?.click());
           }
           if (kieu === 'bang-doc') {
@@ -1561,6 +1583,33 @@ try {
           await pg.waitForFunction(() => window.xem.cauNoi.get().cheDoNhin === '3d', null, { timeout: 30_000 });
         }
         await boChonQ(pg);
+      }
+
+      // ---- thanh chỉ số tràn (k1920 / k1440, thanh cuộn ẩn): lăn chuột dọc trên dải → cuộn ngang; trang không cuộn ----
+      if (c.k === 'k1920' || c.k === 'k1440') {
+        await pg.evaluate(() => window.xem.cauNoi.set({ phanHe: 'tong-quan' }));
+        await pg.waitForFunction(() => [...document.querySelectorAll('.db-kpi__td')].some(e => e.textContent === 'Tổng quan KCN'), null, { timeout: 60_000 });
+        await settle(pg, 4);
+        const ds0 = await pg.evaluate(() => { const e = document.querySelector('.db-kpi__ds'), r = e.getBoundingClientRect(); e.scrollLeft = 0; return { tran: e.scrollWidth - e.clientWidth, x: r.left + r.width / 2, y: r.top + r.height / 2, an: getComputedStyle(e).scrollbarWidth }; });
+        const dist0 = await pg.evaluate(() => { const st = window.xem.stage; return st.camera.position.distanceTo(st.controls.target); });
+        await pg.mouse.move(ds0.x, ds0.y);
+        await pg.mouse.wheel(0, 240);
+        await pg.waitForTimeout(300);
+        const ds1 = await pg.evaluate(() => document.querySelector('.db-kpi__ds').scrollLeft);
+        const dist1 = await pg.evaluate(() => { const st = window.xem.stage; return st.camera.position.distanceTo(st.controls.target); });
+        check(ds0.tran > 0 && ds0.an === 'none' && ds1 > 0 && Math.abs(dist1 - dist0) < 0.01,
+          `Q ${c.k}: dải chỉ số tràn ${ds0.tran} px, thanh cuộn ẩn — lăn chuột dọc → scrollLeft ${ds1} (cuộn ngang), camera không thu phóng`);
+        await pg.evaluate(() => { document.querySelector('.db-kpi__ds').scrollLeft = 0; });
+      }
+      // ---- dòng ghi nguồn ảnh vệ tinh / phiên bản (.xm-credits) không bị Dashboard che: k1180 trên dải gập, k820 trên tấm thẻ ----
+      if (kieu !== 'rong') {
+        const cr = await pg.evaluate(() => {
+          const l = document.getElementById('line').getBoundingClientRect();
+          const che = [...document.querySelectorAll('#dashboard .db-khung > *')].filter(e => !e.closest('[hidden]') && !e.matches('.db-minh-hoa'))
+            .map(e => e.getBoundingClientRect()).filter(r => r.width > 1 && r.height > 1 && l.left < r.right && r.left < l.right && l.top < r.bottom && r.top < l.bottom).length;
+          return { y1: Math.round(l.bottom), h: innerHeight, che, hien: l.width > 0 };
+        });
+        check(cr.hien && cr.che === 0, `Q ${c.k}: dòng "Bản v…" (đáy y ${cr.y1}) không nằm dưới khối Dashboard nào (${cr.che})`);
       }
 
       // ---- khung BIM (Tổng quan, cột đèn) ----
@@ -1605,7 +1654,7 @@ try {
         await pg.waitForFunction(() => [...document.querySelectorAll('.db-ngan')].every(e => e.dataset.mo === '1'), null, { timeout: 5_000 });
         await choNhan(pg);
         const mo = await nhanDuoi(pg, '.db-ngan');
-        check(mo.che === 0, `Q k1180 Review Focus 2: hai ngăn mở → ${mo.che}/${mo.n} nhãn nằm dưới ngăn`);
+        check(mo.n > 0 && mo.che === 0, `Q k1180 Review Focus 2: hai ngăn mở → ${mo.che}/${mo.n} nhãn nằm dưới ngăn (có nhãn hiện)`);
         await pg.keyboard.press('Escape'); // Esc: đóng ngăn (không có lựa chọn)
         await pg.waitForFunction(() => [...document.querySelectorAll('.db-ngan')].every(e => e.hidden), null, { timeout: 5_000 });
         await choNhan(pg);
@@ -1615,7 +1664,7 @@ try {
           const ten = [...document.querySelectorAll('.xm-nhan:not(.is-an) .xm-nhan__ten')].map(e => e.getBoundingClientRect());
           return ten.filter(r => r.left < p.r && p.l < r.right && r.top < p.b && p.t < r.bottom).length;
         });
-        check(dong1 === dong0.trong, `Q k1180: đóng lại ngăn → nhãn ở vùng ngăn phải như trước (${dong1} / ${dong0.trong})`);
+        check(dong0.trong > 0 && dong1 === dong0.trong, `Q k1180: ngăn đóng không chặn nhãn — vùng ngăn phải có ${dong0.trong} nhãn trước khi mở, ${dong1} sau khi đóng lại`);
 
         await pg.evaluate(() => window.xem.cauNoi.lenh.batLop('nhan', false)); // chạm thử không trúng nhãn (bấm nhãn = bay tới)
         const ch = await chamCotDen(pg);

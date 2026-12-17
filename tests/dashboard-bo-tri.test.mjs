@@ -211,3 +211,15 @@ test('k820: tấm thẻ mở cao ~45 % khung, thu gọn ~56 (thanh tab), cùng �
     assert.ok(mo.y0 - 56 >= KHUNG.k820.h * 0.5 - 56, `${man}: cảnh trên tấm thẻ`);
   }
 });
+
+test('cheDuoiCanh: phần dưới cảnh bị Dashboard che cố định (px cửa sổ) — k820 đỉnh tấm thẻ mở, k1180 đỉnh dải dưới gập, kiểu rộng 0', async () => {
+  const { cheDuoiCanh } = await import('../src/xem/dashboard/bo-tri.js');
+  assert.equal(cheDuoiCanh('k2520', 2520, 1080), 0);
+  assert.equal(cheDuoiCanh('k1440', 1512, 860), 0);
+  // k1180 ở 1180×820 (s = 1): dải gập y 760–804 → che 820 − 760 = 60
+  assert.equal(cheDuoiCanh('k1180', 1180, 820), 60);
+  // k1180 ở 1024×768: s = min(1024/1180, 768/820) = 0,8678; khung cao 711,6, đỉnh 28,2; dải gập đỉnh 28,2 + 760 s = 687,7 → che ≈ 80
+  assert.ok(Math.abs(cheDuoiCanh('k1180', 1024, 768) - (768 - (768 / 2 - 410 * (1024 / 1180)) - 760 * (1024 / 1180))) < 0.5);
+  // k820 ở 820×1180: tấm thẻ mở đỉnh y 634 → che 546
+  assert.equal(cheDuoiCanh('k820', 820, 1180), 546);
+});

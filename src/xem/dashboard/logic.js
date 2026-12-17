@@ -30,6 +30,20 @@ export function fmtSo(v, toiDa = 1) {
   return new Intl.NumberFormat('vi-VN', { maximumFractionDigits: toiDa }).format(v);
 }
 
+/**
+ * Lăn chuột dọc trên dải tràn ngang (thanh chỉ số k1920 / k1440, thanh cuộn ẩn) → scrollLeft mới; null = để trình duyệt xử lý như thường:
+ * dải không tràn, lăn ngang trội (bàn di / vuốt đã cuộn ngang sẵn), giữ Shift (trình duyệt tự cuộn ngang) / Ctrl (thu phóng), hoặc đã tới mép.
+ * `dai` = { scrollLeft, scrollWidth, clientWidth }; `e` = { deltaX, deltaY, deltaMode, shiftKey, ctrlKey }.
+ */
+export function doiLanNgang(dai, e) {
+  const tran = (dai?.scrollWidth ?? 0) - (dai?.clientWidth ?? 0);
+  if (tran <= 1 || !e || e.shiftKey || e.ctrlKey) return null;
+  const dy = e.deltaY ?? 0;
+  if (!dy || Math.abs(dy) <= Math.abs(e.deltaX ?? 0)) return null;
+  const moi = Math.max(0, Math.min(tran, dai.scrollLeft + dy * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? dai.clientWidth : 1)));
+  return Math.abs(moi - dai.scrollLeft) < 0.5 ? null : moi;
+}
+
 /** Màu theo trạng thái của từng lô: { ma: '#hex' } (trạng thái lạ bị bỏ). */
 export function bangMauLo(thongTin) {
   const r = {};
