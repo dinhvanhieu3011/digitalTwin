@@ -61,3 +61,14 @@ test('tabTuChon (k820): chọn đối tượng / lô → "thong-tin"; bỏ chọ
   assert.equal(tabTuChon(undefined, undefined, 'duoi'), 'duoi');
   assert.equal(tabTuChon(null, null, 'thong-tin'), 'thong-tin');
 });
+
+test('nganPhaiSauDoiChon: so theo khoaChon — cùng đối tượng, tham chiếu mới → không đổi (ngăn đóng tay giữ đóng); chọn khác → mở; bỏ chọn → đóng', async () => {
+  const { nganPhaiSauDoiChon, khoaChon } = await import('../src/xem/dashboard/khung.js');
+  const a = { cls: 'tai-san', lop: 'tat-ca', khoa: 'den:1' };
+  const k0 = khoaChon(a, null);
+  assert.deepEqual(nganPhaiSauDoiChon(k0, { ...a, xy: [1, 2] }, null), { khoa: k0, mo: null });
+  assert.deepEqual(nganPhaiSauDoiChon(k0, { ...a, khoa: 'den:2' }, null), { khoa: khoaChon({ ...a, khoa: 'den:2' }, null), mo: true });
+  assert.deepEqual(nganPhaiSauDoiChon(k0, null, { ma: 'CN-01', hang: {} }), { khoa: 'lo:CN-01', mo: true });
+  assert.deepEqual(nganPhaiSauDoiChon(k0, null, null), { khoa: null, mo: false });
+  assert.deepEqual(nganPhaiSauDoiChon(null, null, null), { khoa: null, mo: null });
+});

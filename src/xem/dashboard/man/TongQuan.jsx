@@ -66,7 +66,7 @@ export default function TongQuan({ cauNoi, khung }) {
           <StatusList ds={HE_THONG} />
           {lop()}
         </NganKeo>
-        <NganKeo ben="phai" tieuDe={coThe ? 'Thông tin tài sản' : 'Cảnh báo'} mo={moPhai} onDoi={setMoPhai} style={B.nganPhai}>
+        <NganKeo ben="phai" tieuDe={coThe ? 'Thông tin tài sản' : 'Cảnh báo'} mo={moPhai} onDoi={setMoPhai} dongNgoai={false} style={B.nganPhai}>
           {coThe
             ? <TheTaiSan cauNoi={cauNoi} doiTuongChon={tt.doiTuongChon} cheDoNhin={tt.cheDoNhin} kieu="panel" />
             : <AlertList ds={CANH_BAO} />}

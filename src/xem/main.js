@@ -304,9 +304,8 @@ function onTileset(tileset, url) {
   }
 }
 
-// Lớp hiển thị của Dashboard (batLop). `lopYeuCau` = lựa chọn đã nhớ; chỉ có hiệu lực khi Dashboard đang hiện (lopHieuLuc) — rời
-// Dashboard (cửa sổ quá hẹp) thì mọi lớp hiện lại, rộng lại thì áp lại lựa chọn. `lopDaAp` = trạng thái đã áp lên cảnh: chỉ duyệt
-// tile khi Nhà xưởng đổi.
+// Lớp hiển thị của Dashboard (batLop). `lopYeuCau` = lựa chọn đã nhớ của người dùng (Dashboard luôn hiện ở mọi khung); lopHieuLuc =
+// lựa chọn đó, trừ Nhà xưởng bị ép ẩn ở chế độ nhìn ẩn nhà (Ngầm). `lopDaAp` = trạng thái đã áp lên cảnh: chỉ duyệt tile khi Nhà xưởng đổi.
 // Nhà xưởng (nha.js: danh sách trắng theo vật liệu/tên mesh) ẩn từng mesh, không dùng mats.nha.visible: dữ liệu thật dựng nhà bằng
 // GLB theo ảnh (vật liệu riêng từng mẫu), không có mesh nào dùng mats.nha. Áp qua MỌI tile đã nạp (forEachLoadedModel, kể cả tile
 // đệm đã rời nhóm do LOD), và lại khi tile hiện (tile-visibility-change) hoặc vừa nạp (load-model) — không có đường nào để mesh nhà
@@ -956,8 +955,8 @@ function bindPicking() {
     const d = down;
     down = null;
     if (nhieuNgon || !laCham(d, [e.clientX, e.clientY])) return; // kéo / chụm: xoay, lia, thu phóng — ngăn kéo giữ nguyên
-    // khung bảng: chạm lên cảnh khi có ngăn kéo Dashboard đang mở → chỉ đóng ngăn, lần chạm này không chọn
-    if (dongMoiNgan()) return;
+    // khung bảng: chạm lên cảnh khi ngăn kéo trái đang mở → chỉ đóng ngăn, lần chạm này không chọn (ngăn phải không đóng khi chạm: chọn thẳng)
+    if (dongMoiNgan({ cham: true })) return;
     // lớp nhãn không bắt chuột (cuộn / chụm / kéo tới canvas) → bấm nhãn kiểm ở đây, trước khi bắn tia
     const nh = nhanDuoiChuot(e.clientX, e.clientY);
     if (nh) { bamNhan(nhanDs.find(n => n.id === nh.id)).catch(() => {}); return; }
@@ -986,9 +985,10 @@ function boChon() {
   const t = cauNoi.get();
   if (t.loChon || t.doiTuongChon) cauNoi.set({ loChon: null, doiTuongChon: null });
 }
-// Esc: khung BIM đang mở → chỉ đóng khung (giữ đối tượng đang chọn); có ngăn kéo Dashboard đang mở → chỉ đóng ngăn; không thì bỏ chọn
+// Esc: khung BIM đang mở → chỉ đóng khung (giữ đối tượng đang chọn); có ngăn kéo Dashboard đang mở → chỉ đóng ngăn; không thì bỏ chọn.
+// Menu thả của thanh trên đã dùng phím (defaultPrevented: Esc đóng menu) → bỏ qua.
 window.addEventListener('keydown', e => {
-  if (e.key !== 'Escape') return;
+  if (e.key !== 'Escape' || e.defaultPrevented) return;
   if (cauNoi.get().bimMo) cauNoi.lenh.dongBim(); else if (!dongMoiNgan()) boChon(); // BIM → ngăn kéo đang mở → bỏ chọn
 });
 xem.pick = pick;

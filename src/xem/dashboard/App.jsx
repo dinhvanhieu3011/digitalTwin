@@ -35,7 +35,8 @@ function PhanHeKhac({ ds }) {
   useEffect(() => {
     if (!mo) return undefined;
     const ngoai = (e) => { if (!goc.current?.contains(e.target)) setMo(false); };
-    const esc = (e) => { if (e.key === 'Escape') setMo(false); };
+    // Esc chỉ đóng menu: đánh dấu đã dùng (main.js bỏ qua phím đã defaultPrevented — không đóng ngăn kéo / bỏ chọn cùng lúc)
+    const esc = (e) => { if (e.key === 'Escape') { e.preventDefault(); setMo(false); } };
     document.addEventListener('pointerdown', ngoai);
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('pointerdown', ngoai); document.removeEventListener('keydown', esc); };

@@ -1468,9 +1468,10 @@ try {
     };
     /**
      * Chạm (touchscreen.tap) lên cột đèn trên cảnh: bay gần một cột đèn, dò quanh hình chiếu điểm ảnh có tia trúng mesh đèn của chính
-     * mục đó, chạm. Vùng `yMax`: điểm phải nằm trên đỉnh tấm thẻ (k820). → { k, x, y } | null.
+     * mục đó, chạm. Vùng `yMax`: điểm phải nằm trên đỉnh tấm thẻ (k820); `xMax`: bên trái ngăn phải đang mở. `giu`: không bỏ chọn trước
+     * (chọn thẳng từ đối tượng đang chọn); `chi`: chỉ thử mục này. → { k, x, y } | null.
      */
-    const chamCotDen = async (pg, yMax = Infinity) => {
+    const chamCotDen = async (pg, yMax = Infinity, { giu = false, chi = null, xMax = Infinity } = {}) => {
       // cột đèn có bản sao trong cảnh (bộ dựng bỏ đèn trong nước / trên đường): instance mesh vật liệu 'den' của các ô tat-ca đã nạp,
       // khớp mục danh mục cách ≤ 1,5 m → [{ k, p: [x, y, z] gốc instance }]
       await pg.evaluate(() => window.xem.home()); await choIdle(pg);
@@ -1489,8 +1490,8 @@ try {
         });
         return [...out].map(([k, p]) => ({ k, p }));
       });
-      for (const m of ds.slice(0, 12)) {
-        await boChonQ(pg);
+      for (const m of ds.filter(m => !chi || m.k === chi).slice(0, 12)) {
+        if (!giu) await boChonQ(pg);
         const diem = [m.p[0], m.p[1] + 1, m.p[2]];
         // cây hai bên đường hay che cột: thử camera 8 hướng quanh cột (nhìn gần ngang, cách 26 m), giữ hướng có điểm ảnh trúng chính cột này
         let tot = null;
@@ -1502,16 +1503,16 @@ try {
           }, [...diem, g]);
           if (h === 0) await choIdle(pg); else await settle(pg, 2);
           const [px, py] = await manHinhQ(pg, diem);
-          tot = await pg.evaluate(([px, py, k, yMax]) => {
+          tot = await pg.evaluate(([px, py, k, yMax, xMax]) => {
             const t = window.xem;
             for (let r = 0; r <= 48; r += 3) for (let a = 0; a < (r ? 24 : 1); a++) {
               const x = px + r * Math.cos(a * Math.PI / 12), y = py + r * Math.sin(a * Math.PI / 12);
-              if (y > yMax) continue;
+              if (y > yMax || x > xMax) continue;
               const h = t.stage._ray(x, y).intersectObject(t.tiles['tat-ca'].group, true).find(h => h.object.visible !== false);
               if (h?.object.material?.name === 'den' && t.taiSan.timGan(h.point.x, -h.point.z, ['den'], 3)?.k === k) return [x, y];
             }
             return null;
-          }, [px, py, m.k, yMax]);
+          }, [px, py, m.k, yMax, xMax]);
         }
         if (tot) await settle(pg, 4);
         if (!tot) { console.log(`  · ${m.k}: không thấy điểm ảnh trúng thân cột — thử cột kế`); continue; }
@@ -1679,11 +1680,33 @@ try {
           await keoCham(pg, [[350, 420], [550, 420]], [[250, 420], [650, 420]]);
           const t3 = await ttQ(pg);
           check(t3.cam !== t2.cam && t3.phai && t3.khoa === ch.k, `Q k1180: chụm hai ngón → camera đổi (${t3.cam !== t2.cam}), ngăn phải còn mở (${t3.phai}), vẫn chọn`);
+          // Esc khi menu ⚙ mở: chỉ đóng menu (ngăn phải còn mở, vẫn chọn)
+          await pg.evaluate(() => document.querySelector('.db-gon__cc')?.click());
+          await pg.waitForSelector('.db-gon__pop', { timeout: 5_000 });
+          await pg.keyboard.press('Escape');
+          await pg.waitForTimeout(300);
+          const te = await ttQ(pg);
+          check(await pg.evaluate(() => !document.querySelector('.db-gon__pop')) && te.phai && te.khoa === ch.k, `Q k1180: Esc khi menu ⚙ mở → chỉ đóng menu (ngăn phải còn mở ${te.phai}, vẫn chọn ${te.khoa === ch.k})`);
+          // ngăn TRÁI mở: chạm cảnh chỉ đóng ngăn trái (lần chạm bị dùng, không chọn); ngăn phải không đóng khi chạm ngoài
+          await pg.evaluate(() => document.querySelector('.db-ngan-tay--trai')?.click());
+          await pg.waitForFunction(() => document.querySelector('.db-ngan--trai')?.dataset.mo === '1', null, { timeout: 5_000 });
           await pg.evaluate(() => { window.xem.picked = null; });
-          await pg.touchscreen.tap(420, 430);
-          await pg.waitForFunction(() => !!document.querySelector('.db-ngan--phai[hidden]'), null, { timeout: 5_000 }).catch(() => {});
+          await pg.touchscreen.tap(560, 430);
+          await pg.waitForFunction(() => !!document.querySelector('.db-ngan--trai[hidden]'), null, { timeout: 5_000 }).catch(() => {});
           const t4 = await ttQ(pg);
-          check(!t4.phai && t4.khoa === ch.k && await pg.evaluate(() => window.xem.picked === null), `Q k1180: chạm cảnh khi ngăn mở → ngăn đóng, không chọn gì mới (vẫn ${t4.khoa})`);
+          check(!t4.trai && t4.phai && t4.khoa === ch.k && await pg.evaluate(() => window.xem.picked === null),
+            `Q k1180: ngăn trái mở, chạm cảnh → ngăn trái đóng (${!t4.trai}), không chọn gì mới (vẫn ${t4.khoa}); ngăn phải vẫn mở (${t4.phai})`);
+          // ngăn PHẢI mở với đối tượng A: chạm đối tượng B trên cảnh → chọn thẳng B (lần chạm không bị nuốt), ngăn phải còn mở với thẻ B
+          const kA = denQ.find(m => m.k !== ch.k).k;
+          await pg.evaluate(k => window.xem.cauNoi.lenh.chonTaiSan(k), kA);
+          await choThe(pg, kA);
+          await pg.waitForFunction(() => document.querySelector('.db-ngan--phai')?.dataset.mo === '1', null, { timeout: 5_000 });
+          const xNgan = await pg.evaluate(() => document.querySelector('.db-ngan--phai').getBoundingClientRect().left - 8);
+          const ch2 = await chamCotDen(pg, Infinity, { giu: true, chi: ch.k, xMax: xNgan });
+          await choThe(pg, ch.k);
+          const t5 = await ttQ(pg);
+          check(!!ch2 && t5.khoa === ch.k && t5.phai && await pg.evaluate(() => !!document.querySelector('.db-ngan--phai .db-ts')),
+            `Q k1180: ngăn phải mở (đang chọn ${kA}), chạm cột đèn khác trên cảnh → chọn ngay ${t5.khoa}, ngăn phải còn mở với thẻ mới`);
         }
         await pg.evaluate(() => window.xem.cauNoi.lenh.batLop('nhan', true));
       }

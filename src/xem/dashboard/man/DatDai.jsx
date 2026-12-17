@@ -91,7 +91,7 @@ export default function DatDai({ cauNoi, khung }) {
           {lopNgam()}
           {quyDat()}
         </NganKeo>
-        <NganKeo ben="phai" tieuDe={coThe ? 'Thông tin tài sản' : 'Thông tin lô đất'} mo={moPhai} onDoi={setMoPhai} style={B.nganPhai}>
+        <NganKeo ben="phai" tieuDe={coThe ? 'Thông tin tài sản' : 'Thông tin lô đất'} mo={moPhai} onDoi={setMoPhai} dongNgoai={false} style={B.nganPhai}>
           {coThe
             ? <TheTaiSan cauNoi={cauNoi} doiTuongChon={tt.doiTuongChon} cheDoNhin={tt.cheDoNhin} kieu="panel" />
             : <LotInfo loChon={tt.loChon} lopLo={tt.lopLo} hienTrangLo={tt.hienTrangLo} />}

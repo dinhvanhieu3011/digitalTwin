@@ -48,8 +48,10 @@ khung BIM, chế độ nhìn giữ nguyên.
 | `k1180` | 1180×820 | bảng ngang | iPad ngang, màn chiếu 1280×720, 1024×768 | Cảnh 3D chiếm chỗ chính. Thanh trên gọn ("☰ Phân hệ", ⚙ công cụ cảnh); cột trái → **ngăn kéo trái**; cột phải / thẻ tài sản → **ngăn kéo phải** (tự mở khi chọn); panel dưới → **dải dưới** gập 44 px, chạm mở ~40 % |
 | `k820` | 820×1180 | bảng dọc | iPad dọc 820×1180, 768×1024 | Cảnh 3D phần trên; **tấm thẻ** có tab Chỉ số / Danh sách / Thông tin / Dưới đè ~45 % phía dưới (chọn đối tượng → tab Thông tin; ▾ thu gọn); tâm cảnh dời lên trên tấm thẻ |
 
-Khung bảng (k1180, k820): vùng chạm ≥ 36 px; chạm lên cảnh = chọn, kéo một ngón = xoay, chụm = thu phóng. Ngăn kéo đang mở: chạm lên cảnh chỉ
-đóng ngăn (lần chạm đó không chọn), kéo / chụm vẫn xoay / thu phóng và ngăn giữ nguyên; Esc đóng ngăn trước rồi mới bỏ chọn. Nhãn nổi tránh panel,
+Khung bảng (k1180, k820): vùng chạm ≥ 36 px; chạm lên cảnh = chọn, kéo một ngón = xoay, chụm = thu phóng. Ngăn kéo **trái** đang mở: chạm lên
+cảnh chỉ đóng ngăn (lần chạm đó không chọn). Ngăn kéo **phải** (thông tin, tự mở khi chọn) không đóng khi chạm cảnh: chạm đối tượng khác chọn ngay
+đối tượng đó; đóng bằng ‹ / ✕, Esc hoặc bỏ chọn. Kéo / chụm vẫn xoay / thu phóng, ngăn giữ nguyên; Esc đóng ngăn trước rồi mới bỏ chọn (Esc khi
+menu thanh trên đang mở chỉ đóng menu). Nhãn nổi tránh panel,
 ngăn và tấm thẻ đang mở (ngăn đóng không chặn nhãn). Khung BIM phủ cả khung ở mọi kiểu (bảng dọc: trình xem trên, thông số dưới).
 Ảnh duyệt 3 màn × 5 cỡ: `node scripts/khung/chup.mjs` → `tests/out/khung/<màn>-<rộng>x<cao>.png` + `tests/out/khung.html` (GPU thật; không vào git).
 

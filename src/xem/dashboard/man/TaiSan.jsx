@@ -68,7 +68,7 @@ export default function TaiSan({ cauNoi, khung }) {
       <>
         {kpi}
         <NganKeo ben="trai" tieuDe="Lớp & danh mục" mo={moTrai} onDoi={setMoTrai} style={B.nganTrai}>{cay()}</NganKeo>
-        <NganKeo ben="phai" tieuDe="Thông tin tài sản" mo={moPhai} onDoi={setMoPhai} style={B.nganPhai}>
+        <NganKeo ben="phai" tieuDe="Thông tin tài sản" mo={moPhai} onDoi={setMoPhai} dongNgoai={false} style={B.nganPhai}>
           {the()}
           {rong()}
         </NganKeo>

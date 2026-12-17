@@ -34,5 +34,14 @@ export function khoaChon(doiTuongChon, loChon) {
   return `dt:${d.cls ?? ''}:${d.khoa ?? d.row?.ma ?? d.row?.id ?? ''}:${d.lop ?? ''}`;
 }
 
+/**
+ * Ngăn kéo phải (bảng ngang) khi lựa chọn có thể đã đổi: so khoá (khoaChon) với `khoaTruoc` → { khoa, mo }. `mo` null = giữ trạng thái
+ * hiện tại (cùng lựa chọn, kể cả tham chiếu mới — ngăn người dùng đã đóng tay không tự mở lại); chọn khác → true; bỏ chọn → false.
+ */
+export function nganPhaiSauDoiChon(khoaTruoc, doiTuongChon, loChon) {
+  const khoa = khoaChon(doiTuongChon, loChon);
+  return { khoa, mo: khoa === khoaTruoc ? null : nganPhaiTuMo(doiTuongChon, loChon) };
+}
+
 /** Kiểu bảng dọc (k820): đang chọn đối tượng / lô → tab "Thông tin" của tấm thẻ; bỏ chọn → giữ tab hiện tại (spec §5). */
 export const tabTuChon = (doiTuongChon, loChon, tabHienTai) => (doiTuongChon || loChon ? 'thong-tin' : tabHienTai);

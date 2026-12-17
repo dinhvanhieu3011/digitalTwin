@@ -1,21 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { nganPhaiTuMo } from '../khung.js';
+import { nganPhaiTuMo, khoaChon, nganPhaiSauDoiChon } from '../khung.js';
 import { dangKyNganMo } from '../ngan.js';
 
 const THOI_GIAN_DONG = 240; // ms — dự phòng khi không có animationend (giảm chuyển động); animation db-ngan-ra-* 180 ms
 
 /**
- * Trạng thái mở của ngăn kéo phải theo lựa chọn (kiểu bảng ngang): chọn đối tượng / lô (khác lần trước) → mở; bỏ chọn → đóng.
- * Giữa hai lần đổi lựa chọn người dùng mở / đóng tay được. → [mo, datMo].
+ * Trạng thái mở của ngăn kéo phải theo lựa chọn (kiểu bảng ngang): chọn đối tượng / lô KHÁC (khoá khung.js khoaChon khác lần trước)
+ * → mở; bỏ chọn → đóng; cùng lựa chọn, tham chiếu mới (bay tới, nạp lại) → giữ. Giữa hai lần đổi người dùng mở / đóng tay được. → [mo, datMo].
  */
 export function useNganTheoChon(doiTuongChon, loChon) {
   const [mo, setMo] = useState(() => nganPhaiTuMo(doiTuongChon, loChon));
-  const truoc = useRef([doiTuongChon, loChon]);
+  const truoc = useRef(khoaChon(doiTuongChon, loChon));
   useEffect(() => {
-    const [d, l] = truoc.current;
-    if (d === doiTuongChon && l === loChon) return;
-    truoc.current = [doiTuongChon, loChon];
-    setMo(nganPhaiTuMo(doiTuongChon, loChon));
+    const { khoa, mo: moi } = nganPhaiSauDoiChon(truoc.current, doiTuongChon, loChon);
+    truoc.current = khoa;
+    if (moi != null) setMo(moi);
   }, [doiTuongChon, loChon]);
   return [mo, setMo];
 }
@@ -24,9 +23,10 @@ export function useNganTheoChon(doiTuongChon, loChon) {
  * Ngăn kéo (khung bảng ngang k1180): đóng → chỉ còn tay cầm dọc ở mép khung (rộng 40 px); mở → tấm đè lên cảnh tại `style`
  * (bo-tri.js nganTrai / nganPhai), trượt vào 180 ms (chỉ transform của lớp trong; hộp ngoài đứng yên nên `doOChan` đo đúng ngay).
  * Đóng hẳn → hộp ngoài `hidden` (không chặn nhãn, không nhận chạm); tay cầm hiện lại cùng lúc đó (thêm / bớt phần tử con → main.js
- * đo lại vùng che nhãn sau khi ngăn đã ẩn). `dongNgoai`: khi mở, ngăn đăng ký vào ngan.js → main.js đóng nó khi CHẠM lên cảnh
- * (một ngón, dời ≤ 4 px; lần chạm đó không chọn đối tượng) hoặc bấm Esc. Kéo / chụm trên cảnh vẫn xoay / lia / thu phóng, ngăn giữ
- * nguyên. Con dựng từ lần mở đầu và giữ khi đóng (trạng thái lọc, cây mở… không mất).
+ * đo lại vùng che nhãn sau khi ngăn đã ẩn). Khi mở, ngăn đăng ký vào ngan.js → main.js đóng nó khi bấm Esc; `dongNgoai` (ngăn trái)
+ * thì cả khi CHẠM lên cảnh (một ngón, dời ≤ 4 px; lần chạm đó không chọn đối tượng). Ngăn phải `dongNgoai={false}` (spec §5): chạm cảnh
+ * chọn thẳng đối tượng khác, ngăn chỉ đóng bằng ‹, Esc hoặc bỏ chọn. Kéo / chụm trên cảnh vẫn xoay / lia / thu phóng, ngăn giữ nguyên.
+ * Con dựng từ lần mở đầu và giữ khi đóng (trạng thái lọc, cây mở… không mất).
  */
 export default function NganKeo({ ben = 'trai', tieuDe, mo, onDoi, dongNgoai = true, style, children }) {
   const [dangDong, setDangDong] = useState(false);
@@ -43,8 +43,8 @@ export default function NganKeo({ ben = 'trai', tieuDe, mo, onDoi, dongNgoai = t
   }, [mo]);
 
   useEffect(() => {
-    if (!mo || !dongNgoai) return undefined;
-    return dangKyNganMo(() => onDoi?.(false));
+    if (!mo) return undefined;
+    return dangKyNganMo(() => onDoi?.(false), { cham: dongNgoai });
   }, [mo, dongNgoai, onDoi]);
 
   const hien = mo || dangDong;
