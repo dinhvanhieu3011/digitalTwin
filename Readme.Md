@@ -77,6 +77,27 @@ Gói dữ liệu chỉ tải khi mở công cụ. Cảnh 3D tạm dừng trong l
 Sau khi build v53, chạy `node tests/e2e/cao-do.mjs` để kiểm tra tải theo yêu cầu, các mốc cao độ,
 so mực nước, tra lô và quay lại cảnh 3D trên màn hình ngang và dọc.
 
+### Mô phỏng ngập trên cảnh 3D Sông Khoai v53
+
+Chọn **Ngập 3D** trên thanh công cụ hoặc chuyển từ **Cao độ → So mực nước** để giữ mốc đang xem.
+Để mở thẳng ở mực nước 2,20 m theo mốc IFC, dùng `/?phan-he=tai-san&nen=so-do&ngap=2.20`.
+
+- Chọn **Từ đầu** để đến đoạn đường thấp nhất, rồi **Tự dâng** để quan sát thứ tự ngập.
+  Dùng thanh trượt hoặc nút **− / +** để chỉnh từng cm. Tốc độ phát chỉ để minh họa.
+- Bấm vào cảnh để ghim một điểm. Khi nước cao hơn mặt đất, độ sâu bằng mực nước trừ cao độ mặt đất.
+  Màu mặt nước thể hiện độ sâu theo cm. Kênh và hồ được vẽ riêng vì chưa có cao độ đáy.
+- Chọn lô theo thứ tự cao độ, dùng **Ẩn xưởng** để xem mặt bằng. Thống kê gồm số lô công nghiệp
+  và diện tích mặt đường dưới mốc. Cao độ lô là giá trị nội suy cho cả lô, không cho biết nước
+  đã vào nhà xưởng hay chưa. Vùng thiếu số liệu để trống. Nhấn **Esc** hoặc **Thoát** để trở về.
+
+Đây là so sánh tĩnh theo cùng một mực nước trên toàn khu. Vùng trũng bị ngăn cách vẫn có thể hiện màu.
+Chưa tính đường truyền nước, mưa hay khả năng thoát nước nên không dùng để dự báo ngập thực tế.
+
+Khi dựng bản v53, các mặt được cắt chồng lấn và chia tam giác trước. Trình xem chỉ tải gói dữ liệu
+khi mở công cụ, rồi thay đổi phạm vi vẽ trên cùng một bộ đệm. Sau khi build, chạy
+`node tests/e2e/ngap.mjs` để kiểm tra màu ngập, điểm đo, điều khiển, giao diện di động và thời gian
+khung hình khi vừa di chuyển camera vừa kéo mực nước. Kết quả ghi ở `tests/out/ngap-hieu-nang.json`.
+
 ### Kiểm tra tải và hiển thị
 
 Sau khi build, chạy `node tests/e2e/chi-tiet.mjs can-canh` để chụp các góc nhìn và ghi số liệu trong

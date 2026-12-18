@@ -19,7 +19,7 @@ export function mau(cao, muc) {
 }
 
 // Tâm của tam giác lớn nhất luôn nằm trong phần có số liệu, kể cả lô lõm.
-function dacTrung(o, lop, dungDiem) {
+export function dacTrung(o, lop, dungDiem) {
   const {ds} = o;
   let x0=Infinity, x1=-Infinity, z0=Infinity, z1=-Infinity, max=0, x, z;
   for (let i=0; i<ds.length; i+=6) {
@@ -59,7 +59,7 @@ export function phanTich(data) {
   return banDo;
 }
 
-function trong(o,x,z) {
+export function trong(o,x,z) {
   if (x<o.x0 || x>o.x1 || z<o.z0 || z>o.z1) return false;
   const r=o.ds;
   for (let i=0; i<r.length; i+=6) {

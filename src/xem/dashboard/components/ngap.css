@@ -1,0 +1,121 @@
+.ng-3d {
+  --ng-nen: rgba(8,25,41,.96);
+  --ng-vien: 1px solid #a9ddff33;
+  --ng-xanh: #87e9eb;
+  --ng-bong: 0 5px 22px #001b3338;
+  position: absolute; inset: 0; color: #f1f8ff; font-size: 13px;
+  font-variant-numeric: tabular-nums; line-height: 1.35;
+}
+.ng-3d *, .ng-3d *::before { box-sizing: border-box; }
+.ng-3d button,.ng-3d select,.ng-cho button {
+  font: inherit; font-weight: 600; white-space: nowrap; border: var(--ng-vien);
+  cursor: pointer; padding: 0 12px; height: 34px; color: #e3f2ff;
+  background: #17334a; border-radius: 8px; pointer-events: auto;
+}
+.ng-3d button:disabled { opacity: .5; cursor: default; }
+.ng-3d button:not(:disabled):hover,.ng-3d select:hover { background-color: #265675; }
+.ng-3d :focus-visible { outline: 2px solid var(--ng-xanh); outline-offset: 2px; }
+.ng-dau,.ng-goc,.ng-tua,.ng-tong,.ng-thanh,.ng-truot,.ng-diem,.ng-mau,.ng-mau span {
+  display: flex; align-items: center; gap: 10px;
+}
+.ng-tua,.ng-tong,.ng-dau .ng-dong,.ng-card,.ng-goc,.ng-cho {
+  border: var(--ng-vien); background: var(--ng-nen); box-shadow: var(--ng-bong); border-radius: 14px;
+  pointer-events: auto;
+}
+.ng-dau { position: absolute; left: 16px; right: 16px; top: 14px; align-items: flex-start; }
+.ng-tua,.ng-tong { padding: 9px 16px; }
+.ng-tua strong,.ng-tong b { display: block; font-size: 17px; font-weight: 720; }
+.ng-tua svg,.ng-tong b { color: var(--ng-xanh); }
+.ng-tua small,.ng-tong span,.ng-tong small,.ng-note { font-size: 11px; color: #bcd0e0; }
+.ng-tong { gap: 18px; margin-left: auto; }
+.ng-tong div+div { border-left: var(--ng-vien); padding-left: 18px; min-width: 157px; }
+.ng-dau .ng-dong { height: 46px; padding: 0 17px; }
+.ng-dong b { margin-left: 6px; font-size: 19px; vertical-align: -1px; }
+.ng-bang {
+  position: absolute; bottom: max(12px,env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  width: min(784px,calc(100% - 24px));
+}
+.ng-goc { width: fit-content; margin: 0 auto 7px; padding: 4px; gap: 3px; }
+.ng-goc button,.ng-goc select { border: none; background: transparent; font-size: 12px; height: 30px; }
+.ng-goc select { background: #18364d; font-weight: 600; padding: 0 8px; }
+.ng-goc button[aria-pressed=true] { color: var(--ng-xanh); background: #17536a; }
+.ng-card { padding: 12px 18px 9px; }
+.ng-thanh label { color: #b7d1e4; font-size: 11px; font-weight: 600; min-width: 98px; }
+.ng-thanh output { color: var(--ng-xanh); font-size: 24px; font-weight: 750; display: block; line-height: 1.1; }
+.ng-truot { flex: 1; min-width: 0; }
+.ng-truot input {
+  margin: 0; height: 30px; flex: 1; min-width: 0; cursor: pointer;
+  appearance: none; background: linear-gradient(to right,#7ce0ed var(--nuoc),#38536b var(--nuoc)) center / 100% 6px no-repeat;
+  accent-color: var(--ng-xanh); touch-action: none;
+}
+.ng-truot input::-webkit-slider-thumb {
+  appearance: none; width: 18px; height: 18px; border: 3px solid #fff; border-radius: 50%; background: #32bcd9; box-shadow: 0 0 0 4px #61dfff32;
+}
+.ng-truot button { padding: 0; width: 34px; font-size: 19px; }
+.ng-thanh .ng-dau-lai { padding: 0 9px; font-size: 12px; }
+.ng-dau-lai span { font-size: 17px; vertical-align: -1px; }
+.ng-thanh .ng-phat { color: #092737; background: var(--ng-xanh); padding: 0 6px; width: 108px; font-weight: 750; }
+.ng-thanh .ng-phat:not(:disabled):hover { background: #baf7f6; }
+.ng-phat span { font-size: 11px; margin-right: 7px; }
+.ng-mau { margin: 10px 0 8px; gap: 6px; justify-content: space-between; font-size: 12px; color: #c6dbe9; }
+.ng-mau span { gap: 6px; }
+.ng-mau i { width: 18px; height: 9px; border-radius: 2px; }
+.ng-diem { border-top: var(--ng-vien); font-size: 12px; color: #b9d3e6; padding-top: 3px; }
+.ng-diem button { color: #effaff; background: transparent; font-weight: 700; height: 26px; padding: 0; border: 0; }
+.ng-diem strong { color: var(--ng-xanh); }
+.ng-goiy { margin-left: auto; }
+.ng-note { display: block; margin-top: 1px; }
+.ng-ghim { position: absolute; left: 0; top: 0; pointer-events: none; }
+.ng-ghim::before {
+  content: ''; position: absolute; width: 14px; height: 14px; top: -7px; left: -7px;
+  background: #092032; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 5px #65e7fa90,0 1px 8px #06192f;
+}
+.ng-ghim span {
+  display: block; position: absolute; left: var(--dich,0); bottom: 19px; transform: translateX(-50%); width: max-content;
+  max-width: 164px; text-align: center; font-size: 13px; font-weight: 700; color: var(--ng-xanh);
+  border: 1px solid #e1f6ffaf; background: var(--ng-nen); padding: 6px 11px; border-radius: 9px; box-shadow: var(--ng-bong);
+}
+.ng-ghim b { display: block; font-size: 11px; color: #f1f8ff; }
+.ng-cho { position: absolute; top: 16px; left: 16px; padding: 12px; background: #0b2134; font-size: 14px; }
+.ng-cho button { margin-left: 8px; }
+@media (max-width: 689px) {
+  .ng-dau { top: 8px; left: 8px; right: 8px; flex-wrap: wrap; gap: 5px; }
+  .ng-tua { font-size: 12px; gap: 6px; padding: 6px 10px; }
+  .ng-tua strong,.ng-tong b { font-size: 14px; }
+  .ng-tua svg { width: 24px; height: 24px; }
+  .ng-tong { order: 3; margin: 0; padding: 6px 11px; gap: 10px; }
+  .ng-tong div+div { padding-left: 10px; min-width: 0; }
+  .ng-dau .ng-dong { margin-left: auto; height: 42px; padding: 0 12px; }
+  .ng-bang { width: calc(100% - 14px); bottom: max(6px,env(safe-area-inset-bottom)); }
+  .ng-card { padding: 8px 10px; }
+  .ng-goc { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; width: 100%; margin-bottom: 4px; }
+  .ng-goc button,.ng-goc select { font-size: 11px; height: 26px; padding: 0 3px; min-width: 0; }
+  .ng-thanh { display: grid; gap: 4px; grid-template-columns: 1fr auto auto; }
+  .ng-thanh label { min-width: 0; }
+  .ng-thanh output { font-size: 18px; }
+  .ng-truot { grid-column: 1/-1; grid-row: 2; }
+  .ng-thanh .ng-phat { font-size: 12px; width: 96px; }
+  .ng-mau { font-size: 10px; gap: 2px; margin: 5px 0; }
+  .ng-goiy { display: none; }
+  .ng-mau b { font-size: 0; }
+  .ng-mau b::after { content: 'cm'; font-size: 10px; }
+  .ng-mau i { width: 8px; height: 8px; }
+  .ng-mau span { gap: 2px; }
+  .ng-diem { font-size: 11px; gap: 5px; flex-wrap: wrap; }
+  .ng-note,.ng-tong span,.ng-tua small { font-size: 10px; }
+}
+@media (max-height: 530px) and (orientation: landscape) {
+  .ng-tua small,.ng-tua svg,.ng-goiy { display: none; }
+  .ng-dau { top: 5px; left: 6px; right: 6px; flex-wrap: nowrap; }
+  .ng-dau .ng-tong { order: 0; margin-left: auto; padding: 3px 9px; }
+  .ng-tong b,.ng-tua strong { font-size: 13px; }
+  .ng-tong span { font-size: 10px; }
+  .ng-bang { bottom: 5px; }
+  .ng-card { padding: 5px 12px; }
+  .ng-mau { margin: 3px 0; }
+  .ng-goc { display: flex; width: fit-content; margin-bottom: 2px; }
+  .ng-goc button,.ng-goc select { height: 24px; }
+  .ng-thanh { display: flex; }
+  .ng-thanh output { font-size: 18px; }
+  .ng-note { font-size: 10px; }
+}

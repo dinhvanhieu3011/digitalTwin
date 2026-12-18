@@ -15,6 +15,9 @@ const MAN = {
 
 // Khung BIM 360° (kèm trình xem three riêng): chunk riêng, chỉ tải khi mở lần đầu.
 const KhungBim = lazy(() => import('./components/KhungBim.jsx'));
+const Ngap = lazy(() => import('./components/Ngap.jsx').catch(() => ({
+  default: ({cauNoi}) => <button className="db-cho-ngap" onClick={cauNoi.lenh.dongNgap}>Không tải được mô phỏng · Trở về</button>,
+})));
 const CaoDo = lazy(() => import('./components/CaoDo.jsx').catch(() => ({
   default: () => <p role="alert">Không tải được công cụ cao độ. Hãy tải lại trang.</p>,
 })));
@@ -33,7 +36,8 @@ function KhungCaoDo({tt,cauNoi}) {
       <button type="button" autoFocus onClick={dong} aria-label="Đóng bản đồ cao độ">×</button>
     </header>
     <Suspense fallback={<p>Đang mở bản đồ…</p>}>
-      <CaoDo url={tt.caoDoUrl} toLL={tt.caoDoLL} toiCanh={tt.cheDoNhin === '3d' ? cauNoi.lenh.toiCaoDo : null} />
+      <CaoDo url={tt.caoDoUrl} toLL={tt.caoDoLL} toiCanh={tt.cheDoNhin === '3d' ? cauNoi.lenh.toiCaoDo : null}
+        moNgap={tt.ngapUrl && tt.cheDoNhin==='3d' ? cauNoi.lenh.moNgap : null} />
     </Suspense>
   </dialog>;
 }
@@ -165,6 +169,12 @@ export default function App({ cauNoi }) {
         <path d="M2 19 8 8l3 5 5-10 7 16ZM8 19l3-6m2-4 3 2 3-2" />
       </svg>Cao độ
     </button>}
+    {tt.ngapUrl && tt.cheDoNhin==='3d' && <button type="button" className="db-btn db-ngap" title="Mô phỏng ngập 3D"
+      onClick={()=>cauNoi.lenh.moNgap()}>
+      <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" strokeWidth="1.6" aria-hidden="true">
+        <path d="M1 10q3-3 6 0t6 0t6 0M1 15q3-3 6 0t6 0t6 0M10 8V1m-3 3 3-3 3 3"/>
+      </svg>Ngập 3D
+    </button>}
     {tt.coTrinhDien && tt.cheDoNhin === '3d' ? (
     <button type="button" className="db-btn db-chieu" title="Trình diễn 3D" aria-label="Trình diễn 3D" onClick={() => cauNoi.lenh.trinhDien('truc')}>
       <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 2H2v5m11-5h5v5M2 13v5h5m6 0h5v-5" stroke="currentColor" strokeWidth="1.6" fill="none"/><path d="M8 6v8l6-4z" fill="currentColor"/></svg>
@@ -188,8 +198,11 @@ export default function App({ cauNoi }) {
   return (
     <>
     {tt.trinhDien ? <TrinhDien tt={tt} lenh={cauNoi.lenh} /> : null}
+    {tt.ngap && <Suspense fallback={<button className="db-cho-ngap" onClick={cauNoi.lenh.dongNgap}>Đang mở mô phỏng · Hủy</button>}>
+      <Ngap cauNoi={cauNoi} tt={tt}/>
+    </Suspense>}
     {tt.moCaoDo && <KhungCaoDo tt={tt} cauNoi={cauNoi} />}
-    <div hidden={!!tt.trinhDien} className={`db-khung db-khung--${K.kieu} db-khung--${ma}`} style={kieuKhung}>
+    <div hidden={!!(tt.trinhDien || tt.ngap)} className={`db-khung db-khung--${K.kieu} db-khung--${ma}`} style={kieuKhung}>
       <header className="db-top">
         {K.kieu !== 'rong' ? (
           <ThanhTrenGon logo={LOGO} ten={tenGon(tt.ten)} phanHe={tt.phanHe} laMan={coMan} onChon={(phanHe) => cauNoi.set({ phanHe })}

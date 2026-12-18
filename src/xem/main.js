@@ -132,6 +132,14 @@ function doiKhung() { cauNoi.set({ khung: chonKhung(innerWidth, innerHeight) });
 let vungCanh = null;
 function datVungCanh() {
   host.style.removeProperty('--xm-che-trai');
+  if (cauNoi.get().ngap) {
+    const duoi = Math.min(innerHeight*.44, innerWidth<690 ? 250 : 191);
+    const tren = Math.min(innerHeight*.2, innerWidth<690 ? 110 : 80);
+    vungCanh = [tren,innerHeight-duoi];
+    stage?.setLechTam((duoi-tren)/2);
+    host.style.setProperty('--xm-che-duoi', duoi+'px');
+    return;
+  }
   if (cauNoi.get().trinhDien) {
     vungCanh = null; stage?.setLechTam(0);
     // Dưới 416 px, các nút góc nhìn xuống hai hàng. Giữ nguồn ảnh và
@@ -396,6 +404,7 @@ function onTileset(tileset, url) {
 // lộ ra khi lớp đang tắt, hay kẹt ẩn khi lớp bật.
 let nhaTheoCheDo = true; // false ở chế độ nhìn ẩn nhà (Ngầm): ngam.apDungMatDat → datNha
 function lopHieuLuc() {
+  if (cauNoi.get().ngap) return {nha:!cauNoi.get().anNhaNgap,lo:false,nhan:false};
   if (cauNoi.get().trinhDien) return { nha: true, lo: false, nhan: false };
   const w = lopYeuCau;
   return nhaTheoCheDo || !w.nha ? w : { ...w, nha: false };
@@ -588,14 +597,14 @@ function home() {
   for (const [x, y] of homePts) { bx0 = Math.min(bx0, x); bx1 = Math.max(bx1, x); by0 = Math.min(by0, y); by1 = Math.max(by1, y); }
   // Hai cột cố định trên desktop che cả hai đầu khu. Chiếu đủ bốn góc
   // để giới hạn bề ngang, xoay chéo hơn khi khoảng giữa hai cột hẹp.
-  const { khung, trinhDien } = cauNoi.get();
-  const cot = !trinhDien && KHUNG[khung].kieu === 'rong' ? BO_TRI['tong-quan'][khung] : null;
+  const { khung, trinhDien, ngap } = cauNoi.get();
+  const cot = !trinhDien && !ngap && KHUNG[khung].kieu === 'rong' ? BO_TRI['tong-quan'][khung] : null;
   const { s } = kichThuocKhung(khung, innerWidth, innerHeight);
   const le = cot && [2 * (cot.trai.left + cot.trai.width + 16) * s / innerWidth - 1,
     1 - 2 * (cot.phai.right + cot.phai.width + 16) * s / innerWidth];
   const tyLe = cot ? (le[1] - le[0]) * innerWidth / (2 * innerHeight) : Infinity;
   const goc = tyLe < 1 ? 46 : tyLe < 1.4 ? 36 : 24;
-  const pitch = 46 * Math.PI / 180, az = -goc * Math.PI / 180, cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
+  const pitch = (ngap ? 58 : 46) * Math.PI / 180, az = -goc * Math.PI / 180, cx = (bx0 + bx1) / 2, cy = (by0 + by1) / 2;
   const place = d => {
     const hd = d * Math.sin(pitch);
     cam.position.set(cx + hd * Math.sin(az), d * Math.cos(pitch), -cy + hd * Math.cos(az));
@@ -606,7 +615,7 @@ function home() {
   // vùng thấy theo chiều dọc (NDC): cả màn, hoặc phần trên tấm thẻ ở khung bảng dọc (datVungCanh)
   const hh = host.clientHeight || innerHeight;
   const [y0, y1] = vungCanh ? [1 - 2 * vungCanh[1] / hh, 1 - 2 * vungCanh[0] / hh] : [-1, 1];
-  const ym = (y0 + y1) / 2, yr = (y1 - y0) / 2 * 0.92;
+  const ym = (y0 + y1) / 2, yr = (y1 - y0) / 2 * (ngap ? 1.12 : .92);
   const fits = d => {
     place(d);
     if (cot) for (const x of [bx0, bx1]) for (const y of [by0, by1]) {
@@ -624,6 +633,42 @@ function home() {
 }
 cauNoi.dangKyLenh({ veToanCanh: () => { if (stage) home(); } });
 xem.home = () => home();
+
+// Giữ nguyên camera, lựa chọn và trạng thái bảng khi tạm chuyển sang ngập.
+// Chỉ gắn bộ xử lý chọn điểm và ghim sau khi đã tải dữ liệu.
+let truocNgap=null, dieuKhienNgap=null;
+cauNoi.dangKyLenh({
+  moNgap(muc=220,diem=null) {
+    const t=cauNoi.get();
+    if (!stage || !t.ngapUrl || t.cheDoNhin!=='3d' || t.ngap || t.bimMo || t.trinhDien) return;
+    stage._fly?.done();
+    truocNgap={tam:stage.controls.target.clone(),mat:stage.camera.position.clone(),dau:hilite?.visible};
+    if (hilite) hilite.visible=false;
+    cauNoi.set({moCaoDo:false,ngap:{muc,diem},anNhaNgap:false});
+    datVungCanh();
+    if (!diem && stage.camera.position.distanceTo(stage.controls.target)>4000) home();
+  },
+  ganNgap(bo) {
+    dieuKhienNgap=bo;
+    return stage;
+  },
+  dongNgap() {
+    if (!truocNgap) return;
+    stage._fly?.done();
+    stage.controls.target.copy(truocNgap.tam);
+    stage.camera.position.copy(truocNgap.mat);
+    stage.controls.update();
+    if (hilite) hilite.visible=truocNgap.dau ?? true;
+    truocNgap=dieuKhienNgap=null;
+    cauNoi.set({ngap:null,anNhaNgap:false});
+    const url=new URL(location.href);
+    if (url.searchParams.has('ngap')) {
+      url.searchParams.delete('ngap');
+      history.replaceState(history.state,'',url.pathname+url.search+url.hash);
+    }
+    datVungCanh();
+  },
+});
 
 // Góc máy cục bộ của Sông Khoai; không áp các toạ độ mẫu cho dự án khác.
 const GOC = {
@@ -1067,6 +1112,7 @@ function boChonDoiTuong() {
 }
 function pick(clientX, clientY) {
   const ray = stage._ray(clientX, clientY);
+  if (cauNoi.get().ngap) return dieuKhienNgap?.cham(ray.ray);
   // chế độ có lớp ngầm: tia xét lớp ngầm TRƯỚC mặt đất (mặt đất mờ không che ống)
   const cat = cauHinhCanh(cauNoi.get().cheDoNhin).catPhang; // Mặt cắt: phần đã cắt bỏ không bấm được
   const conLai = h => !(cat && matCat?.biCat(h.point));
@@ -1144,6 +1190,7 @@ function bindPicking() {
     const d = down;
     down = null;
     if (cauNoi.get().trinhDien || nhieuNgon || !laCham(d, [e.clientX, e.clientY])) return;
+    if (cauNoi.get().ngap) return pick(e.clientX,e.clientY);
     // khung bảng: chạm lên cảnh khi ngăn kéo trái đang mở → chỉ đóng ngăn, lần chạm này không chọn (ngăn phải không đóng khi chạm: chọn thẳng)
     if (dongMoiNgan({ cham: true })) return;
     // lớp nhãn không bắt chuột (cuộn / chụm / kéo tới canvas) → bấm nhãn kiểm ở đây, trước khi bắn tia
@@ -1178,6 +1225,7 @@ function boChon() {
 // Menu thả của thanh trên đã dùng phím (defaultPrevented: Esc đóng menu) → bỏ qua.
 window.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.defaultPrevented || cauNoi.get().moCaoDo) return;
+  if (cauNoi.get().ngap) { cauNoi.lenh.dongNgap(); return; }
   if (cauNoi.get().trinhDien) { cauNoi.lenh.trinhDien(false); return; }
   if (cauNoi.get().bimMo) cauNoi.lenh.dongBim(); else if (!dongMoiNgan()) boChon(); // BIM → ngăn kéo đang mở → bỏ chọn
 });
@@ -1327,6 +1375,7 @@ function canhBaoLoTuChoi() {
 
 function onFrame(dt) {
   xem.soKhung++;
+  dieuKhienNgap?.chieu();
   if (stage) capNhatPho(stage, U.uNight.value);
   imagery?.update();
   canhBaoLoTuChoi();
@@ -1377,7 +1426,7 @@ async function load() {
   xem.stage = stage;
   if (xem.canhNhanh && canhNhanh.caoDo) {
     chieuLL ??= makeEllipsoidProjection(meta.goc.lat,meta.goc.lon);
-    cauNoi.set({caoDoUrl:canhNhanh.caoDo, caoDoLL:chieuLL.toLL});
+    cauNoi.set({caoDoUrl:canhNhanh.caoDo, caoDoLL:chieuLL.toLL, ngapUrl:canhNhanh.ngap});
   }
   imagery = createImagery(stage);
   imagery.onError = () => onNenError();
@@ -1454,6 +1503,10 @@ async function load() {
   napTaiSan();
   dashboardSanSang = true; // React dựng SAU stage + lệnh nạp tat-ca: không chặn khung hình đầu
   apDungCheDo();
+  // Ở màn hình dọc, mức chi tiết xa nhất có thể chưa có nhà xưởng.
+  // Liên kết đến một mực nước không phụ thuộc tín hiệu vẽ nhà đầu tiên.
+  const z=new URLSearchParams(location.search).get('ngap');
+  if (z && /^\d+(?:[.,]\d{1,2})?$/.test(z)) cauNoi.lenh.moNgap(Math.round(Number(z.replace(',','.'))*100));
 }
 
 load().catch(e => failLoad(e));

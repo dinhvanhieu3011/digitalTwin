@@ -12,6 +12,7 @@ import { catNen } from './cat-nen.mjs';
 import { truBim } from './tru-bim.mjs';
 import { duLieuVenKe } from './ven-kenh.mjs';
 import { banDoCaoDo } from './cao-do.mjs';
+import { matNgap } from './mat-ngap.mjs';
 import { chinhCho } from '../../src/scene/tong-mau.js';
 import { laTenNha, laVatLieuNha } from '../../src/xem/nha.js';
 
@@ -260,7 +261,7 @@ export async function chuanBiCanh(dataRoot, assets) {
       const files = await Promise.all(names.map(async name => [name, await fs.readFile(path.join(folder, name))]));
       layers.set(layer, files);
     }
-    let caoDo;
+    let caoDo, ngap;
     if (pho) {
       const {taiSan}=await read(path.join(version,'tai-san','danh-muc.json')).catch(()=>({taiSan:[]}));
       let nuoc;
@@ -271,13 +272,17 @@ export async function chuanBiCanh(dataRoot, assets) {
         const {nhan} = await read(path.join(version,'nhan.json')).catch(()=>({}));
         const data = await banDoCaoDo({meta, mepDuong:pho.mepDuong, nuoc, files:layers.get('lo'),
           io, docBang, taiSan, chiTiet, nhan});
-        if (data) caoDo = await ghi(Buffer.from(JSON.stringify(data)), 'json');
+        if (data) {
+          caoDo = await ghi(Buffer.from(JSON.stringify(data)), 'json');
+          try { ngap = await ghi(Buffer.from(JSON.stringify(matNgap(data))), 'json'); }
+          catch (e) { console.warn('Bỏ qua lớp ngập 3D:', e.message); }
+        }
       } catch (e) { console.warn('Bỏ qua bản đồ cao độ:', e.message); }
       try { await truBim(version,meta.caoDoGoc,layers,taiSan,ghi); }
       catch (e) { console.warn('Giữ hình thiết bị của GLB gốc:',e.message); }
     }
     for (const [layer,files] of layers) packs[layer] = await ghi(dongGoi(files), 'tiles');
-    return { rev, ngayDung: meta.ngayDung, url, packs, caoDo };
+    return { rev, ngayDung: meta.ngayDung, url, packs, caoDo, ngap };
   } catch (e) {
     if (e.code !== 'ENOENT') console.warn('Dùng tileset công trình gốc:', e.message);
     return null;

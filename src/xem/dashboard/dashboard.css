@@ -48,6 +48,11 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 .db-chieu:hover { background: #22526a; }
 .db-caodo { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: #a6e6cd; background: #12332f; }
 .db-caodo:hover { background: #22514b; }
+.db-ngap { display: inline-flex; gap: 6px; align-items: center; color: #9bd7ff; background: #123153; white-space: nowrap; }
+.db-ngap:hover { background: #1e4975; }
+.db-cho-ngap { position: absolute; top: 16px; left: 16px; padding: 12px 18px; border: 1px solid #37516a; border-radius: 9px; background: #0d2338; color: white; pointer-events: auto; cursor: pointer; }
+.db-khung--k1440 :is(.db-caodo,.db-ngap,.db-chieu) svg { display: none; }
+.db-khung--k820 .db-chieu span { display: none; }
 .db-khung--k1440 .db-tools { gap: 5px; }
 .db-khung--k1440 .db-tools .db-btn { padding: 0 9px; }
 .db-show { position: absolute; inset: 0; color: #e7f5ff; }

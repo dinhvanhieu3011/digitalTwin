@@ -3,7 +3,7 @@ import {phanTich, met, chenh} from '../cao-do.js';
 import LuoiCaoDo from './LuoiCaoDo.jsx';
 import './cao-do.css';
 
-export default function CaoDo({url,toLL,toiCanh}) {
+export default function CaoDo({url,toLL,toiCanh,moNgap}) {
   const [data,setData]=useState(null);
   const [lan,thuLai]=useState(0);
   useEffect(()=>{
@@ -18,7 +18,7 @@ export default function CaoDo({url,toLL,toiCanh}) {
   },[url,lan]);
   if (data===false) return <p role="alert">Không tải được dữ liệu cao độ. <button onClick={()=>thuLai(lan+1)}>Thử lại</button></p>;
   if (!data) return <p role="status">Đang tải cao độ đường và lô đất…</p>;
-  return <BanDo data={data} toLL={toLL} toiCanh={toiCanh} />;
+  return <BanDo data={data} toLL={toLL} toiCanh={toiCanh} moNgap={moNgap} />;
 }
 
 const ten={duong:'Mặt đường IFC',lo:'Lô đất',ga:'Mặt hố ga thoát mưa',nuoc:'Kênh, hồ',trong:'Ngoài lớp dữ liệu'};
@@ -41,7 +41,7 @@ function Diem({toLL,chon,muc,toiCanh}) {
   </div>;
 }
 
-function BanDo({data,toLL,toiCanh}) {
+function BanDo({data,toLL,toiCanh,moNgap}) {
   const [chon,datChon]=useState(data.moc[0]), [den,datDen]=useState(null);
   const [nuoc,batNuoc]=useState(false), [muc,datMuc]=useState(Math.round(data.caoDoGoc*100));
   const [hienLo,batLo]=useState(true), [hienGa,batGa]=useState(false);
@@ -74,6 +74,9 @@ function BanDo({data,toLL,toiCanh}) {
         <div className="cd-hang"><span>{met(data.min)}</span><span>{met(data.max)}</span></div>
         <div><b>{duoi.length}/{ds.length}</b> lô công nghiệp nội suy và <b>{data.ga.filter(o=>o.cao<muc).length}/{data.ga.length}</b> mặt hố ga thấp hơn mốc.</div>
         <p>So sánh tĩnh cùng mốc IFC. Chưa xét dòng chảy, bờ chắn hay thoát nước. Chưa thể kết luận có ngập.</p>
+        {moNgap && <button onClick={()=>moNgap(muc,chon && ['lo','duong'].includes(chon.lop) && !chon.biChe ? chon : null)}>
+          Mô phỏng ngập 3D ở {met(muc)} ↗
+        </button>}
       </section>}
       <div className="cd-moc">
         {data.moc.map((o,i)=><button key={i} onClick={()=>toi(o)}>

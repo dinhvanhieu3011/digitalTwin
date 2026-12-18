@@ -59,6 +59,9 @@ export function taoCauNoi(init = {}) {
     moBim: goi('moBim'),
     dongBim: goi('dongBim'),
     toiCaoDo: goi('toiCaoDo'),
+    moNgap: goi('moNgap'),
+    dongNgap: goi('dongNgap'),
+    ganNgap: goi('ganNgap'),
   };
   return {
     get: () => tt,
