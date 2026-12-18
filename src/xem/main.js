@@ -14,6 +14,7 @@ import { LRUCache, DEFAULT_LRU_CACHE } from '3d-tiles-renderer/core';
 import { TilesRenderer } from '3d-tiles-renderer/three';
 import { GLTFExtensionsPlugin } from '3d-tiles-renderer/three/plugins';
 import { Stage } from '../scene/stage.js';
+import { U } from '../scene/materials.js';
 import { GIO_MAC_DINH } from '../scene/khong-khi.js';
 import { PROVIDERS, resolveProvider } from '../scene/basemap.js';
 import { createImagery } from '../saban/imagery.js';
@@ -127,7 +128,9 @@ function datVungCanh() {
   host.style.removeProperty('--xm-che-trai');
   if (cauNoi.get().trinhDien) {
     vungCanh = null; stage?.setLechTam(0);
-    host.style.setProperty('--xm-che-duoi', '72px');
+    // Dưới 416 px, các nút góc nhìn xuống hai hàng. Giữ nguồn ảnh và
+    // phiên bản mô hình ngay phía trên thanh điều khiển.
+    host.style.setProperty('--xm-che-duoi', innerWidth <= 415 ? '94px' : 'max(72px, calc(env(safe-area-inset-bottom) + 54px))');
     return;
   }
   const ma = cauNoi.get().khung, K = KHUNG[ma];
@@ -233,6 +236,9 @@ const pending = { building: false };
 
 function makeTiles(lop, { metadata = true } = {}) {
   const t = new TilesRenderer(`${base}/${lop}/tileset.json`);
+  // Một ô công trình có thể rộng hơn cả màn hình khi đến gần. Three.js
+  // kiểm tra thêm từng mesh trong ô cho cả lượt vẽ màu và lượt vẽ bóng.
+  t.autoDisableRendererCulling = false;
   // Giải mã thêm vài GLB nhỏ cùng gói trong RAM mỗi lượt ở toàn cảnh đầu.
   // Các lớp dùng chung hàng giải mã, trả lại mức 10 trước khi xem chi tiết.
   if (lop === 'tat-ca' && xem.canhNhanh) {
@@ -261,7 +267,7 @@ function makeTiles(lop, { metadata = true } = {}) {
   placeGroup(t.group, groupMatrix);
   t.group.name = `_3dtiles-${lop}`;
   t.addEventListener('tile-visibility-change', ({ scene }) => {
-    stage.sun.shadow.needsUpdate = true;
+    if (scene.getObjectByProperty('castShadow', true)) stage.sun.shadow.needsUpdate = true;
     if (lop === 'tat-ca' && scene.getObjectByProperty('isInstancedMesh', true)) doiLopPho();
   });
   t.addEventListener('load-model', ({ scene }) => {
@@ -587,6 +593,25 @@ const GOC = {
 };
 let truocKhiChieu = null;
 cauNoi.dangKyLenh({
+  async bayDocKenh() {
+    const tt = cauNoi.get();
+    if (!stage || tt.trinhDien !== 'kenh') return;
+    if (tt.bayDocKenh) { stage._fly?.done(); return; }
+    const end = { x: -315, y: -559, dist: 118, pitch: 78, azimuth: -107 };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      await stage.flyTo({ ...end, ms: 1 });
+      return;
+    }
+    // Chỉ bay khi người xem bấm. Kéo bản đồ, đổi góc hoặc Esc đều ngắt
+    // chuyến bay, kể cả trong đoạn hạ thấp máy quay đầu tiên.
+    cauNoi.set({ bayDocKenh: true });
+    try {
+      const arrived = await stage.flyTo({ x: -625, y: -445, dist: 140, pitch: 76, azimuth: -109, ms: 1500 });
+      if (arrived && cauNoi.get().trinhDien === 'kenh') await stage.flyTo({ ...end, ms: 15500, luot: true });
+    } finally {
+      cauNoi.set({ bayDocKenh: false });
+    }
+  },
   trinhDien(goc) {
     if (!stage || cauNoi.get().cheDoNhin !== '3d') return;
     if (!goc) {
@@ -1246,7 +1271,7 @@ function canhBaoLoTuChoi() {
 
 function onFrame(dt) {
   xem.soKhung++;
-  if (stage) capNhatPho(stage);
+  if (stage) capNhatPho(stage, U.uNight.value);
   imagery?.update();
   canhBaoLoTuChoi();
   if (pending.building && xem.firstBuildingFrame == null) {

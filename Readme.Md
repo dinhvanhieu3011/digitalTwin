@@ -42,6 +42,11 @@ phím **Esc** để trở về góc nhìn và giờ trước đó. Ảnh chờ �
 Ở màn Tài sản trên máy tính, khi chưa chọn đối tượng, bảng bên phải cho phép mở trình diễn
 và đến thẳng hồ sơ các công trình nổi bật có trong danh mục.
 
+Tại góc **Ven kênh**, bấm **Bay dọc kênh** để hạ máy quay và bay dọc mặt nước trong 17 giây.
+Bấm **Dừng bay**, kéo cảnh hoặc chọn góc khác để ngắt. Khi thiết bị bật giảm chuyển động,
+máy quay đi thẳng tới điểm cuối. Đèn và tán cây phản chiếu trên kênh được ước lượng từ vị trí
+cây và đèn đang hiển thị, dùng chung dữ liệu chiếu sáng mặt đường.
+
 Trình duyệt tạo chi tiết mái, vách xưởng, tán cây, bóng cây, ánh đèn và gợn nước từ dữ liệu sẵn có.
 Vạch kẻ minh hoạ chỉ xuất hiện trên các đoạn suy được hai mép đường. Các chi tiết này không dùng để đo đạc.
 Riêng mẫu xưởng CN-XL-08 ở bản v53, khi đóng gói cảnh, máy chủ thu chiều dài và chiều rộng của xưởng
@@ -53,6 +58,13 @@ nằm trên làn xe để trình duyệt ẩn khi đến gần. Lớp cây và �
 Sau khi build, chạy `node tests/e2e/chi-tiet.mjs can-canh` để chụp các góc nhìn và ghi số liệu trong
 `tests/out/can-canh.json`. Đặt biến môi trường `CHROME_PATH` nếu dùng Chrome cài sẵn thay cho Chromium
 của Playwright. Bài đo dùng nền Sơ đồ để loại ảnh hưởng của tốc độ tải ảnh vệ tinh.
+
+Chạy `node tests/e2e/di-chuyen.mjs lia` để đo ba tuyến lia máy. Mỗi tuyến nạp trước các ô
+liên quan, sau đó đo 120 khung hình và lưu kết quả tại `tests/out/lia.json`.
+
+Khi build bản phát hành, các tệp lớn trong `dist/assets/` có thêm bản nén Brotli đi kèm.
+Chép cả thư mục khi triển khai. Máy chủ Node chọn bản nén theo `Accept-Encoding`, hỗ trợ
+gzip và tệp gốc nếu trình duyệt không nhận Brotli hoặc thiếu bản nén sẵn.
 
 Ảnh phản chiếu môi trường cố định `src/xem/phong.pmrem` được gói cùng mã trang xem. Chạy
 `node scripts/tao-phan-chieu.mjs` khi đổi phiên bản Three.js hoặc thay đổi `RoomEnvironment`, rồi build lại.

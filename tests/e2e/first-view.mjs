@@ -112,6 +112,19 @@ try {
   for (const [name, id] of [['Ven kênh', 'kenh'], ['Xử lý nước', 'nuoc'], ['Toàn cảnh', 'toan-canh']]) {
     await page.getByRole('button', { name, exact: true }).click();
     await page.waitForFunction(k => window.xem.cauNoi.get().trinhDien === k && !window.xem.stage._fly, id);
+    if (id === 'kenh') {
+      const fly = page.getByRole('button', { name: 'Bay dọc kênh' });
+      await fly.click();
+      await page.waitForFunction(() => window.xem.stage._fly?.luot);
+      await page.getByRole('button', { name: 'Dừng bay' }).click();
+      await page.waitForFunction(() => !window.xem.cauNoi.get().bayDocKenh && !window.xem.stage._fly);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await fly.click();
+      await page.waitForFunction(() => !window.xem.stage._fly && Math.abs(window.xem.stage.controls.target.x + 315) < .1);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await fly.click(); // Đổi góc giữa chuyến bay không được khởi động lại chặng sau.
+    }
+    assert.equal(await page.evaluate(() => window.xem.cauNoi.get().bayDocKenh), id === 'kenh');
   }
   await page.locator('.db-show__back').click();
   if (await page.evaluate(() => window.xem.rev === 53)) {

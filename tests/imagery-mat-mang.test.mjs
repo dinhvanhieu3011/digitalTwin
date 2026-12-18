@@ -87,6 +87,48 @@ test('ô tải xong sau khi đã clear() → bị huỷ, không thêm vào cản
 
 const texGia = () => ({ dispose() {} });
 
+test('Bỏ đúng phần ảnh nền có ô con, khôi phục khi lùi xa và dùng lại ảnh đã tải', () => {
+  const stage = taoStage(), im = createImagery(stage);
+  stage.camera.position.set(0, 800, 0);
+  im.show(PROVIDER, makeEllipsoidProjection(20.98, 106.826), BB);
+  while (dangTai.length) dangTai.shift().onLoad(texGia());
+  im.update(true);
+  const tiles = im.group.children;
+  const visible18 = () => tiles.filter(o => o.name.startsWith('Ảnh 18/') && o.visible).length;
+  const n = visible18(), count = im.stats.requested;
+  assert.ok(n > 0);
+  assert.ok(tiles.some(o => o.name.startsWith('Ảnh 15/') && !o.visible));
+  const partial = tiles.find(o => o.visible && o.geometry.drawRange.count < o.geometry.index.count);
+  assert.ok(partial && partial.geometry.drawRange.count % 6 === 0);
+  stage.camera.position.set(0, 8000, 0);
+  im.update(true);
+  assert.equal(visible18(), 0);
+  assert.ok(tiles.filter(o => o.name.startsWith('Ảnh 15/')).every(o =>
+    o.visible && o.geometry.drawRange.count === o.geometry.index.count));
+  stage.camera.position.set(0, 800, 0);
+  im.update(true);
+  assert.equal(visible18(), n);
+  assert.equal(im.stats.requested, count);
+  im.dispose();
+});
+
+test('Giữ nền cũ nếu ô ảnh chi tiết chưa xong hoặc gặp lỗi', () => {
+  const im = createImagery(taoStage());
+  im.show(PROVIDER, makeEllipsoidProjection(20.98, 106.826), BB);
+  while (dangTai.length && !dangTai[0].url.includes('/16/')) dangTai.shift().onLoad(texGia());
+  im.update();
+  const count = () => im.group.children.filter(o => o.name.startsWith('Ảnh 15/'))
+    .reduce((n, o) => n + o.geometry.drawRange.count, 0);
+  const initial = count();
+  dangTai.shift().onError(new Error('404'));
+  im.update();
+  assert.equal(count(), initial);
+  dangTai.shift().onLoad(texGia());
+  im.update();
+  assert.equal(count(), initial - 6);
+  im.dispose();
+});
+
 test('mạng rớt GIỮA CHỪNG (đã có ô tải được): 8 ô lỗi liên tiếp → onError một lần', () => {
   const im = createImagery(taoStage());
   let n = 0;

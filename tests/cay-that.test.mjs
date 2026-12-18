@@ -23,7 +23,8 @@ test('Tán IFC dùng chung hình khi gần, trả về đúng hình gốc khi xa
   so.dat(true);
   const near = a.geometry;
   assert.equal(near, b.geometry);
-  assert.ok(near.attributes.position.count / 3 <= 320);
+  assert.ok(near.index.count / 3 <= 180);
+  assert.ok(near.attributes.position.count <= 100);
   assert.equal(a.material.vertexColors, true);
   assert.deepEqual(a.instanceMatrix.array, mat);
   assert.deepEqual(a.instanceColor.array, rgb);
@@ -34,6 +35,9 @@ test('Tán IFC dùng chung hình khi gần, trả về đúng hình gốc khi xa
   so.dat(false);
   assert.equal(a.geometry, g);
   assert.equal(a.material.vertexColors, false);
+  const far = { ...THREE.ShaderLib.standard, uniforms: {} };
+  a.material.onBeforeCompile(far);
+  assert.doesNotMatch(far.fragmentShader, /tmNoise\(laP\)/);
   let count = 0;
   near.addEventListener('dispose', () => count++);
   so.boDangKy(a);
@@ -44,7 +48,7 @@ test('Tán IFC dùng chung hình khi gần, trả về đúng hình gốc khi xa
   assert.equal(count, 1);
 });
 
-test('Tán ghép cụm có sắc độ khác nhau, không đổi hộp bao mẫu hai tầng', () => {
+test('Tán nhấp nhô có sắc độ khác nhau, không đổi hộp bao mẫu hai tầng', () => {
   const g = new THREE.IcosahedronGeometry(1, 0).scale(.8, 1, .7);
   const p = g.attributes.position;
   const xyz = new Float32Array(p.count * 6);
@@ -57,6 +61,20 @@ test('Tán ghép cụm có sắc độ khác nhau, không đổi hộp bao mẫu
   assert.ok(g.boundingBox.max.distanceTo(near.boundingBox.max) < 1e-5);
   assert.ok(new Set(near.attributes.color.array).size > 20);
   assert.ok(near.attributes.normal.array.every(Number.isFinite));
+});
+
+test('Vỏ tán khép kín, mỗi cạnh được hai mặt chia sẻ theo hai chiều ngược nhau', () => {
+  const g = tanGan(new THREE.IcosahedronGeometry(1, 1));
+  const ix = g.index.array, n = g.attributes.position.count, edges = new Set();
+  for (let i = 0; i < ix.length; i += 3) {
+    for (let j = 0; j < 3; j++) {
+      const a = ix[i+j], b = ix[i+(j+1)%3];
+      assert.ok(a < n && a !== b && !edges.has(a*n+b));
+      edges.add(a*n+b);
+    }
+  }
+  for (const key of edges) assert.ok(edges.has((key%n)*n + Math.floor(key/n)));
+  assert.equal(n - edges.size / 2 + ix.length / 3, 2);
 });
 
 test('Tán sân xưởng làm mềm pháp tuyến nhưng không sửa vị trí, thứ tự hay mã tài sản', () => {

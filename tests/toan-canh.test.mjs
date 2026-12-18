@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { brotliCompressSync } from 'node:zlib';
 import * as THREE from 'three';
 import { getIO } from '../server/tiles/gltf-out.mjs';
 import { dongGoi, taoMucGiua, tachAnh, chuanBiCanh } from '../server/tiles/toan-canh.mjs';
@@ -67,11 +68,43 @@ test('Gzip: nén đúng nội dung, HEAD và 304 theo biến thể, tôn trọng
   assert.equal(await raw.text(), text);
 });
 
+test('Brotli: giữ MIME, kích thước nén, ETag riêng và ưu tiên trình duyệt', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'nen-'));
+  const s = createServer({ distRoot: root, dataRoot: root });
+  t.after(async () => { s.close(); await fs.rm(root, { recursive: true, force: true }); });
+  const src = JSON.stringify({ text: 'kênh nước '.repeat(18000) });
+  const br = brotliCompressSync(src);
+  const dir = path.join(root, 'assets');
+  await fs.mkdir(dir);
+  await fs.writeFile(path.join(dir, 'test.json'), src);
+  await fs.writeFile(path.join(dir, 'test.json.br'), br);
+  await new Promise(r => s.listen(0, '127.0.0.1', r));
+  const url = 'http://127.0.0.1:' + s.address().port + '/assets/test.json';
+  const get = (enc, method = 'GET', headers = {}) => fetch(url, { method, headers: { 'accept-encoding': enc, ...headers } });
+  const a = await get('gzip, br');
+  const etag = a.headers.get('etag');
+  assert.equal(a.headers.get('content-encoding'), 'br');
+  assert.equal(a.headers.get('vary'), 'Accept-Encoding');
+  assert.equal(a.headers.get('content-length'), String(br.length));
+  assert.match(a.headers.get('content-type'), /application\/json/);
+  assert.equal(await a.text(), src);
+  assert.equal((await get('br', 'HEAD')).headers.get('etag'), etag);
+  assert.equal((await get('br', 'GET', { 'if-none-match': etag })).status, 304);
+  for (const enc of ['br;q=0, *', 'br;q=0.5, gzip']) {
+    const b = await get(enc);
+    assert.equal(b.headers.get('content-encoding'), 'gzip');
+    assert.notEqual(b.headers.get('etag'), etag);
+    assert.equal(await b.text(), src);
+  }
+  await fs.unlink(path.join(dir, 'test.json.br'));
+  assert.equal((await get('br,gzip', 'HEAD')).headers.get('content-encoding'), 'gzip');
+});
+
 test('Tán gần: khớp chính xác hộp tán IFC và không sửa mô hình xa', () => {
   const old = new THREE.IcosahedronGeometry(1, 1).scale(2, 4, 3).translate(1, 5, 6);
   const near = tanGan(old);
   near.computeBoundingBox();
-  assert.ok(near.attributes.position.count > old.attributes.position.count);
+  assert.ok((near.index?.count ?? near.attributes.position.count) > old.attributes.position.count);
   assert.ok(near.boundingBox.min.distanceTo(old.boundingBox.min) < 0.001);
   assert.ok(near.boundingBox.max.distanceTo(old.boundingBox.max) < 0.001);
   assert.ok(near.attributes.color && !old.attributes.color);

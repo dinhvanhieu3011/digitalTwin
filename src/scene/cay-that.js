@@ -1,45 +1,48 @@
 import * as THREE from 'three';
 
-// Hai mẫu tán của lớp cay-den v53. Một lõi nối xuống thân, hai vành cành
-// lệch pha và một ngọn. Mỗi tán vẫn là một mesh, 300 tam giác thay vì 320.
+// Một vỏ kín có các chùm lá nhô ra. 92 đỉnh dùng chung, 180 tam giác,
+// không còn các mặt chồng bên trong lõi ở lượt vẽ cảnh và lượt vẽ bóng.
 export function tanGan(g) {
   if (!g.boundingBox) g.computeBoundingBox();
   const box = g.boundingBox;
   const kep = g.attributes.position.count === 120; // tán hai tầng của GLB
   const obj = new THREE.BufferGeometry();
-  const positions = [], normals = [], colors = [];
-  const la = new THREE.IcosahedronGeometry(1, 0);
-  const loi = new THREE.IcosahedronGeometry(1, 1);
-  const v = new THREE.Vector3(), n = new THREE.Vector3(), rot = new THREE.Euler();
-  function cum(mau, x, y, z, rx, ry, rz, k) {
-    const p = mau.attributes.position;
-    rot.set(.37 * k, 2.4 * k, .75 * k);
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i).applyEuler(rot);
-      // Các mặt chung đỉnh nhận cùng độ lệch, tránh lỗ trên cụm lá.
-      const gon = Math.sin(11 * v.x + 6 * v.y + k) * Math.cos(8 * v.z - 3 * v.x);
-      const r = 1 + .17 * gon;
-      const X = x + v.x * r * rx, Y = y + v.y * r * ry, Z = z + v.z * r * rz;
-      positions.push(X, Y, Z);
-      n.set(v.x + .48 * X, v.y + .6 * Y + .32, v.z + .48 * Z).normalize();
-      normals.push(n.x, n.y, n.z);
-      // Cụm dưới tán và phía khuất trong lõi tối hơn, chồi trên ngả vàng.
-      const sang = Math.max(.38, .86 + .3 * Y + .19 * v.y + .18 * gon + .1 * Math.sin(k));
-      colors.push(sang * (1.08 + .22 * Y), sang, sang * (.94 - .18 * Y));
-    }
+  const positions = [], normals = [], colors = [], indices = [], ids = new Map();
+  const sphere = new THREE.IcosahedronGeometry(1, 2);
+  const p = sphere.attributes.position;
+  const v = new THREE.Vector3(), n = new THREE.Vector3();
+  // Phân cành theo góc vàng. Mỗi dáng cây có nhánh chính lệch về một phía,
+  // mỗi bản sao trong GLB đã có hướng xoay và tỉ lệ riêng.
+  const buds = Array.from({ length: 15 }, (_, i) => {
+    const a = i*2.39996 + (kep ? .38 : 0);
+    const y = .96 - i*.124, d = Math.sqrt(1-y*y);
+    return new THREE.Vector3(d*Math.cos(a),y,d*Math.sin(a));
+  });
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const key = (Math.round(v.x*1e4)*32768 + Math.round(v.y*1e4))*32768 + Math.round(v.z*1e4);
+    if (ids.has(key)) { indices.push(ids.get(key)); continue; }
+    indices.push(ids.size);
+    ids.set(key, ids.size);
+    let bud = buds[0];
+    for (const b of buds) if (b.dot(v) > bud.dot(v)) bud = b;
+    const tip = Math.exp(-6.5 * v.distanceToSquared(bud));
+    const jitter = Math.sin(27*v.x+39*v.y-21*v.z);
+    const r = .79 + .34*tip + .055*jitter;
+    const lift = Math.max(v.y, 0);
+    const width = r * (1 - (kep ? .26 : .11)*lift);
+    positions.push(v.x*width + lift*(kep ? .37 : -.09), v.y*r, v.z*width + .09*lift);
+    // Pháp tuyến hướng ra từ mỗi chùm. Ngọn sáng vàng hơn, gầm tán và
+    // chỗ lõm giữa hai nhánh ngả về sắc lam.
+    n.copy(v).addScaledVector(bud, -.66);
+    n.y += .13;
+    n.normalize();
+    normals.push(n.x, n.y, n.z);
+    const light = Math.max(.37, .72 + .33*v.y + .48*tip + .095*jitter);
+    colors.push(light*(1.17 + .16*v.y), light, light*(.96 - .17*v.y));
   }
-  cum(loi, 0, -.22, 0, .72, .8, .71, 0);
-  for (let i = 0; i < 10; i++) {
-    const tren = i >= 6;
-    const a = i * (tren ? Math.PI / 2 : Math.PI / 3) + (tren ? .42 : 0);
-    const d = (tren ? .4 : .59) + .09 * Math.sin(13 * a);
-    const y = (tren ? .31 : -.27) + .15 * Math.sin(i * 2.7);
-    const r = (tren ? .54 : .51) + .09 * Math.cos(i * 1.7);
-    cum(la, d * Math.cos(a) + (kep && tren ? .22 : 0), y, d * Math.sin(a), r, r * 1.14, r, i + 1);
-  }
-  cum(la, kep ? .33 : -.09, kep ? .8 : .56, .09, .48, .54, .48, 11);
-  la.dispose();
-  loi.dispose();
+  sphere.dispose();
+  obj.setIndex(indices);
   obj.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   obj.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
   obj.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -62,19 +65,23 @@ function sacLa(m) {
         float laTint = fract(dot(instanceMatrix[3].xz, vec2(.3477, .7243)));
         vColor.rgb *= mix(vec3(.76,.83,.97), vec3(1.34,1.08,.77), laTint);
       #endif`);
-    if (!sh.uniforms.uTmLoang) return;
+    // Tán xa chỉ có màu bản sao, bỏ cả đoạn tính chi tiết lá khi dịch shader.
+    if (!sh.uniforms.uTmLoang || !m.vertexColors) return;
     sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       {
-        vec3 laV = vTmW * 7.5;
-        vec3 laW = fwidth(laV);
-        float laFade = 1. - smoothstep(.3,1.55,max(max(laW.x,laW.y),laW.z));
-        if (laFade > .0) {
-          // Hướng chiếu thứ hai vuông góc hướng thứ nhất để không kéo sọc dọc hông tán.
-          vec2 laP = laV.xz + vec2(.77,-.57)*laV.y;
-          vec2 laQ = vec2(dot(laV,vec3(.56,-.72,-.41)),dot(laV,vec3(.62,.72,-.32))) * 1.61;
-          float laN = mix(tmNoise(laP),tmNoise(laQ),.47);
-          float laTone = smoothstep(.27,.73,laN) - .5;
-          diffuseColor.rgb *= 1. + laFade * laTone * vec3(.82,.67,.52);
+        vec3 laW = fwidth(vTmW);
+        float laPx = max(max(laW.x,laW.y),laW.z);
+        if (laPx < .56) {
+          // Hai hướng chiếu khác nhau cho cụm lá 40 cm và đốm nắng 12 cm.
+          // Chi tiết nhỏ mờ trước khi bị nhấp nháy lúc lia máy.
+          vec2 laP = (vTmW.xz + vec2(.77,-.57)*vTmW.y)*3.6;
+          float laN = (tmNoise(laP) - .5)*.78;
+          if (laPx < .18) {
+            vec2 laQ = vec2(dot(vTmW,vec3(.56,-.72,-.41)), dot(vTmW,vec3(.62,.72,-.32)))*8.4;
+            laN += (tmNoise(laQ)-.5) * (1.-smoothstep(.04,.18,laPx));
+          }
+          float laTone = (smoothstep(-.31,.31,laN)-.5) * (1.-smoothstep(.12,.56,laPx));
+          diffuseColor.rgb *= 1. + laTone * vec3(.81,.72,.53);
         }
       }`);
   };

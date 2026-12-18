@@ -56,6 +56,15 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 .db-show button:hover { background: #25445b; }
 .db-show__back { right: 18px; top: 18px; gap: 12px; }
 .db-show__back span { font-size: 20px; line-height: 24px; }
+.db-show .db-show__fly {
+  position: absolute; right: 126px; top: 18px; min-height: 44px; display: flex; align-items: center; gap: 9px;
+  border-radius: 12px; background: #081724ed; color: #9cebf2; border: 1px solid #a4deff52;
+  box-shadow: 0 6px 18px #04182c2e; pointer-events: auto;
+}
+.db-show .db-show__fly:hover { background: #224757; }
+@media (max-width: 640px) {
+  .db-show .db-show__fly { top: 64px; right: 8px; padding: 7px 13px; min-height: 38px; }
+}
 .db-show nav { pointer-events: auto; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 5px; gap: 3px; }
 .db-show nav button { background: transparent; border-radius: 8px; }
 .db-show nav button[aria-pressed=true] { background: #88e2ee; color: #0b2636; }

@@ -2,6 +2,7 @@
 // RG = độ dốc lấy từ cùng một trường cao độ, BA = màu nước ở hai tỷ lệ lớn.
 // Tạo khi biên dịch vật liệu đầu tiên. Không tải ảnh, thêm mặt phản chiếu hay vẽ lại cảnh.
 import * as THREE from 'three';
+import { vetPho, khaiBaoPho } from './anh-duong.js';
 
 let song;
 
@@ -145,7 +146,7 @@ const phanChieu = `
     slope *= (1.+.44*uRain);
     vec3 wave = normalize(mat3(viewMatrix) * vec3(-slope.x,1.,-slope.y));
     normal = normalize(mix(normal,wave,surface));
-    roughnessFactor = mix(roughnessFactor,.22+.12*smoothstep(.25,2.,pixel)+.07*uRain,surface);
+    roughnessFactor = mix(roughnessFactor,.26+.10*smoothstep(.25,2.,pixel)+.07*uRain,surface);
 
     // Phản xạ Fresnel của nước mạnh dần ở góc nhìn sát mặt. Nắng và
     // bóng đổ vẫn do MeshStandardMaterial tính trên pháp tuyến đã gợn.
@@ -175,6 +176,28 @@ const venBo = `
       diffuseColor.rgb *= 1.-shade*vec3(.63,.46,.58);
       totalEmissiveRadiance *= 1.-shade*.91;
       roughnessFactor += .27*shade;
+      // Xấp xỉ phản chiếu bằng vị trí gốc cây và đèn trên hai bờ. Dùng
+      // bản đồ chiếu sáng có sẵn, không vẽ thêm một cảnh qua gương.
+      if (abs(uMucPho) > .001 && surface > .0) {
+        vec2 dir = ray.xz/max(ray.y,.16);
+        vec2 origin = (p - uVungPho.xy)*uVungPho.zw;
+        float strength = weight*surface*abs(uMucPho);
+        if (uMucPho < 0.) {
+          vec2 stride = dir*uVungPho.zw;
+          float crown = textureLod(uPho,origin+stride*7.8,0.).r;
+          crown = max(crown,.84*textureLod(uPho,origin+stride*5.3,0.).r);
+          float canopy = smoothstep(.015,.52,crown)*strength;
+          diffuseColor.rgb *= mix(vec3(1.),vec3(.53,.76,.54),canopy);
+          totalEmissiveRadiance = mix(totalEmissiveRadiance,vec3(.032,.068,.036)*fresnel,canopy*.88);
+        } else {
+          vec2 hit = origin + dir*(9.2*uVungPho.zw);
+          float lamp = textureLod(uPho,hit,0.).r;
+          // Thu vệt hắt về tâm đèn để tạo đốm sáng vỡ trên sóng.
+          float glint = lamp*lamp*lamp;
+          glint *= glint;
+          totalEmissiveRadiance += strength*vec3(1.,.57,.20)*(.013*lamp+glint*(.11+1.34*fresnel));
+        }
+      }
     }
 `;
 
@@ -182,12 +205,12 @@ function va(mat, patch, kenh) {
   const bo = kenh ? theoDoiBo(mat) : null;
   return patch(mat, kenh ? 'nuoc-kenh' : 'nuoc-be', {
     clip: kenh,
-    fragDecl: khaiBao + (kenh ? 'uniform sampler2D uBoNuoc; uniform vec4 uBoRect;\n' : ''),
+    fragDecl: khaiBao + (kenh ? khaiBaoPho + 'uniform sampler2D uBoNuoc; uniform vec4 uBoRect;\n' : ''),
     fragColor: kenh ? mauKenh : '',
     fragNormal: kenh ? phanChieu.replace(/}\s*$/, venBo+'}') : phanChieu,
   }, sh => {
     sh.uniforms.uGonNuoc = { value: truongSong() };
-    if (bo) Object.assign(sh.uniforms, bo);
+    if (bo) Object.assign(sh.uniforms, bo, vetPho);
   });
 }
 

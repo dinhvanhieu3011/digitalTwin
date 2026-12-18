@@ -1,11 +1,12 @@
 // Ánh sáng tại mặt đất. Dùng đúng vị trí cột đèn và thân cây đang hiển thị,
 // tránh thêm hàng nghìn đèn động. Một kênh R8, chỉ tạo khi nhìn gần.
 import * as THREE from 'three';
-import { U } from './materials.js';
 
 const rect = { value: new THREE.Vector4() };
 const map = { value: null };
 const strength = { value: 0 };
+export const vetPho = { uPho: map, uVungPho: rect, uMucPho: strength };
+export const khaiBaoPho = 'uniform sampler2D uPho; uniform vec4 uVungPho; uniform float uMucPho;\n';
 const done = new WeakSet();
 
 export function phuMatDat(m) {
@@ -16,8 +17,8 @@ export function phuMatDat(m) {
   done.add(m);
   m.onBeforeCompile = (s, renderer) => {
     orig.call(m, s, renderer);
-    Object.assign(s.uniforms, { uPho: map, uVungPho: rect, uMucPho: strength });
-    s.fragmentShader = 'uniform sampler2D uPho; uniform vec4 uVungPho; uniform float uMucPho;\n' +
+    Object.assign(s.uniforms, vetPho);
+    s.fragmentShader = khaiBaoPho +
       s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (abs(uMucPho) > .001) {
           vec2 uvPho = (${co ? 'vTmW.xz' : 'dtP'} - uVungPho.xy) * uVungPho.zw;
@@ -59,12 +60,12 @@ export function taoVet(ds, dem, limit) {
 let dirtyAt = 0, demCu;
 export function doiLopPho() { dirtyAt = performance.now() + 180; }
 
-export function capNhatPho(stage) {
+export function capNhatPho(stage, night) {
   const { camera, controls } = stage;
   const d = camera.position.distanceTo(controls.target);
   strength.value = 0;
   if (camera.isOrthographicCamera || d >= 1900) return;
-  const night = U.uNight.value, dem = night > .5;
+  const dem = night > .5;
   if (demCu !== dem || (dirtyAt && performance.now() >= dirtyAt)) {
     // Khung trước đã cập nhật matrixWorld. Chỉ thu thập mesh đang hiện.
     const ds = [], mat = new THREE.Matrix4();

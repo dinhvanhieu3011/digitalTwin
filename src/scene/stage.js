@@ -132,12 +132,10 @@ export class Stage {
     const grey = [new THREE.Color('#8d99a8'), new THREE.Color('#c9d0d8')];
     top.copy(day[0]).lerp(grey[0], cloud).lerp(dusk[0], low * (1 - night)).lerp(nt[0], night);
     bot.copy(day[1]).lerp(grey[1], cloud).lerp(dusk[1], low * (1 - night)).lerp(nt[1], night);
-    this.host.style.background = `linear-gradient(180deg, #${top.getHexString()} 0%, #${bot.getHexString()} 100%)`;
-    // sương: màu chân trời, bắt đầu ngoài khu, dày hơn khi mây/mưa
-    this.scene.fog.color.copy(bot);
+    this._troi = { tren: '#'+top.getHexString(), duoi: '#'+bot.getHexString(), chan: bot,
+      xa: this.soDo ? bot.clone().lerp(new THREE.Color('#365b75'), .85) : bot };
     this._cloud = cloud;
     this._datSuong();
-    if (this.soDo) this.scene.fog.color.lerp(new THREE.Color('#365b75'), 0.85);
     if (this._nenNgoai) this._nenNgoai.material.color.set(MAU_NEN_NGOAI_SO_DO).multiplyScalar(lerp(1, 0.18, night));
     this.scene.environmentIntensity = lerp(this.nang.moiTruong, 0.08, night);
     return { altitudeDeg: altitude * 180 / Math.PI, bearing, night };
@@ -156,9 +154,11 @@ export class Stage {
     const z = dir, x = new THREE.Vector3(0, 1, 0).cross(z).normalize(), y = z.clone().cross(x);
     const u = t.dot(x), v = t.dot(y);
     const k = khungBong({ dist, R: this.radius, mapSize: this.sun.shadow.mapSize.x, tam: [u, v] });
-    const key = k.half + '|' + k.tam[0] + '|' + k.tam[1] + '|' + z.x + '|' + z.y + '|' + z.z;
-    if (key === this._khungBong) return;
-    this._khungBong = key;
+    // Không dời nguồn sáng theo từng điểm ảnh khi lia. So với tâm đã vẽ
+    // (không cộng dồn sai số). setTime và setBounds đặt lại _khungBong.
+    const cu = this._khungBong;
+    if (cu && cu.half === k.half && cu.tam.distanceToSquared(t) < (.09*k.half)**2) return;
+    this._khungBong = { half: k.half, tam: t.clone() };
     this.sun.shadow.needsUpdate = true;
     const tam = t.clone().addScaledVector(x, k.tam[0] - u).addScaledVector(y, k.tam[1] - v);
     const sc = this.sun.shadow.camera;
@@ -185,6 +185,26 @@ export class Stage {
     const bu = this.soDo ? 0 : Math.max(0, dist - this.radius * .6 - sg.near);
     this.scene.fog.near = sg.near + bu;
     this.scene.fog.far = sg.far + bu;
+    if (!this._troi) return;
+    // Phối cảnh tầm thấp. Chiếu đường chân trời vào khung hình, để sương
+    // trên công trình xa tiệp màu với trời. Giữ bản đồ 2D và toàn cảnh rõ.
+    const eye = this.camera.position, at = this.controls.target;
+    const dy = Math.max(0, eye.y-at.y);
+    const slope = dy / Math.max(.01, Math.hypot(eye.x-at.x, eye.z-at.z));
+    const haze = this._topDown || !this.camera.isPerspectiveCamera ? 0 :
+      (1-ss(.255,.52,slope)) * (1-ss(400,1650,dist));
+    const sky = this._troi, fog = this.scene.fog;
+    fog.color.copy(sky.xa).lerp(sky.chan, haze);
+    if (haze > 0) {
+      fog.near = lerp(fog.near,dist*.65,haze);
+      fog.far = lerp(fog.far,Math.max(1460,dist*4.2),haze);
+    }
+    const p = this.camera.projectionMatrix.elements;
+    const stop = Math.round(100*lerp(1,Math.max(.03,Math.min(1,(1-slope*p[5]+p[9])*.5)),haze));
+    if (sky.stop !== stop) {
+      sky.stop = stop;
+      this.host.style.background = `linear-gradient(180deg, ${sky.tren} 0%, ${sky.duoi} ${stop}%)`;
+    }
   }
 
   setWeather(w) {
@@ -330,7 +350,7 @@ export class Stage {
 
   // ---------------- bay máy quay ----------------
   /** Bay tới (x, y): dist = khoảng cách camera, pitch = độ nghiêng (độ, 0 = nhìn thẳng xuống). Người dùng kéo/cuộn ⇒ resolve sớm. */
-  flyTo({ x, y, dist, pitch, azimuth, ms = 1200 }) {
+  flyTo({ x, y, dist, pitch, azimuth, ms = 1200, luot = false }) {
     this._fly?.done();
     const c = this.controls, sph = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(c.target));
     const from = { t: c.target.clone(), r: sph.radius, phi: sph.phi };
@@ -342,13 +362,15 @@ export class Stage {
     return new Promise(resolve => {
       const turn = azimuth == null ? 0 : azimuth * Math.PI / 180 - sph.theta;
       const f = { from, to, theta: sph.theta, turn: Math.atan2(Math.sin(turn), Math.cos(turn)), t0: performance.now(), ms: Math.max(1, ms) };
-      f.done = () => { if (this._fly === f) this._fly = null; c.removeEventListener('start', f.done); resolve(); };
+      f.luot = luot;
+      f.done = end => { if (this._fly === f) this._fly = null; c.removeEventListener('start', f.done); resolve(end === true); };
       c.addEventListener('start', f.done);
       this._fly = f;
     });
   }
   _stepFly() {
-    const f = this._fly, k = Math.min(1, (performance.now() - f.t0) / f.ms), e = k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
+    const f = this._fly, k = Math.min(1, (performance.now() - f.t0) / f.ms);
+    const e = f.luot ? k*k*(3-2*k) : k < .5 ? 4*k**3 : 1-(-2*k+2)**3/2;
     const c = this.controls;
     c.target.lerpVectors(f.from.t, f.to.t, e);
     const r = lerp(f.from.r, f.to.r, e);
@@ -357,7 +379,7 @@ export class Stage {
       this.camera.position.copy(c.target).add(new THREE.Vector3().setFromSphericalCoords(r, lerp(f.from.phi, f.to.phi, e), f.theta + e * f.turn));
       this.camera.lookAt(c.target);
     }
-    if (k >= 1) f.done();
+    if (k >= 1) f.done(true);
   }
 
   // ---------------- camera ----------------
@@ -520,14 +542,11 @@ export class Stage {
     cv.width = src.width; cv.height = src.height;
     const g = cv.getContext('2d');
     // vẽ nền trời giống trên màn hình
-    const m = /linear-gradient\(180deg, (#[0-9a-f]{6}) 0%, (#[0-9a-f]{6}) 100%\)/i.exec(this.host.style.background) || [];
-    const grad = g.createLinearGradient(0, 0, 0, cv.height);
-    grad.addColorStop(0, rgbToHex(m[1]) || '#8ec3f0'); grad.addColorStop(1, rgbToHex(m[2]) || '#d9ecfb');
+    const grad = g.createLinearGradient(0, 0, 0, cv.height*(this._troi?.stop ?? 100)/100);
+    grad.addColorStop(0, this._troi?.tren ?? '#8ec3f0'); grad.addColorStop(1, this._troi?.duoi ?? '#d9ecfb');
     g.fillStyle = grad; g.fillRect(0, 0, cv.width, cv.height);
     if (src.style.filter) g.filter = src.style.filter;
     g.drawImage(src, 0, 0);
     return new Promise(res => cv.toBlob(res, 'image/png'));
   }
 }
-
-function rgbToHex(s) { return s || null; }

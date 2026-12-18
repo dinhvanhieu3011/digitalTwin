@@ -4,9 +4,28 @@ import * as esbuild from 'esbuild';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { brotliCompress, constants } from 'node:zlib';
+import { promisify } from 'node:util';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ENTRY = 'src/xem/main.js';
+
+// Tệp có mã băm giữ nguyên giữa các lượt xem. Nén một lần lúc build
+// để không chiếm CPU máy chủ khi nhiều người cùng mở cảnh.
+const nenBr = promisify(brotliCompress);
+async function nenTaiNguyen(dir) {
+  const names = (await fs.readdir(dir)).filter(f => /\.(js|css|tiles|glb|json)$/.test(f));
+  async function run() {
+    while (names.length) {
+      const file = path.join(dir, names.pop());
+      const src = await fs.readFile(file);
+      if (src.length < 16384) continue;
+      const data = await nenBr(src, { params: { [constants.BROTLI_PARAM_QUALITY]: 7 } });
+      if (data.length < .96*src.length) await fs.writeFile(file+'.br', data);
+    }
+  }
+  await Promise.all([run(), run()]);
+}
 
 /** @returns {Promise<{ files: string[] }>} đường dẫn tương đối (dấu `/`) của mọi file đã ghi trong `out`. */
 export async function build({ dev = false, out = 'dist', dataRoot = process.env.TWIN_DATA ?? path.join(HERE, 'data') } = {}) {
@@ -44,6 +63,7 @@ export async function build({ dev = false, out = 'dist', dataRoot = process.env.
   const tpl = await fs.readFile(path.join(HERE, 'index.html'), 'utf8');
   if (!tpl.includes('<!--ASSETS-->')) throw new Error('index.html thiếu chỗ giữ <!--ASSETS-->');
   const tags = [css && `<link rel="stylesheet" href="/assets/${css}">`, ...preload, `<script type="module" src="/assets/${js}"></script>`].filter(Boolean).join('\n');
+  if (!dev) await nenTaiNguyen(assets);
   await fs.writeFile(path.join(outDir, 'index.html'), tpl.replace('<!--ASSETS-->', () => tags));
   const files = ['index.html', ...(await fs.readdir(assets)).map(f => `assets/${f}`)];
   return { files };

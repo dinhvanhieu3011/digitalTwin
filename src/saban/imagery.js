@@ -8,10 +8,55 @@
 //     từ ảnh (mau_mai) hiện ra đúng tông với ảnh xung quanh.
 //   - ô đã tải giữ lại (tối đa MAX_DYN ô động, bỏ ô cũ nhất ngoài kế hoạch hiện tại); trình duyệt đệm HTTP (Esri max-age 1 ngày).
 import * as THREE from 'three';
-import { defaultLevels, planTiles } from './imagery-plan.js';
+import { defaultLevels, planTiles, tx2lon, ty2lat } from './imagery-plan.js';
 
 const MAX_DYN = 700;
 const PARALLEL = 6;
+
+// Giữ ô thô làm nền dự phòng, nhưng bỏ phần đã có ảnh chi tiết. Mỗi ô
+// vẫn chỉ cần một lượt vẽ. Tầng 13 → 15 chia 4×4, các tầng kế tiếp 2×2.
+function matAnh(t, proj) {
+  const n = t.z === 13 ? 4 : t.z === 18 ? 1 : 2;
+  const g = new THREE.PlaneGeometry(1, 1, n, n).rotateX(-Math.PI/2);
+  for (let j=0; j<=n; j++) for (let i=0; i<=n; i++) {
+    // Mọi mức dùng cùng kinh, vĩ độ ở đường biên, tránh khe hở khi phóng sát.
+    const [x, y] = proj.toXY(tx2lon(t.x+i/n, t.z), ty2lat(t.y+j/n, t.z));
+    g.attributes.position.setXYZ(j*(n+1)+i, x, 0, -y);
+  }
+  return g;
+}
+
+function capNhatPhu(s) {
+  s.dirty = false;
+  for (const r of s.tiles.values()) {
+    if (!r.mesh) continue;
+    // Khi lùi xa, giữ ô động trong bộ đệm. Chỉ ẩn nó nếu đã có ảnh
+    // nền thay thế, kể cả lúc mất mạng hoặc chuyển góc nhìn rất nhanh.
+    r.show = !r.dyn || s.want.has(r.key) || !s.tiles.get(r.coarse)?.mesh;
+    r.cover = 0;
+  }
+  for (const r of s.tiles.values()) {
+    if (!r.show || !r.parent) continue;
+    const parent = s.tiles.get(r.parent);
+    if (parent?.show) parent.cover |= r.bit;
+  }
+  for (const r of s.tiles.values()) {
+    if (!r.mesh) continue;
+    const g = r.mesh.geometry;
+    if (r.last !== r.cover) {
+      r.last = r.cover;
+      const ix = g.index;
+      let count = 0;
+      for (let i=0; i<ix.count/6; i++) if (!(r.cover & (1 << i))) {
+        ix.array.set(r.indices.subarray(6*i,6*i+6), count);
+        count += 6;
+      }
+      ix.needsUpdate = true;
+      g.setDrawRange(0, count);
+    }
+    r.mesh.visible = r.show && g.drawRange.count > 0;
+  }
+}
 
 export function createImagery(stage) {
   const group = new THREE.Group();
@@ -89,22 +134,29 @@ export function createImagery(stage) {
       s.inflight++;
       stats.requested++;
       const url = s.provider.url.replaceAll('{z}', t.z).replaceAll('{x}', t.x).replaceAll('{y}', t.y);
-      s.tiles.set(t.key, { mesh: null, dyn: t.dyn, used: performance.now(), pending: true });
+      const n = t.z === 15 ? 4 : 2;
+      const keyAt = z => [z,t.x >> (t.z-z),t.y >> (t.z-z)].join('/');
+      s.tiles.set(t.key, { mesh: null, dyn: t.dyn, used: performance.now(), pending: true,
+        key: t.key, coarse: t.dyn ? keyAt(15) : null, parent: t.z > 13 ? keyAt(t.z === 15 ? 13 : t.z-1) : null,
+        bit: 1 << ((t.y % n)*n + t.x % n) });
       loader.load(url, tex => {
         s.inflight--;
         if (tok !== token) { tex.dispose(); return; }
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.anisotropy = maxAniso;
-        const g = new THREE.PlaneGeometry(t.x1 - t.x0, t.y1 - t.y0);
-        g.rotateX(-Math.PI / 2);
-        g.translate((t.x0 + t.x1) / 2, 0, -(t.y0 + t.y1) / 2);
+        const g = matAnh(t, s.proj);
         const mesh = new THREE.Mesh(g, material(tex));
         mesh.name = 'Ảnh ' + t.key;
         mesh.receiveShadow = true;
         mesh.renderOrder = -100 + t.z; // thô trước, chi tiết sau; tất cả trước cảnh
         group.add(mesh);
         const rec = s.tiles.get(t.key);
-        if (rec) { rec.mesh = mesh; rec.pending = false; } else { group.remove(mesh); g.dispose(); mesh.material.dispose(); tex.dispose(); }
+        if (rec) {
+          rec.mesh = mesh;
+          rec.indices = g.index.array.slice();
+          rec.pending = false;
+          s.dirty = true;
+        } else { group.remove(mesh); g.dispose(); mesh.material.dispose(); tex.dispose(); }
         stats.loaded++;
         lienTiep = 0;
         stats.maxZ = Math.max(stats.maxZ, t.z);
@@ -130,10 +182,14 @@ export function createImagery(stage) {
     const key = [Math.round(v.x / q), Math.round(v.y / q), Math.round(Math.log(v.d) / 0.15),
       cam.type, cam.aspect, cam.left, cam.view?.offsetY, ...cam.quaternion?.toArray().map(x => Math.round(x * 32)) ?? []].join();
     const now = performance.now();
-    if (!force && (key === lastKey || now - lastPlanAt < 250)) return;
+    if (!force && (key === lastKey || now - lastPlanAt < 250)) {
+      if (st.dirty) capNhatPhu(st);
+      return;
+    }
     lastKey = key; lastPlanAt = now;
     const plan = trongKhung(planTiles(st.levels, v, st.proj), v.d);
     const want = new Set(plan.map(t => t.key));
+    st.want = want;
     for (const k of want) { const r = st.tiles.get(k); if (r) r.used = now; }
     st.queue = plan.filter(t => !st.tiles.has(t.key));
     // giới hạn ô động: bỏ ô động cũ nhất không thuộc kế hoạch hiện tại
@@ -145,6 +201,7 @@ export function createImagery(stage) {
         group.remove(r.mesh); r.mesh.geometry.dispose(); r.mesh.material.map?.dispose(); r.mesh.material.dispose(); st.tiles.delete(k);
       }
     }
+    capNhatPhu(st);
     pump();
   }
 

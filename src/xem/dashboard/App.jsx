@@ -111,6 +111,12 @@ function TrinhDien({ tt, lenh }) {
     <section className="db-show" aria-label="Trình diễn 3D">
       <div className="db-show__brand">{LOGO} {tt.ten}</div>
       <button className="db-show__back" autoFocus onClick={() => lenh.trinhDien(false)} title="Thoát trình diễn (Esc)">Thoát <span aria-hidden="true">×</span></button>
+      {tt.trinhDien === 'kenh' && <button className="db-show__fly" onClick={() => lenh.bayDocKenh()}>
+        <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+          <path d={tt.bayDocKenh ? 'M3 3h10v10H3z' : 'M3 1l11 7-11 7z'} />
+        </svg>
+        {tt.bayDocKenh ? 'Dừng bay' : 'Bay dọc kênh'}
+      </button>}
       <nav aria-label="Góc nhìn">
         {[['toan-canh', 'Toàn cảnh'], ['truc', 'Trục chính'], ['xuong', 'Nhà xưởng'], ['kenh', 'Ven kênh'], ['nuoc', 'Xử lý nước']].map(([k, ten]) =>
           <button key={k} aria-pressed={tt.trinhDien === k} onClick={() => lenh.trinhDien(k)}>{ten}</button>)}

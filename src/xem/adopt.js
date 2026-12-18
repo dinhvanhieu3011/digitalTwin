@@ -21,7 +21,8 @@ export const ADOPTED = Object.freeze(['nha', 'duong', 'cau', 'nuoc', 'mang-xanh'
 /** Mặt phẳng: nhận bóng, không đổ bóng (như composeStatic: đường, nước, nền, mảng xanh). */
 const FLAT = new Set(['duong', 'nuoc', 'mang-xanh', 'nen', 'lo', 'duong-noi-bo', 'duong-ht']);
 /** Không đổ bóng: mặt phẳng + hạ tầng quy hoạch (vẽ mờ: bóng đặc của vật mờ trông sai). */
-const KHONG_BONG = new Set([...FLAT, 'ngam-qh', 'san-xa']);
+const KHONG_BONG = new Set([...FLAT, 'ngam-qh', 'san-xa', 'grass', 'khop_lo_co', 'khop_lo_duong_noi_bo',
+  'khop_lo_san_be_tong', 'concrete_road', 'asphalt']);
 /** Độ đục của hạ tầng quy hoạch (lớp qh-*). */
 export const NGAM_QH_MO = 0.35;
 const RENAME = { _ainfo: 'aInfo', _aroad: 'aRoad' };
