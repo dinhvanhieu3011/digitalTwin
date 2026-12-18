@@ -37,7 +37,12 @@ export function toaDoTam(g, mai) {
       y0 = Math.min(y0, y); y1 = Math.max(y1, y);
     }
     if (x1 <= x0 || y1 <= y0) continue;
-    for (let k = 0; k < 3; k++) a.setXYZW(ids[k], v[k].x - x0, v[k].y - y0, x1 - x0, y1 - y0);
+    // Mái hắt và nẹp nhỏ có thể dùng chung đỉnh với vách chính.
+    // Ưu tiên diện tích lớn để một nẹp không kéo lệch cả mảng tường.
+    for (let k = 0; k < 3; k++) {
+      const j = ids[k];
+      if (a.getZ(j)*a.getW(j) < (x1-x0)*(y1-y0)) a.setXYZW(j, v[k].x - x0, v[k].y - y0, x1 - x0, y1 - y0);
+    }
   }
   g.setAttribute('bmTam', a);
 }
@@ -97,7 +102,7 @@ const wall = `
   float seam = bmBand(bmPeriod(h,1.15),.026);
   float rain = (1.-smoothstep(0.,4.,z)) * bmHash(vec2(floor(x*2.),3.));
   // Ép giảm tương phản hoa văn cũ đã in trên ảnh tôn khi thu nhỏ.
-  diffuseColor.rgb = mix(diffuseColor.rgb,diffuse,.66*big);
+  diffuseColor.rgb = mix(diffuseColor.rgb,diffuse,.91*big);
   diffuseColor.rgb *= vec3(.96,1.,1.025)*(1.+.11*rib-.17*seam-.22*rain);
   diffuseColor.rgb *= 1.-.25*big*bmBand(bay+.28,.18)-.28*bmBand(z,.9);
   diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.09,.17,.23),.83*trim);
@@ -156,13 +161,17 @@ export function opXuong(mesh) {
   toaDoTam(mesh.geometry, kind === 'mai');
   if (m.userData.opXuong) return;
   const [color, pbr] = effects[kind];
+  // Hạ biên độ gân tôn có sẵn trong normal map để không giao thoa với gân theo mét.
+  if (m.normalMap && (kind === 'vach' || kind === 'mai')) m.normalScale.multiplyScalar(.18);
   const original = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.userData.opXuong = true;
   m.onBeforeCompile = (s, renderer) => {
     original.call(m, s, renderer);
     s.uniforms.bmNight = U.uNight;
+    const y = kind === 'mai' ? 0 : 1;
     s.vertexShader = 'attribute vec4 bmTam; varying vec4 vTam;\n' +
-      s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTam = bmTam * length(modelMatrix[0].xyz);');
+      s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+        vTam = bmTam * vec2(length(modelMatrix[0].xyz),length(modelMatrix[${y}].xyz)).xyxy;`);
     s.fragmentShader = header + s.fragmentShader
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + color)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + pbr);

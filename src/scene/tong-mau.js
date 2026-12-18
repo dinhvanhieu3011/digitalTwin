@@ -10,8 +10,8 @@
 // Chỉ chỉnh một lần mỗi vật liệu (userData.tongMau) — ngam.js nhớ giá trị "gốc" về độ đục SAU lần chỉnh này (adoptScene chạy trước).
 import * as THREE from 'three';
 
-const XANH_CO = '#6e9054', XANH_TAN = '#45733b';
-const LOANG_CO = Object.freeze({ chuKy: 90, bienDo: 0.14 }); // loang cỏ: chu kỳ 90 m, ± 14 % độ sáng
+const XANH_CO = '#70875d', XANH_TAN = '#45733b';
+const LOANG_CO = Object.freeze({ chuKy: 54, bienDo: 0.155 });
 export const BANG_MAU = Object.freeze({
   // mô hình GLB của thư viện (lớp cong-trinh)
   grass: { mau: XANH_CO, nham: 1, loang: LOANG_CO },
@@ -76,6 +76,25 @@ const VA_DINH = `
   }
 `;
 
+// Cỏ xen vùng đất khô, vệt cắt theo trục khu. Dùng lại nhiễu thế giới và
+// loại các lớp chi tiết nhỏ hơn một điểm ảnh khi camera lùi xa.
+const THAM_CO = `
+  {
+    vec2 posCo = vTmW.xz;
+    float pxCo = max(fwidth(posCo.x),fwidth(posCo.y));
+    float fadeCo = 1. - smoothstep(1.8,6.,pxCo);
+    if (fadeCo > 0.) {
+      float clump = tmNoise(posCo*.115)*.56 + tmNoise(posCo*.37)*.29 + tmNoise(posCo*1.6)*.15;
+      float dry = smoothstep(.42,.83,clump);
+      float stripe = sin(dot(posCo,vec2(.347,-.938))*.70) * (1.-smoothstep(.7,3.6,pxCo));
+      float leaf = 0.;
+      if (pxCo < .38) leaf = (tmNoise(posCo*6.2)-.5)*(1.-smoothstep(.07,.38,pxCo));
+      vec3 turf = mix(vec3(.76,.90,.82),vec3(1.19,1.06,.90),dry);
+      diffuseColor.rgb *= mix(vec3(1.),turf*(.98+.04*stripe+.28*(clump-.5)+.23*leaf),fadeCo);
+    }
+  }
+`;
+
 /** Áp mục chỉnh lên vật liệu (một lần). → true nếu vừa chỉnh. */
 export function apTongMau(m) {
   if (!m || m.userData?.tongMau) return false;
@@ -87,6 +106,7 @@ export function apTongMau(m) {
   if (c.baoHoa != null || c.nhan || c.loang) {
     const baoHoa = { value: c.baoHoa ?? 1 }, nhan = { value: new THREE.Color(c.nhan ?? '#ffffff') };
     const loang = { value: new THREE.Vector2(c.loang?.chuKy ?? 100, c.loang?.bienDo ?? 0) };
+    const co = c.loang === LOANG_CO;
     const cu = m.onBeforeCompile, khoaCu = m.customProgramCacheKey;
     m.onBeforeCompile = (sh, r) => {
       if (typeof cu === 'function') cu.call(m, sh, r);
@@ -98,7 +118,7 @@ export function apTongMau(m) {
         .replace('#include <project_vertex>', '#include <project_vertex>\n' + VA_DINH);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\n' + KHAI_BAO)
-        .replace('#include <color_fragment>', '#include <color_fragment>\n' + VA);
+        .replace('#include <color_fragment>', '#include <color_fragment>\n' + VA + (co ? THAM_CO : ''));
     };
     const goc = typeof khoaCu === 'function' ? khoaCu.call(m) : '';
     m.customProgramCacheKey = () => goc + '|tm:' + m.name;

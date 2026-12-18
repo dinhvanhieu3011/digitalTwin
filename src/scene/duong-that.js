@@ -49,7 +49,23 @@ function timDai(g, p, color) {
       const lo = Math.max(0, Math.min(start, end)), hi = Math.min(a.length, Math.max(start, end));
       if (hi - lo < 1.25) continue;
       const half = .5 * (x * a.nx + z * a.nz + .5 * b.length * (b.dx * a.nx + b.dz * a.nz));
-      if (half < 2.8 || half > 7.4) continue;
+      if (half < 2.8 || half > 15.2) continue;
+      if (half > 7.4) {
+        if (hi - lo < 3 || a.nx * b.nx + a.nz * b.nz > -.99995) continue;
+        // Đại lộ rộng tới 30 m. Không nối hai phần mặt đường qua kênh
+        // hoặc dải phân cách nếu thấy thêm mép dọc ở giữa.
+        const mid = (lo + hi) / 2;
+        if (boundary.some(c => {
+          if (c === a || c === b) return false;
+          const ds = a.dx * c.dx + a.dz * c.dz;
+          if (Math.abs(ds) < .96) return false;
+          const x0 = c.x - a.x, z0 = c.z - a.z;
+          const t = (mid - a.dx * x0 - a.dz * z0) / ds;
+          if (t < -.25 || t > c.length + .25) return false;
+          const across = a.nx * (x0 + t * c.dx) + a.nz * (z0 + t * c.dz);
+          return across > .5 && across < 2 * half - .5;
+        })) continue;
+      }
       strips.push({ ...a, half, lo, hi });
     }
   }
@@ -80,6 +96,17 @@ function themToaDo(g) {
       data[4 * i + 1] = a.half;
       data[4 * i + 2] = ngang ? x : z;
       data[4 * i + 3] = 1;
+    }
+  }
+  // Tại nút, không nội suy làn giữa các tuyến khác hẳn hướng hoặc bề rộng.
+  const offset = t => 4 * (g.index ? g.index.getX(t) : t);
+  const spread = (a, b, c) => Math.max(a, b, c) - Math.min(a, b, c);
+  for (let t = 0; t + 2 < (g.index?.count ?? p.count); t += 3) {
+    const a = offset(t), b = offset(t + 1), c = offset(t + 2);
+    if (!data[a + 3] || !data[b + 3] || !data[c + 3]) continue;
+    if (spread(data[a + 1], data[b + 1], data[c + 1]) > .95 ||
+        spread(data[a + 2], data[b + 2], data[c + 2]) > 32) {
+      data[a + 3] = data[b + 3] = data[c + 3] = 0;
     }
   }
 }
@@ -131,7 +158,8 @@ const surface = `
     } else if (dtLane.w > .9999) {
       float halfWidth = dtLane.y;
       float edge = halfWidth - abs(dtLane.x);
-      float lanes = clamp(floor(halfWidth * .565 + .5), 2., 4.);
+      bool wide = halfWidth > 7.4;
+      float lanes = wide ? 2.*floor(halfWidth / 3.6 + .5) : clamp(floor(halfWidth * .565 + .5), 2., 4.);
       float laneWidth = 2.*halfWidth / lanes;
       float side = abs(fract((dtLane.x+halfWidth)/laneWidth)-.5)*laneWidth;
       float track = 1. - smoothstep(.08,.53,abs(side - .87));
@@ -140,7 +168,12 @@ const surface = `
       float divider = dtLine(.5*laneWidth-side,.15,dtPx)*dash*step(1.,edge);
       float rim = dtLine(edge-.32,.135,dtPx);
       float paint = max(divider,rim) * (.78 + grain*.24) * dtNear;
-      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.78,.76,.69),paint);
+      if (wide && abs(dtLane.x) < .5) {
+        float median = dtLine(abs(dtLane.x)-.15,.14,dtPx);
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.88,.59,.16),median*.74*dtNear);
+      } else {
+        diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.78,.76,.69),paint);
+      }
     }
     #endif
   }
@@ -164,6 +197,15 @@ export function opDuong(mesh) {
     const lane = ifc ? 'attribute vec4 aLeDuong; varying vec4 dtLane;\n' : '';
     s.vertexShader = lane + 'varying vec2 dtP;\n' + s.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\ndtP = (modelMatrix * vec4(transformed,1.)).xz;\n' + (ifc ? 'dtLane = aLeDuong;\n' : ''));
+    // Các ô IFC có cao độ trung bình chênh nhau. Bù độ sâu tương đương 32 cm
+    // khi ngắm 3D để sân và cỏ không cắt qua làn. Giữ nguyên XY màn hình,
+    // vị trí truy vấn và mặt phẳng cắt của mô hình.
+    if (ifc) s.vertexShader = s.vertexShader.replace('#include <logdepthbuf_vertex>', `
+      if (!isOrthographic) {
+        vec4 dtRaise = projectionMatrix * (mvPosition + viewMatrix[1] * .32);
+        if (dtRaise.w > 1.) gl_Position.z = dtRaise.z * (gl_Position.w / dtRaise.w);
+      }
+      #include <logdepthbuf_vertex>`);
     s.fragmentShader = (ifc ? '#define DT_IFC\n' : '') + header +
       s.fragmentShader.replace('#include <alphamap_fragment>', surface + '\n#include <alphamap_fragment>');
   };

@@ -23,7 +23,7 @@ export async function build({ dev = false, out = 'dist', dataRoot = process.env.
     entryNames: '[name]-[hash]', chunkNames: 'c-[hash]', assetNames: '[name]-[hash]',
     metafile: true, minify: !dev, sourcemap: dev, target: ['es2022'], legalComments: 'none', logLevel: 'warning',
     jsx: 'automatic', charset: 'utf8',
-    loader: { '.png': 'file', '.svg': 'file', '.jpg': 'file', '.woff2': 'file' },
+    loader: { '.png': 'file', '.svg': 'file', '.jpg': 'file', '.woff2': 'file', '.pmrem': 'binary' },
     define: {
       'process.env.NODE_ENV': JSON.stringify(dev ? 'development' : 'production'),
       __CANH_NHANH__: JSON.stringify(canh),

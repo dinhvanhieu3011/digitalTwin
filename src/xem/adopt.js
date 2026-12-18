@@ -10,9 +10,10 @@ import * as THREE from 'three';
 import { U, buildingMaterial, roadMaterial, waterMaterial, flatMaterial, lampMaterial, vehicleMaterial, patch } from '../scene/materials.js';
 import { apTongMau } from '../scene/tong-mau.js';
 import { opXuong } from '../scene/nha-xuong.js';
-import { dangKyTan, lamMemTan } from '../scene/cay-that.js';
+import { dangKyTan, lamMemTan, locCayTrangTri } from '../scene/cay-that.js';
 import { opDuong } from '../scene/duong-that.js';
 import { opBeNuoc } from '../scene/nuoc-that.js';
+import { phuMatDat } from '../scene/anh-duong.js';
 import { LOP_CAY } from '../scene/khong-khi.js';
 
 /** Tên vật liệu (bộ dựng tile) được thay bằng bản vá shader. 'xe' giữ lại cho tile cũ; trang xem không dùng từ khi bỏ xe chạy. */
@@ -118,7 +119,9 @@ export function adoptMesh(mesh, mats, { tongMau = false, soCay = null } = {}) {
     for (const m of [].concat(mesh.material ?? [])) apTongMau(m);
     opXuong(mesh);
     opDuong(mesh);
+    phuMatDat(mesh.material);
     opBeNuoc(mesh, patch);
+    if (name === 'tree_trunk' || name === 'tree_leaf' || name === 'tree_leaf_dark') locCayTrangTri(mesh);
     if (name === 'tree_leaf' || name === 'tree_leaf_dark') lamMemTan(mesh);
   }
   mesh.castShadow = !KHONG_BONG.has(name);

@@ -112,7 +112,7 @@ function TrinhDien({ tt, lenh }) {
       <div className="db-show__brand">{LOGO} {tt.ten}</div>
       <button className="db-show__back" autoFocus onClick={() => lenh.trinhDien(false)} title="Thoát trình diễn (Esc)">Thoát <span aria-hidden="true">×</span></button>
       <nav aria-label="Góc nhìn">
-        {[['toan-canh', 'Toàn cảnh'], ['truc', 'Trục chính'], ['xuong', 'Nhà xưởng'], ['nuoc', 'Xử lý nước']].map(([k, ten]) =>
+        {[['toan-canh', 'Toàn cảnh'], ['truc', 'Trục chính'], ['xuong', 'Nhà xưởng'], ['kenh', 'Ven kênh'], ['nuoc', 'Xử lý nước']].map(([k, ten]) =>
           <button key={k} aria-pressed={tt.trinhDien === k} onClick={() => lenh.trinhDien(k)}>{ten}</button>)}
         <button className="db-show__sun" title="Chuyển giữa buổi sáng, chiều và đêm" aria-label={`Đổi ánh sáng, hiện tại ${gioChu(tt.gio)}`}
           onClick={() => lenh.datGio(tt.gio < 12 ? 16.5 : tt.gio < 18 ? 19 : 8.5)}>

@@ -4,6 +4,78 @@
 import * as THREE from 'three';
 
 let song;
+
+// R8, 1 byte/điểm. Tô hợp các tam giác vào cùng bản đồ, kể cả tam giác
+// trùng hoặc ở tile khác. Chỉ đường bao của hợp này mới là bờ nước.
+export function banDoBo(ds, gioiHan = 2048) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const t of ds) for (let i = 0; i < t.length; i += 2) {
+    x0 = Math.min(x0, t[i]); x1 = Math.max(x1, t[i]);
+    z0 = Math.min(z0, t[i+1]); z1 = Math.max(z1, t[i+1]);
+  }
+  const dx = x1-x0, dz = z1-z0;
+  if (!(dx > 0 && dz > 0 && Number.isFinite(dx+dz))) return null;
+  const step = Math.max(1, dx/(gioiHan-6), dz/(gioiHan-6), Math.sqrt(dx*dz / (gioiHan*gioiHan*.43)));
+  const w = Math.ceil(dx/step)+6, h = Math.ceil(dz/step)+6;
+  x0 -= step*3; z0 -= step*3;
+  const data = new Uint8Array(w*h);
+  // Quét ngang theo tâm dòng, hai đầu đoạn là giao của hai cạnh với dòng đó.
+  for (const t of ds) for (let i = 0; i < t.length; i += 6) {
+    let ax=t[i], az=t[i+1], bx=t[i+2], bz=t[i+3], cx=t[i+4], cz=t[i+5];
+    let tmp;
+    if (az > bz) { tmp=ax; ax=bx; bx=tmp; tmp=az; az=bz; bz=tmp; }
+    if (bz > cz) { tmp=bx; bx=cx; cx=tmp; tmp=bz; bz=cz; cz=tmp; }
+    if (az > bz) { tmp=ax; ax=bx; bx=tmp; tmp=az; az=bz; bz=tmp; }
+    if (cz <= az) continue;
+    const end = Math.ceil((cz-z0)/step-.5);
+    for (let j=Math.ceil((az-z0)/step-.5); j<end; j++) {
+      const z = z0 + (j+.5)*step;
+      const x = ax+(cx-ax)*(z-az)/(cz-az);
+      const y = z < bz ? ax+(bx-ax)*(z-az)/(bz-az) : bx+(cx-bx)*(z-bz)/(cz-bz);
+      const l = Math.ceil((Math.min(x,y)-x0)/step-.5);
+      const r = Math.ceil((Math.max(x,y)-x0)/step-.5);
+      for (let k=j*w+l, last=j*w+r; k<last; k++) data[k]=255;
+    }
+  }
+  const tex = new THREE.DataTexture(data,w,h,THREE.RedFormat);
+  tex.magFilter = tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return { tex, rect: new THREE.Vector4(x0,z0,1/(w*step),1/(h*step)) };
+}
+
+// Chỉ tạo khi hạ thấp camera. Tile toàn cảnh và cận cảnh có thể chung
+// hình học, bộ đệm không giữ mesh và không quét lại theo từng khung.
+function theoDoiBo(mat) {
+  const ds = new Map(), map = { value: null }, rect = { value: new THREE.Vector4(0,0,0,0) };
+  let dirty = false, timed = 0, n = 0;
+  mat.onBeforeRender = (renderer, scene, camera, geometry, obj) => {
+    if (!ds.has(geometry)) {
+      const p = geometry.attributes.position, ix = geometry.index, len = ix?.count ?? p.count;
+      if (len%3 || n+len>36000) return;
+      const t = new Float32Array(len*2), v = new THREE.Vector3();
+      for (let i=0; i<len; i++) {
+        v.fromBufferAttribute(p,ix ? ix.getX(i) : i).applyMatrix4(obj.matrixWorld);
+        t[i*2] = v.x; t[i*2+1] = v.z;
+      }
+      n += len;
+      ds.set(geometry,t);
+      geometry.addEventListener('dispose', function remove() {
+        ds.delete(geometry); n -= len; dirty = true;
+        geometry.removeEventListener('dispose',remove);
+      });
+      dirty = true;
+      timed = performance.now()+120;
+    }
+    if (!dirty || camera.isOrthographicCamera || camera.position.y > 1100 || performance.now() < timed) return;
+    dirty = false;
+    const res = banDoBo([...ds.values()], renderer.capabilities.maxTextureSize >= 2048 ? 2048 : 1024);
+    map.value?.dispose();
+    map.value = res?.tex ?? null;
+    if (res) rect.value.copy(res.rect); else rect.value.set(0,0,0,0);
+  };
+  mat.addEventListener('dispose', () => { map.value?.dispose(); ds.clear(); });
+  return { uBoNuoc: map, uBoRect: rect };
+}
 function truongSong() {
   if (song) return song;
   const n = 128, a = new Uint8Array(n * n * 4);
@@ -91,10 +163,32 @@ const phanChieu = `
   }
 `;
 
+const venBo = `
+    if (uBoRect.z > 0. && pixel < 2.) {
+      vec2 uv = (p - uBoRect.xy)*uBoRect.zw;
+      vec3 ray = inverseTransformDirection(reflect(-viewDir,normal),viewMatrix);
+      vec2 shift = ray.xz * min(10.,2.3/max(.2,ray.y)) * uBoRect.zw;
+      float edge = 1.-textureLod(uBoNuoc,uv,0.).r;
+      float bank = 1.-textureLod(uBoNuoc,uv+shift,0.).r;
+      float weight = 1.-smoothstep(.55,2.,pixel);
+      float shade = max(edge,.68*bank)*weight;
+      diffuseColor.rgb *= 1.-shade*vec3(.63,.46,.58);
+      totalEmissiveRadiance *= 1.-shade*.91;
+      roughnessFactor += .27*shade;
+    }
+`;
+
 function va(mat, patch, kenh) {
+  const bo = kenh ? theoDoiBo(mat) : null;
   return patch(mat, kenh ? 'nuoc-kenh' : 'nuoc-be', {
-    clip: kenh, fragDecl: khaiBao, fragColor: kenh ? mauKenh : '', fragNormal: phanChieu,
-  }, sh => { sh.uniforms.uGonNuoc = { value: truongSong() }; });
+    clip: kenh,
+    fragDecl: khaiBao + (kenh ? 'uniform sampler2D uBoNuoc; uniform vec4 uBoRect;\n' : ''),
+    fragColor: kenh ? mauKenh : '',
+    fragNormal: kenh ? phanChieu.replace(/}\s*$/, venBo+'}') : phanChieu,
+  }, sh => {
+    sh.uniforms.uGonNuoc = { value: truongSong() };
+    if (bo) Object.assign(sh.uniforms, bo);
+  });
 }
 
 export function nuocThat(patch) {

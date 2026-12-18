@@ -255,7 +255,9 @@ export function waterMaterial() {
 
 /** Mảng xanh, quảng trường... (màu theo đỉnh), cắt theo mép khu. */
 export function flatMaterial(key = 'flat') {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  // Ở góc xiên, hệ số -1 đưa thảm cỏ lên trước cả đường và sân xưởng.
+  // Chỉ bù một đơn vị độ sâu cho phần trùng mặt phẳng.
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -1 });
   m.name = 'mang-xanh';
   return patch(m, key, { clip: true });
 }

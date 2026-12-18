@@ -60,12 +60,16 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 .db-show nav button { background: transparent; border-radius: 8px; }
 .db-show nav button[aria-pressed=true] { background: #88e2ee; color: #0b2636; }
 .db-show nav .db-show__sun { color: #ffd596; font-variant-numeric: tabular-nums; }
-@media (max-width: 580px) {
+@media (max-width: 640px) {
   .db-show nav { width: calc(100% - 16px); justify-content: space-evenly; gap: 1px; }
   .db-show button { padding: 10px 4px; font-size: clamp(10px, 2.9vw, 13px); }
   .db-show__brand { top: 10px; left: 8px; font-size: 10px; }
   .db-show .db-show__back { top: 10px; right: 8px; padding: 10px; }
   .db-show__sun span { display: none; }
+}
+@media (max-width: 415px) {
+  .db-show nav { display: grid; grid-template-columns: repeat(3, 1fr); bottom: 8px; }
+  .db-show nav button { font-size: 12px; padding: 8px 2px; }
 }
 
 .db-tools { display: flex; align-items: center; gap: 8px; margin-right: 6px; }

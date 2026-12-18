@@ -65,12 +65,16 @@ function sacLa(m) {
     if (!sh.uniforms.uTmLoang) return;
     sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       {
-        vec2 laP = (vTmW.xz + vec2(.77,-.57)*vTmW.y) * 6.5;
-        float laFade = 1. - smoothstep(.28,1.35,max(fwidth(laP.x),fwidth(laP.y)));
+        vec3 laV = vTmW * 7.5;
+        vec3 laW = fwidth(laV);
+        float laFade = 1. - smoothstep(.3,1.55,max(max(laW.x,laW.y),laW.z));
         if (laFade > .0) {
-          float laN = tmNoise(laP);
-          float laTone = smoothstep(.30,.70,laN) - .5;
-          diffuseColor.rgb *= 1. + laFade * laTone * vec3(.99,.76,.55);
+          // Hướng chiếu thứ hai vuông góc hướng thứ nhất để không kéo sọc dọc hông tán.
+          vec2 laP = laV.xz + vec2(.77,-.57)*laV.y;
+          vec2 laQ = vec2(dot(laV,vec3(.56,-.72,-.41)),dot(laV,vec3(.62,.72,-.32))) * 1.61;
+          float laN = mix(tmNoise(laP),tmNoise(laQ),.47);
+          float laTone = smoothstep(.27,.73,laN) - .5;
+          diffuseColor.rgb *= 1. + laFade * laTone * vec3(.82,.67,.52);
         }
       }`);
   };
@@ -99,6 +103,18 @@ export function dangKyTan(mesh, soCay) {
   }, () => {
     if (mau && --mau.dung === 0) { kho.delete(key); mau.geo.dispose(); }
   });
+}
+
+// Chỉ lọc cặp thân và tán của cây trang trí do bộ đóng gói đánh dấu.
+// Tạo chỉ mục riêng, giữ nguyên các mảng vị trí và mã đối tượng nguồn.
+export function locCayTrangTri(mesh) {
+  const bo = mesh.userData.boCayTrenDuong;
+  const g = mesh.geometry, ix = g.index;
+  if (!Array.isArray(bo) || !bo.length || !ix || ix.count % 60 || g.userData.daLocCay) return;
+  const skip = new Set(bo);
+  const data = ix.array.filter((_, i) => !skip.has(Math.floor(i/60)));
+  g.setIndex(new THREE.BufferAttribute(data, 1));
+  g.userData.daLocCay = true;
 }
 
 // Tán cây sân xưởng gộp sẵn trong GLB. Các mặt có đỉnh trùng nhau nhưng

@@ -37,11 +37,26 @@ Khi sửa mã: `npm run dev` (build lại mỗi lần tải trang, có sourcemap
 ### Trình diễn 3D tại Sông Khoai
 
 Từ màn 3D, bấm **Trình diễn** để ẩn bảng điều khiển và nhãn. Chọn **Toàn cảnh**, **Trục chính**,
-**Nhà xưởng** hoặc **Xử lý nước**. Bấm giờ để chuyển giữa sáng, chiều và đêm. Bấm **Thoát** hoặc
+**Nhà xưởng**, **Ven kênh** hoặc **Xử lý nước**. Bấm giờ để chuyển giữa sáng, chiều và đêm. Bấm **Thoát** hoặc
 phím **Esc** để trở về góc nhìn và giờ trước đó. Ảnh chờ được chụp từ cảnh v53 ở chế độ Sơ đồ.
-Các chi tiết bề mặt nhà xưởng, tán cây và ánh đèn là hiệu ứng minh hoạ. Dữ liệu IFC gốc được giữ nguyên.
 Ở màn Tài sản trên máy tính, khi chưa chọn đối tượng, bảng bên phải cho phép mở trình diễn
 và đến thẳng hồ sơ các công trình nổi bật có trong danh mục.
+
+Trình duyệt tạo chi tiết mái, vách xưởng, tán cây, bóng cây, ánh đèn và gợn nước từ dữ liệu sẵn có.
+Vạch kẻ minh hoạ chỉ xuất hiện trên các đoạn suy được hai mép đường. Các chi tiết này không dùng để đo đạc.
+Riêng mẫu xưởng CN-XL-08 ở bản v53, khi đóng gói cảnh, máy chủ thu chiều dài và chiều rộng của xưởng
+và sân bê tông xuống 86,5% để tránh chồng lên đường và cây. Phép chỉnh chỉ chạy khi mã SHA-256
+của mẫu khớp bản gốc. Chiều cao, ranh lô và tệp nguồn GLB, IFC được giữ nguyên.
+Ở bản v53, bộ đóng gói cũng đánh dấu các cặp thân và tán trang trí của mẫu xưởng có tâm thân cây
+nằm trên làn xe để trình duyệt ẩn khi đến gần. Lớp cây và đèn hạ tầng được giữ nguyên.
+
+Sau khi build, chạy `node tests/e2e/chi-tiet.mjs can-canh` để chụp các góc nhìn và ghi số liệu trong
+`tests/out/can-canh.json`. Đặt biến môi trường `CHROME_PATH` nếu dùng Chrome cài sẵn thay cho Chromium
+của Playwright. Bài đo dùng nền Sơ đồ để loại ảnh hưởng của tốc độ tải ảnh vệ tinh.
+
+Ảnh phản chiếu môi trường cố định `src/xem/phong.pmrem` được gói cùng mã trang xem. Chạy
+`node scripts/tao-phan-chieu.mjs` khi đổi phiên bản Three.js hoặc thay đổi `RoomEnvironment`, rồi build lại.
+Nếu trình duyệt không giải nén được hoặc phiên bản không khớp, trang tự tạo lại môi trường khi mở.
 
 ### Chép dữ liệu sang máy khác
 

@@ -6,16 +6,21 @@ import { createHash } from 'node:crypto';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { getIO, writeGlb } from './gltf-out.mjs';
+import { matDuongDaDung, cayTrenDuong } from './cay-trang-tri.mjs';
 import { chinhCho } from '../../src/scene/tong-mau.js';
 import { laTenNha, laVatLieuNha } from '../../src/xem/nha.js';
 
 // Dữ liệu gốc của layer-cong-trinh: ảnh nằm liên tiếp ở đầu BIN. Giữ nguyên chính xác
 // phần đã nén meshopt và metadata; chuyển ảnh sang URI băm dùng chung giữa các lá.
-export async function tachAnh(glb, ghi) {
+export async function tachAnh(glb, ghi, boCay = []) {
   const end = 20 + glb.readUInt32LE(12);
   const j = JSON.parse(glb.toString('utf8', 20, end));
   const n = j.images?.length;
-  if (!n) return glb;
+  for (const [id, indices] of boCay) {
+    const node = j.nodes[id];
+    node.extras = { ...node.extras, boCayTrenDuong: indices };
+  }
+  if (!n) return boCay.size ? dongGlb(glb, j, glb.subarray(end+8)) : glb;
   const bin = glb.subarray(end + 8);
   const views = j.bufferViews;
   const tables = j.extensions.EXT_structural_metadata.propertyTables;
@@ -46,16 +51,40 @@ export async function tachAnh(glb, ghi) {
     delete img.bufferView;
   }
   j.buffers[0].byteLength -= cut;
+  return dongGlb(glb, j, bin.subarray(cut));
+}
+
+function dongGlb(glb, j, bin) {
   const json = Buffer.from(JSON.stringify(j));
   const size = Math.ceil(json.length / 4) * 4;
   const head = Buffer.alloc(20 + size + 8, 0x20);
   glb.copy(head, 0, 0, 20);
-  head.writeUInt32LE(head.length + bin.length - cut, 8);
+  head.writeUInt32LE(head.length + bin.length, 8);
   head.writeUInt32LE(size, 12);
   json.copy(head, 20);
-  head.writeUInt32LE(bin.length - cut, 20 + size);
+  head.writeUInt32LE(bin.length, 20 + size);
   head.writeUInt32LE(0x004e4942, 24 + size);
-  return Buffer.concat([head, bin.subarray(cut)]);
+  return Buffer.concat([head, bin]);
+}
+
+// Mẫu minh hoạ CN-XL-08 của v53 lấn vào hàng cây và đường IFC xuyên lô.
+// Chỉ chỉnh đúng GLB này trước khi sinh cả hai mức hiển thị, không áp dụng
+// lại sau khi dự án thay mẫu. Giữ sân phía bắc (trục xz cục bộ) làm mốc.
+const MAU_XL_08 = 'e7f401a57a318b59927cd4f2bde6279fb7947a60213f1318ee9bc74e0f1620ed';
+export function canXuongMau(bytes) {
+  if (createHash('sha256').update(bytes).digest('hex') !== MAU_XL_08) return bytes;
+  const end = 20 + bytes.readUInt32LE(12);
+  const j = JSON.parse(bytes.toString('utf8', 20, end));
+  const k = .865, x = -487, z = 566;
+  for (const node of j.nodes) {
+    const prim = j.meshes[node.mesh].primitives[0];
+    if (node.name !== 'ct-gop-building' && j.materials[prim.material].name !== 'khop_lo_san_be_tong') continue;
+    node.translation[0] = x + k * (node.translation[0] - x);
+    node.translation[2] = z + k * (node.translation[2] - z);
+    node.scale[0] *= k;
+    node.scale[2] *= k;
+  }
+  return dongGlb(bytes, j, bytes.subarray(end + 8));
 }
 
 // Hàng thuộc tính của lớp cong_trinh: giữ thứ tự, cả giá trị trống, để bấm
@@ -76,9 +105,8 @@ function docBang(root) {
 // Mức giữa dùng chính mái, tường, cửa kính, đường nội bộ và sân của mô hình.
 // Bỏ phụ kiện nhỏ, không tải texture. Gộp theo chức năng để giảm draw call,
 // vẫn tắt được nhà mà không ẩn nền; chỉ lấy thuộc tính cần cho khung nhìn xa.
-export async function taoMucGiua(glb) {
-  const io = await getIO();
-  const root = (await io.readBinary(glb)).getRoot();
+export async function taoMucGiua(glb, root) {
+  root ??= (await (await getIO()).readBinary(glb)).getRoot();
   const props = docBang(root), groups = new Map(), ids = new Set();
   for (const node of root.listNodes()) {
     for (const p of node.getMesh()?.listPrimitives() ?? []) {
@@ -143,6 +171,9 @@ export async function chuanBiCanh(dataRoot, assets) {
     if (!meta.layers?.['cong-trinh'] || !meta.ngayDung) return null;
     const site = path.join(version, 'cong-trinh');
     const tileset = await read(path.join(site, 'tileset.json'));
+    const io = await getIO();
+    const trenDuong = rev === 53 && meta.layers['duong-nuoc']
+      ? await matDuongDaDung(path.join(version, 'duong-nuoc')) : null;
     const written = new Set();
     async function ghi(data, ext) {
       const hash = createHash('sha256').update(data).digest('hex').slice(0, 24);
@@ -163,9 +194,12 @@ export async function chuanBiCanh(dataRoot, assets) {
       }
       const uri = tile.content?.uri;
       if (!/^t-[0-9-]+\.glb$/.test(uri) || tile.geometricError !== 0) throw new Error('Cấu trúc lá khác dự kiến');
-      const bytes = await fs.readFile(path.join(site, uri));
-      const mid = await taoMucGiua(bytes);
-      tile.content.uri = await ghi(await tachAnh(bytes, ghi), 'glb');
+      const src = await fs.readFile(path.join(site, uri));
+      const bytes = rev === 53 ? canXuongMau(src) : src;
+      const root = (await io.readBinary(bytes)).getRoot();
+      const mid = await taoMucGiua(bytes, root);
+      const boCay = trenDuong ? cayTrenDuong(root, trenDuong) : undefined;
+      tile.content.uri = await ghi(await tachAnh(bytes, ghi, boCay), 'glb');
       if (!mid || mid.length >= bytes.length) return;
       tile.children = [{ boundingVolume: tile.boundingVolume, geometricError: 0, content: tile.content }];
       tile.content = { uri: await ghi(mid, 'glb') };

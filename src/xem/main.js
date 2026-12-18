@@ -39,6 +39,9 @@ import { laCham, dongMoiNgan } from './dashboard/ngan.js';
 import { layDuLieu } from './dashboard/du-lieu.js';
 import { moDashboard } from './dashboard/index.jsx';
 import { khoGoi } from './goi.js';
+import { capNhatPho, doiLopPho } from '../scene/anh-duong.js';
+import { moPhanChieu } from '../scene/phan-chieu.js';
+import phong from './phong.pmrem';
 
 const $ = id => document.getElementById(id);
 const host = $('stage');
@@ -230,8 +233,16 @@ const pending = { building: false };
 
 function makeTiles(lop, { metadata = true } = {}) {
   const t = new TilesRenderer(`${base}/${lop}/tileset.json`);
-  // Các GLB nhỏ của toàn cảnh đã nằm trong RAM khi giải mã.
-  if (lop === 'tat-ca' && xem.canhNhanh) t.parseQueue.maxJobs = 10;
+  // Giải mã thêm vài GLB nhỏ cùng gói trong RAM mỗi lượt ở toàn cảnh đầu.
+  // Các lớp dùng chung hàng giải mã, trả lại mức 10 trước khi xem chi tiết.
+  if (lop === 'tat-ca' && xem.canhNhanh) {
+    t.parseQueue.maxJobs = 14;
+    const restore = () => {
+      t.parseQueue.maxJobs = 10;
+      t.removeEventListener('tiles-load-end', restore);
+    };
+    t.addEventListener('tiles-load-end', restore);
+  }
   t.registerPlugin(FETCH_PLUGIN());
   // autoDispose: false — không có DRACO/KTX2 (bản 0.5.4 gọi dispose() trên loader null khi gỡ plugin)
   t.registerPlugin(new GLTFExtensionsPlugin({ meshoptDecoder: MeshoptDecoder, metadata, rtc: false, autoDispose: false }));
@@ -249,7 +260,10 @@ function makeTiles(lop, { metadata = true } = {}) {
   t.setResolutionFromRenderer(stage.camera, stage.renderer);
   placeGroup(t.group, groupMatrix);
   t.group.name = `_3dtiles-${lop}`;
-  t.addEventListener('tile-visibility-change', () => { stage.sun.shadow.needsUpdate = true; });
+  t.addEventListener('tile-visibility-change', ({ scene }) => {
+    stage.sun.shadow.needsUpdate = true;
+    if (lop === 'tat-ca' && scene.getObjectByProperty('isInstancedMesh', true)) doiLopPho();
+  });
   t.addEventListener('load-model', ({ scene }) => {
     adoptScene(scene, mats, { tongMau: true, soCay: stage.soCay }); // tông màu giống ảnh thật (tong-mau.js), trước khi ngam.js nhớ giá trị gốc; bóng cây theo tầm nhìn
     ngam?.nhanTile(scene); // mặt đất nạp khi đang ở chế độ Ngầm: nhận độ mờ hiện hành
@@ -568,6 +582,7 @@ xem.home = () => home();
 const GOC = {
   truc: { x: -480, y: -565, dist: 890, pitch: 65, azimuth: -68 },
   xuong: { x: -609, y: -810, dist: 520, pitch: 62, azimuth: -49 },
+  kenh: { x: -480, y: -498, dist: 180, pitch: 68, azimuth: -87 },
   nuoc: { x: -1638, y: -747, dist: 238, pitch: 54, azimuth: 12 },
 };
 let truocKhiChieu = null;
@@ -1231,6 +1246,7 @@ function canhBaoLoTuChoi() {
 
 function onFrame(dt) {
   xem.soKhung++;
+  if (stage) capNhatPho(stage);
   imagery?.update();
   canhBaoLoTuChoi();
   if (pending.building && xem.firstBuildingFrame == null) {
@@ -1257,6 +1273,7 @@ async function load() {
   xem.duAn = p.duAn;
   cauNoi.set({ coTrinhDien: p.duAn === DU_AN_MAC_DINH });
   base = `/3d/${encodeURIComponent(p.duAn)}`;
+  const environment = moPhanChieu(phong).catch(() => null);
   try {
     meta = await getJson(`${base}/meta.json`);
     if (!meta?.goc || !meta?.vung || !Number.isInteger(meta.rev)) throw new Error('meta.json thiếu goc/vung/rev');
@@ -1270,7 +1287,7 @@ async function load() {
   if (xem.canhNhanh) goi.nap('cong-trinh');
 
   openMask();
-  stage = new Stage(host, { onFrame });
+  stage = new Stage(host, { onFrame, environment: await environment });
   // Mô hình tĩnh: không vẽ lại bản đồ bóng 4096² mỗi khung khi camera đứng yên.
   stage.sun.shadow.autoUpdate = false;
   datVungCanh();
@@ -1327,7 +1344,7 @@ async function load() {
   ngam = taoNgam({
     stage, makeTiles, mats, cauNoi, tiles: xem.tiles, imagery, coLop: layerOk,
     datNha(hien) { if (nhaTheoCheDo !== hien) { nhaTheoCheDo = hien; apDungLop(); } },
-    datCay(hien) { if (cayTheoCheDo !== hien) { cayTheoCheDo = hien; xem.tiles['tat-ca']?.forEachLoadedModel(sc => apDungCay(sc, hien)); } },
+    datCay(hien) { if (cayTheoCheDo !== hien) { cayTheoCheDo = hien; doiLopPho(); xem.tiles['tat-ca']?.forEachLoadedModel(sc => apDungCay(sc, hien)); } },
   });
   xem.ngam = ngam;
   matCat = taoMatCat({ stage, cauNoi, layMang: ma => getJson(`${base}/mang/${encodeURIComponent(ma)}.json`), caoDoGoc });

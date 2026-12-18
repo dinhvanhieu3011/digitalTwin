@@ -29,10 +29,14 @@ try {
     ['dau'], ['truc', -480, -565, 890, 65, -68], ['xuong', -609, -810, 520, 62, -49],
     ['mat-dung', -603, -843, 138, 65, -54], ['duong', -462, -544, 99, 67, -98],
     ['kenh', -480, -498, 160, 68, -84], ['chieu', -480, -498, 210, 67, -110, 16.5],
+    ['ven-kenh', -480, -498, 180, 68, -87, 8.5], ['pho', -480, -498, 180, 68, -87, 19],
     ['dem', -609, -810, 380, 65, -39, 19],
   ];
   for (const [name, x, y, dist, pitch, azimuth, time] of shots) {
     if (name === 'truc') await page.getByRole('button', { name: 'Trình diễn 3D' }).click();
+    if (name === 'xuong') await page.getByRole('button', { name: 'Nhà xưởng' }).click();
+    if (name === 'kenh') await page.getByRole('button', { name: 'Ven kênh' }).click();
+    if (name === 'dem') await page.getByRole('button', { name: 'Nhà xưởng' }).click();
     if (name !== 'dau') {
       await page.evaluate(async args => {
         const { stage, cauNoi } = window.xem;
@@ -61,6 +65,10 @@ try {
     report[name] = data;
     console.log(name, JSON.stringify(data));
     await page.screenshot({ path: out + label + '-' + name + '.png' });
+    if (name === 'truc' && process.env.ANH_CHO === '1') {
+      await page.screenshot({ path: out + label + '-cho.jpg', quality: 80,
+        style: '.db-show,.xm-credits{visibility:hidden!important}' });
+    }
     assert.deepEqual(errors, []);
   }
   await writeFile(out + label + '.json', JSON.stringify(report, null, 2));

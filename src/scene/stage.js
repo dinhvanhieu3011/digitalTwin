@@ -12,7 +12,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export class Stage {
-  constructor(host, { onFrame } = {}) {
+  constructor(host, { onFrame, environment } = {}) {
     this.host = host;
     this.onFrame = onFrame;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
@@ -26,12 +26,16 @@ export class Stage {
 
     this.scene = new THREE.Scene();
     // môi trường phản chiếu (kính, kim loại) + sương xa cho chiều sâu như ảnh phối cảnh
-    const pm = new THREE.PMREMGenerator(this.renderer);
-    const room = new RoomEnvironment();
-    this.scene.environment = pm.fromScene(room, 0.04, 0.1, 100, { size: 64 }).texture;
-    room.dispose();
+    if (environment) {
+      this.scene.environment = environment;
+    } else {
+      const pm = new THREE.PMREMGenerator(this.renderer);
+      const room = new RoomEnvironment();
+      this.scene.environment = pm.fromScene(room, 0.04, 0.1, 100, { size: 64 }).texture;
+      room.dispose();
+      pm.dispose();
+    }
     this.scene.environmentIntensity = 0.55;
-    pm.dispose();
     this.scene.fog = new THREE.Fog(0xd9ecfb, 3000, 12000);
     this.persp = new THREE.PerspectiveCamera(34, 1, 1, 20000);
     this.ortho = new THREE.OrthographicCamera(-100, 100, 100, -100, -5000, 20000);

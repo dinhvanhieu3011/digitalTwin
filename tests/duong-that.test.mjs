@@ -38,9 +38,25 @@ test('IFC không UV: lấy đúng hai mép trên đường chéo, giữ màu, v�
   assert.ok(edge.getX(0) * edge.getX(2) < 0);
 });
 
+test('Đại lộ có đủ biên và dải hẹp bị tách bởi kênh dùng đúng bề rộng', () => {
+  const m = vatLieu();
+  const wide = dai(m, { width: 30 });
+  opDuong(wide);
+  assert.equal(wide.geometry.attributes.aLeDuong.getY(0), 15);
+  const split = dai(m, { width: 8 });
+  const p = split.geometry.attributes.position.array;
+  split.geometry.setAttribute('position', new THREE.Float32BufferAttribute(
+    [...p, ...p.map((v, i) => i % 3 === 2 ? v + 19 : v)], 3));
+  split.geometry.setAttribute('color', new THREE.Float32BufferAttribute(Array(24).fill(.2), 3));
+  const ids = Array.from(split.geometry.index.array);
+  split.geometry.setIndex([...ids, ...ids.map(i => i + 4)]);
+  opDuong(split);
+  for (let i = 0; i < 8; i++) assert.equal(split.geometry.attributes.aLeDuong.getY(i), 4);
+});
+
 test('Hè, ô nút lớn, đường nội bộ thiếu biên không nhận vạch làn', () => {
   const m = vatLieu();
-  for (const mesh of [dai(m, { he: true }), dai(m, { width: 20 })]) {
+  for (const mesh of [dai(m, { he: true }), dai(m, { width: 32 })]) {
     opDuong(mesh);
     assert.ok(mesh.geometry.getAttribute('aLeDuong').array.every(v => v === 0));
   }
