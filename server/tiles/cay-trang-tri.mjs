@@ -13,11 +13,12 @@ function toaDo(node, p) {
   return i => v.fromArray(pos.getElement(index.getScalar(i), xyz)).applyMatrix4(mat);
 }
 
-export async function matDuongDaDung(dir) {
+export async function matDuongDaDung(dir, pho) {
   const io = await getIO(), polys = [];
   for (const name of await readdir(dir)) {
     if (!/^t-[0-9-]+\.glb$/.test(name)) continue;
     const root = (await io.readBinary(await readFile(path.join(dir, name)))).getRoot();
+    pho?.docO(name, root);
     for (const node of root.listNodes()) for (const p of node.getMesh()?.listPrimitives() ?? []) {
       const ix = p.getIndices(), colors = p.getAttribute('COLOR_0');
       if (p.getMaterial()?.getName() !== 'duong-ht' || !ix || !colors) continue;

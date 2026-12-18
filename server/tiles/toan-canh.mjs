@@ -7,6 +7,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { getIO, writeGlb } from './gltf-out.mjs';
 import { matDuongDaDung, cayTrenDuong } from './cay-trang-tri.mjs';
+import { taoPho, datTru, lapBo, lienMach, kheNuoc, goiDuong } from './pho.mjs';
+import { catNen } from './cat-nen.mjs';
+import { truBim } from './tru-bim.mjs';
 import { chinhCho } from '../../src/scene/tong-mau.js';
 import { laTenNha, laVatLieuNha } from '../../src/xem/nha.js';
 
@@ -65,6 +68,39 @@ function dongGlb(glb, j, bin) {
   head.writeUInt32LE(bin.length, 20 + size);
   head.writeUInt32LE(0x004e4942, 24 + size);
   return Buffer.concat([head, bin]);
+}
+
+// Ghi các tiết diện và độ dời (cm) vào đúng node trong gói đã có.
+// Giữ nguyên chỉ số bản sao đèn đường và URL GLB nguồn dùng ở trang sửa.
+async function canPho(pho, layers, taiSan) {
+  const mat=layers.get('mat-phang'), duong=layers.get('duong-nuoc'), cay=layers.get('cay-den');
+  if (!mat || !duong || !cay) return;
+  await pho.docLop(mat);
+  await pho.docLop(cay);
+  const goc=pho.hop(), nuoc=lienMach(goc), ke=new Map();
+  if (!nuoc.length) return;
+  const nen=await catNen(mat,nuoc);
+  const oNuoc=(x,z)=>pho.mat.tai(x,z)?.ten;
+  lapBo(nuoc,oNuoc,pho.cao,(ten,doan)=>{
+    if (!ke.has(ten)) ke.set(ten,[]);
+    ke.get(ten).push(...doan);
+  });
+  const thietBi=taiSan.filter(m=>m.v && ['tru-cuu-hoa','cot','tu-dien','rmu','tba'].includes(m.l))
+    .map(({v})=>({x:v[0],z:-v[1]}));
+  datTru(pho,thietBi);
+  const kenh=await goiDuong(duong,pho,ke,kheNuoc(nuoc,goc,oNuoc));
+  const den=cay.map(([name,bytes])=>{
+    const end=20+bytes.readUInt32LE(12);
+    const j=JSON.parse(bytes.toString('utf8',20,end));
+    for (const o of pho.den) if (o.ten===name) {
+      const n=j.nodes[o.id];
+      n.extras={...n.extras,dichTru:o.doi};
+    }
+    return [name,dongGlb(bytes,j,bytes.subarray(end+8))];
+  });
+  layers.set('mat-phang',nen);
+  layers.set('duong-nuoc',kenh);
+  layers.set('cay-den',den);
 }
 
 // Mẫu minh hoạ CN-XL-08 của v53 lấn vào hàng cây và đường IFC xuyên lô.
@@ -172,8 +208,8 @@ export async function chuanBiCanh(dataRoot, assets) {
     const site = path.join(version, 'cong-trinh');
     const tileset = await read(path.join(site, 'tileset.json'));
     const io = await getIO();
-    const trenDuong = rev === 53 && meta.layers['duong-nuoc']
-      ? await matDuongDaDung(path.join(version, 'duong-nuoc')) : null;
+    const pho = rev === 53 && meta.layers['duong-nuoc'] ? taoPho() : null;
+    const trenDuong = pho ? await matDuongDaDung(path.join(version, 'duong-nuoc'), pho) : null;
     const written = new Set();
     async function ghi(data, ext) {
       const hash = createHash('sha256').update(data).digest('hex').slice(0, 24);
@@ -210,6 +246,7 @@ export async function chuanBiCanh(dataRoot, assets) {
     await visit(tileset.root);
     const url = await ghi(Buffer.from(JSON.stringify(tileset)), 'json');
     const packs = { 'cong-trinh': await ghi(dongGoi(overview), 'tiles') };
+    const layers = new Map();
     for (const layer of ['duong-nuoc', 'cay-den', 'lo', 'mat-phang', 'thiet-bi', 'qh-thiet-bi']) {
       const info = meta.layers[layer];
       if (!info || info.bytes > 2_000_000 || info.files > 160) continue;
@@ -218,8 +255,16 @@ export async function chuanBiCanh(dataRoot, assets) {
         .filter(f => f.isFile() && /^t-[0-9-]+\.glb$/.test(f.name)).map(f => f.name).sort();
       if (!names.length || names.length !== info.files) continue;
       const files = await Promise.all(names.map(async name => [name, await fs.readFile(path.join(folder, name))]));
-      packs[layer] = await ghi(dongGoi(files), 'tiles');
+      layers.set(layer, files);
     }
+    if (pho) {
+      const {taiSan}=await read(path.join(version,'tai-san','danh-muc.json')).catch(()=>({taiSan:[]}));
+      try { await canPho(pho,layers,taiSan); }
+      catch (e) { console.warn('Dùng mặt nước và trụ của GLB gốc:',e.message); }
+      try { await truBim(version,meta.caoDoGoc,layers,taiSan,ghi); }
+      catch (e) { console.warn('Giữ hình thiết bị của GLB gốc:',e.message); }
+    }
+    for (const [layer,files] of layers) packs[layer] = await ghi(dongGoi(files), 'tiles');
     return { rev, ngayDung: meta.ngayDung, url, packs };
   } catch (e) {
     if (e.code !== 'ENOENT') console.warn('Dùng tileset công trình gốc:', e.message);

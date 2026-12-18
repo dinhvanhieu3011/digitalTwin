@@ -31,12 +31,15 @@ try {
     ['kenh', -480, -498, 160, 68, -84], ['chieu', -480, -498, 210, 67, -110, 16.5],
     ['ven-kenh', -480, -498, 180, 68, -87, 8.5], ['pho', -480, -498, 180, 68, -87, 19],
     ['bay-dem', -315, -559, 118, 78, -107, 19], ['bay-sang', -525, -482, 130, 77, -108, 8.5],
+    ['ke', -483, -475, 44, 77, -81, 8.5], ['nut', -785.8, -333.5, 30, 76, 69, 8.5],
     ['dem', -609, -810, 380, 65, -39, 19],
   ];
   for (const [name, x, y, dist, pitch, azimuth, time] of shots) {
     if (name === 'truc') await page.getByRole('button', { name: 'Trình diễn 3D' }).click();
     if (name === 'xuong') await page.getByRole('button', { name: 'Nhà xưởng' }).click();
     if (name === 'kenh') await page.getByRole('button', { name: 'Ven kênh' }).click();
+    if (name === 'ke') await page.getByRole('button', { name: 'Bờ kè', exact: true }).click();
+    if (name === 'nut') await page.getByRole('button', { name: 'Nút giao', exact: true }).click();
     if (name === 'dem') await page.getByRole('button', { name: 'Nhà xưởng' }).click();
     if (name !== 'dau') {
       await page.evaluate(async args => {

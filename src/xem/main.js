@@ -22,6 +22,9 @@ import { makeEllipsoidProjection } from '../saban/proj.js';
 import { calibrateExposure } from '../saban/exposure.js';
 import { sceneFromGoc, sceneFromEcef, enuToEcefMatrix, heightOf, placeGroup } from './frame.js';
 import { makeMats, adoptScene, boDangKyCay, ganMoiTruong, openMask } from './adopt.js';
+import { lapKe, MUC_KENH } from '../scene/ke-kenh.js';
+import { dangKyTru, capNhatTru, canTru, chanTru } from '../scene/tru-den.js';
+import { lapTinHieu } from '../scene/tru-tin-hieu.js';
 import { featureOf, boundaryEdges, featureTriangles } from './features.js';
 import { taoLo3d, bayToi } from './lo-3d.js';
 import { chonNhanHien, nhanTaiDiem, taoLopNhan, uocRongNhan } from './nhan.js';
@@ -199,6 +202,18 @@ async function getJson(url) {
 /** Bộ nạp tile: lỗi HTTP ném Error không kèm đường dẫn. */
 // Chỉ nhường chỗ trong hàng tải ở cấp tileset cây, không giữ nhiều slot GLB cùng lúc.
 let releaseDeferred;
+let nenGoc = false, haKenh = false;
+// Khi mất gói nền Sơ đồ, GLB gốc chưa khoét lòng kênh sẽ che nước.
+// Trả cả các ô đã nạp về cao độ cũ, kể cả khi chuyển từ ảnh vệ tinh.
+function dungNenGoc() {
+  if (nenGoc) return;
+  nenGoc = true;
+  haKenh = false;
+  xem.tiles['tat-ca']?.forEachLoadedModel(scene => scene.traverse(o => {
+    if (o.userData.ke) { o.position.y = 0; o.updateMatrix(); }
+    if (o.material?.name === 'mat_ke_kenh') o.visible = false;
+  }));
+}
 const deferred = new Promise(r => { releaseDeferred = r; });
 const FETCH_PLUGIN = () => ({
   name: 'XEM_FETCH',
@@ -209,10 +224,12 @@ const FETCH_PLUGIN = () => ({
       await Promise.race([deferred, new Promise(r => setTimeout(r, 900))]);
     }
     const options = { ...opts, credentials: 'omit' };
-    if (xem.canhNhanh && path.endsWith('.glb')) {
+    const thietBi = /\/(?:qh-)?thiet-bi\/tileset\.json$/.test(path);
+    if (xem.canhNhanh && (thietBi || path.endsWith('.glb'))) {
       const data = await goi.lay(path, opts?.signal);
-      if (data) return new Response(data);
+      if (data) return new Response(data, thietBi ? { headers: { 'Content-Type': 'application/json' } } : undefined);
     }
+    if (path.includes('/mat-phang/') && path.endsWith('.glb')) dungNenGoc();
     if (ct && xem.canhNhanh) {
       const res = await fetch(canhNhanh.url, options).catch(() => null);
       if (res?.ok) return res;
@@ -272,6 +289,19 @@ function makeTiles(lop, { metadata = true } = {}) {
   });
   t.addEventListener('load-model', ({ scene }) => {
     adoptScene(scene, mats, { tongMau: true, soCay: stage.soCay }); // tông màu giống ảnh thật (tong-mau.js), trước khi ngam.js nhớ giá trị gốc; bóng cây theo tầm nhìn
+    if (lop === 'tat-ca') {
+      // Chỉ thêm mesh sau khi duyệt xong cây đối tượng glTF.
+      const cot = [];
+      let nuoc, tinHieu;
+      scene.traverse(o => {
+        if (o.isInstancedMesh && o.material?.name === 'den') cot.push(o);
+        if (o.userData.ke && o.material?.name === 'nuoc') nuoc = o;
+        if (o.userData.truTinHieu) tinHieu = o;
+      });
+      for (const o of cot) { canTru(o, mats); dangKyTru(o); }
+      if (tinHieu) lapTinHieu(tinHieu, mats);
+      if (!nenGoc && nuoc) { lapKe(nuoc, mats); haKenh = true; }
+    }
     ngam?.nhanTile(scene); // mặt đất nạp khi đang ở chế độ Ngầm: nhận độ mờ hiện hành
     if (lop === 'tat-ca' && !lopHieuLuc().nha) apDungNha(scene, false); // tile nạp sau khi đã tắt Nhà xưởng (hoặc đang ở Ngầm)
     if (lop === 'tat-ca' && !cayTheoCheDo) apDungCay(scene, false); // tile nạp khi đang ở Ngầm: ẩn cây
@@ -589,6 +619,8 @@ const GOC = {
   truc: { x: -480, y: -565, dist: 890, pitch: 65, azimuth: -68 },
   xuong: { x: -609, y: -810, dist: 520, pitch: 62, azimuth: -49 },
   kenh: { x: -480, y: -498, dist: 180, pitch: 68, azimuth: -87 },
+  ke: { x: -483, y: -475, dist: 44, pitch: 77, azimuth: -81 },
+  nut: { x: -785.8, y: -333.5, dist: 30, pitch: 76, azimuth: 69 },
   nuoc: { x: -1638, y: -747, dist: 238, pitch: 54, azimuth: 12 },
 };
 let truocKhiChieu = null;
@@ -907,7 +939,7 @@ function phuMatNuoc(muc) {
   fill.rotateX(-Math.PI / 2); // (x, y, 0) → (x, 0, −y): y hình = Bắc → z cảnh = −Bắc
   const f = new THREE.Mesh(fill, hiFillMat); f.renderOrder = 5;
   const g = new THREE.Group();
-  const datCao = z => { g.position.y = z - caoDoGoc + 0.05; };
+  const datCao = z => { g.position.y = (haKenh ? MUC_KENH : z - caoDoGoc) + 0.05; };
   datCao(Number.isFinite(muc.v?.[2]) ? muc.v[2] : caoDoGoc);
   g.add(f);
   for (const r of vanh) {
@@ -932,7 +964,9 @@ function chonTaiSanMuc(muc, hit = null) {
   else if (lo) hiliteMesh(lo.mesh, lo.id);
   else if (muc.b === 'mat-nuoc' && cacVanh(muc).length) phuMatNuoc(muc);
   else if (laNgam(muc, null)) dauChonTuyen(muc); // tuyến: luôn ngầm
-  else if (v && !muc.k.startsWith('lo:')) vongTaiSan(v, muc.k); // điểm: vòng; ngầm (biết khi chi tiết về) → hộp nhìn xuyên
+  else if (v && !muc.k.startsWith('lo:')) {
+    vongTaiSan(muc.l === 'den' ? chanTru(v, caoDoGoc) : v, muc.k);
+  }
   else clearHilite();
   const xy = xyCua(hit);
   cauNoi.set({ doiTuongChon: { cls: 'tai-san', lop: 'tat-ca', khoa: muc.k, ...(xy ? { xy } : {}) }, loChon: null });
@@ -1034,7 +1068,8 @@ function pick(clientX, clientY) {
   const chiLo = cauNoi.get().phanHe === 'dat-dai';
   if (n && !chiLo && cauHinhCanh(cauNoi.get().cheDoNhin).hienNgam) { chonHaTang(n.hit, n.f, n.lop); return; }
   // thiết bị nổi (lớp thiet-bi trong tat-ca): mọi chế độ; cột đèn, cây, kênh / hồ, công trình lớn của lô có hồ sơ tài sản
-  const viec = viecChon({ f1, h1: h1 ? { vatLieu: h1.object.material?.name, diem: xyCua(h1) } : null, kho: khoTaiSan, chiChonLo: chiLo });
+  const diem = h1?.object.userData.tamGoc?.[h1.instanceId] ?? xyCua(h1);
+  const viec = viecChon({ f1, h1: h1 ? { vatLieu: h1.object.material?.name, diem } : null, kho: khoTaiSan, chiChonLo: chiLo });
   if (viec.kieu === 'ha-tang') { chonHaTang(h1, f1, 'tat-ca'); return; }
   // thiết bị quy hoạch (qh-thiet-bi) nạp ở mọi chế độ khi bật Quy hoạch: chọn được nếu không bị nhà / công trình che
   if (!chiLo && n && !f1 && (!h1 || n.hit.distance <= h1.distance + 1)) { chonHaTang(n.hit, n.f, n.lop); return; }
@@ -1149,6 +1184,7 @@ function tick(dt) {
     t.setResolutionFromRenderer(stage.camera, stage.renderer);
     t.update();
   }
+  capNhatTru(stage);
 }
 // ---------------- nhãn nổi ----------------
 // Bản dựng cũ (≤ v40) không có nhan.json: 404 / hỏng → im lặng, trang chạy như trước. Mỗi khung chỉ so ma trận camera (32 số); đổi

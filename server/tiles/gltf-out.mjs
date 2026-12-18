@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { NodeIO, Logger, Document } from '@gltf-transform/core';
 import { KHRMeshQuantization, EXTMeshoptCompression, EXTMeshGPUInstancing, EXTMeshFeatures, EXTStructuralMetadata } from '@gltf-transform/extensions';
-import { weld, meshopt } from '@gltf-transform/functions';
+import { weld, meshopt, reorder } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
 
 /** Dung lượng tối đa của một GLB lá; tileset.mjs tách ô khi vượt. */
@@ -18,6 +18,15 @@ const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const EXACT_POS = '_POSF';
 
 let ioPromise = null;
+// Sau khi nối mặt đường hay cắt nền, nhiều đỉnh trùng nhau cả vị trí
+// lẫn thuộc tính. Hàn và sắp lại chỉ số trước khi ghi, không lượng tử
+// lại tọa độ chính xác của đường và nước dọc biên tile.
+export async function ghiLaiMat(doc) {
+  const io = await getIO();
+  await doc.transform(weld(), reorder({ encoder: MeshoptEncoder, target: 'size' }));
+  return Buffer.from(await io.writeBinary(doc));
+}
+
 /** NodeIO dùng chung, cùng kiểu server/models.mjs (meshopt cần `ready` một lần), thêm instancing + feature/metadata. */
 export function getIO() {
   ioPromise ??= (async () => {
