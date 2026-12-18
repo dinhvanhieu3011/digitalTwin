@@ -1,22 +1,24 @@
 import * as THREE from 'three';
 
-// Một vỏ kín có các chùm lá nhô ra. 92 đỉnh dùng chung, 180 tam giác,
-// không còn các mặt chồng bên trong lõi ở lượt vẽ cảnh và lượt vẽ bóng.
+// 144 tam giác khép kín cho các cụm lá, dành 56 tam giác cho thân phân nhánh.
+// Mỗi đỉnh lấy giao điểm ngoài cùng của tia từ tâm với các chùm lá.
 export function tanGan(g) {
   if (!g.boundingBox) g.computeBoundingBox();
   const box = g.boundingBox;
   const kep = g.attributes.position.count === 120; // tán hai tầng của GLB
   const obj = new THREE.BufferGeometry();
   const positions = [], normals = [], colors = [], indices = [], ids = new Map();
-  const sphere = new THREE.IcosahedronGeometry(1, 2);
+  const sphere = new THREE.DodecahedronGeometry(1, 1);
   const p = sphere.attributes.position;
   const v = new THREE.Vector3(), n = new THREE.Vector3();
-  // Phân cành theo góc vàng. Mỗi dáng cây có nhánh chính lệch về một phía,
-  // mỗi bản sao trong GLB đã có hướng xoay và tỉ lệ riêng.
-  const buds = Array.from({ length: 15 }, (_, i) => {
-    const a = i*2.39996 + (kep ? .38 : 0);
-    const y = .96 - i*.124, d = Math.sqrt(1-y*y);
-    return new THREE.Vector3(d*Math.cos(a),y,d*Math.sin(a));
+  // Cành mọc so le theo góc vàng. Tán hai tầng có đỉnh lệch về nhánh chính.
+  const buds = Array.from({ length: 13 }, (_, i) => {
+    const a = i*2.39996 + (kep ? .83 : .18);
+    const y = .97 - i*.153, d = Math.sqrt(1-y*y);
+    const c = new THREE.Vector3(d*Math.cos(a),y,d*Math.sin(a));
+    c.multiplyScalar(.62+.075*Math.sin(i*5.1));
+    const r = .43+.055*Math.cos(i*1.35);
+    return { c, bias: r*r-c.lengthSq() };
   });
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
@@ -24,22 +26,27 @@ export function tanGan(g) {
     if (ids.has(key)) { indices.push(ids.get(key)); continue; }
     indices.push(ids.size);
     ids.set(key, ids.size);
-    let bud = buds[0];
-    for (const b of buds) if (b.dot(v) > bud.dot(v)) bud = b;
-    const tip = Math.exp(-6.5 * v.distanceToSquared(bud));
+    let bud, r = .63;
+    for (const {c, bias} of buds) {
+      const dot = c.dot(v), delta = dot*dot+bias;
+      if (delta <= 0) continue;
+      const t = dot+Math.sqrt(delta);
+      if (t > r) { r = t; bud = c; }
+    }
     const jitter = Math.sin(27*v.x+39*v.y-21*v.z);
-    const r = .79 + .34*tip + .055*jitter;
-    const lift = Math.max(v.y, 0);
-    const width = r * (1 - (kep ? .26 : .11)*lift);
-    positions.push(v.x*width + lift*(kep ? .37 : -.09), v.y*r, v.z*width + .09*lift);
+    r += .05*jitter;
+    const lift = Math.max(v.y, 0), tip = Math.max(0,r-.63);
+    const width = r * (1 - (kep ? .29 : .12)*lift);
+    positions.push(v.x*width + lift*(kep ? .32 : -.12), v.y*r, v.z*width + .12*lift);
     // Pháp tuyến hướng ra từ mỗi chùm. Ngọn sáng vàng hơn, gầm tán và
     // chỗ lõm giữa hai nhánh ngả về sắc lam.
-    n.copy(v).addScaledVector(bud, -.66);
-    n.y += .13;
+    n.copy(v).multiplyScalar(r);
+    if (bud) n.addScaledVector(bud,-.77);
+    n.y += .085;
     n.normalize();
     normals.push(n.x, n.y, n.z);
-    const light = Math.max(.37, .72 + .33*v.y + .48*tip + .095*jitter);
-    colors.push(light*(1.17 + .16*v.y), light, light*(.96 - .17*v.y));
+    const light = Math.max(.4, .58 + .32*v.y + 1.13*tip + .08*jitter);
+    colors.push(light*(1.22 + .17*v.y), light, light*(1.05 - .22*v.y));
   }
   sphere.dispose();
   obj.setIndex(indices);
@@ -52,8 +59,34 @@ export function tanGan(g) {
   return obj.center().scale(s.x, s.y, s.z).translate(c.x, c.y, c.z);
 }
 
-// Dùng lại trường nhiễu thế giới của tong-mau.js. Chỉ lấy mẫu bổ sung khi
-// lá đủ lớn trong hình. Không cần ảnh alpha, cắt fragment hay thêm lượt vẽ.
+// 64 KiB dùng chung giữa các vật liệu, chỉ sinh khi biên dịch tán gần.
+// Vẽ lá nhọn hai đầu, nổi gân giữa, độ sáng thay đổi theo từng lá. Quấn
+// cả lá vượt biên để không lộ đường ghép. Mipmap lọc đốm sáng khi lia máy.
+let la;
+function vanLa() {
+  if (la) return la;
+  const data = new Uint8Array(256*256);
+  let seed = 27183;
+  const rnd = () => (seed = Math.imul(1664525,seed)+1013904223 >>> 0) / 4294967296;
+  for (let i=0; i<1520; i++) {
+    const x = Math.floor(256*rnd()), y = Math.floor(256*rnd());
+    const a = rnd()*Math.PI, c = Math.cos(a), s = Math.sin(a);
+    const len = 3.5+3*rnd(), w = len*(.32+.28*rnd()), tone = 90+136*rnd();
+    for (let v=-7; v<=7; v++) for (let u=-7; u<=7; u++) {
+      const d = (u*c+v*s)/len, k = (v*c-u*s)/w;
+      if (Math.abs(k)+d*d >= 1) continue;
+      data[((y+v)&255)*256+((x+u)&255)] = Math.min(255,tone*(.95+.14*k+.20*(Math.abs(k)<.19)));
+    }
+  }
+  la = new THREE.DataTexture(data,256,256,THREE.RedFormat);
+  la.wrapS = la.wrapT = THREE.RepeatWrapping;
+  la.magFilter = THREE.LinearFilter;
+  la.minFilter = THREE.LinearMipmapLinearFilter;
+  la.generateMipmaps = true;
+  la.needsUpdate = true;
+  return la;
+}
+
 function sacLa(m) {
   if (!m?.userData?.tongMau || m.userData.sacLa) return;
   m.userData.sacLa = true;
@@ -63,25 +96,37 @@ function sacLa(m) {
     sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
       #ifdef USE_INSTANCING_COLOR
         float laTint = fract(dot(instanceMatrix[3].xz, vec2(.3477, .7243)));
-        vColor.rgb *= mix(vec3(.76,.83,.97), vec3(1.34,1.08,.77), laTint);
+        vColor.rgb *= mix(vec3(.66,.80,1.07), vec3(1.43,1.12,.75), laTint);
       #endif`);
     // Tán xa chỉ có màu bản sao, bỏ cả đoạn tính chi tiết lá khi dịch shader.
     if (!sh.uniforms.uTmLoang || !m.vertexColors) return;
-    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.uniforms.uVanLa = { value: vanLa() };
+    sh.vertexShader = 'varying vec3 vLaN;\n' + sh.vertexShader.replace('#include <defaultnormal_vertex>',
+      '#include <defaultnormal_vertex>\nvLaN = normalize(transformedNormal);');
+    sh.fragmentShader = 'uniform sampler2D uVanLa; varying vec3 vLaN;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       {
         vec3 laW = fwidth(vTmW);
-        float laPx = max(max(laW.x,laW.y),laW.z);
+        float laPx = min(max(max(laW.x,laW.y),laW.z),length(vViewPosition)*.0013);
         if (laPx < .56) {
-          // Hai hướng chiếu khác nhau cho cụm lá 40 cm và đốm nắng 12 cm.
-          // Chi tiết nhỏ mờ trước khi bị nhấp nháy lúc lia máy.
-          vec2 laP = (vTmW.xz + vec2(.77,-.57)*vTmW.y)*3.6;
-          float laN = (tmNoise(laP) - .5)*.78;
-          if (laPx < .18) {
-            vec2 laQ = vec2(dot(vTmW,vec3(.56,-.72,-.41)), dot(vTmW,vec3(.62,.72,-.32)))*8.4;
-            laN += (tmNoise(laQ)-.5) * (1.-smoothstep(.04,.18,laPx));
+          vec2 laP = (vTmW.xz + vec2(.77,-.57)*vTmW.y)*2.04;
+          float laN = tmNoise(laP) - .5;
+          float laTone = laN * (1.-smoothstep(.12,.56,laPx));
+          if (laPx < .22) {
+            // Hai lớp nghiêng khác hướng tránh vân kéo dài trên mặt đứng.
+            vec2 laQ = vec2(dot(vTmW,vec3(.65,-.72,-.41)), dot(vTmW,vec3(.42,-.18,.88)));
+            float laLod = log2(max(1.,laPx*62.));
+            float laChi = textureLod(uVanLa,laP*.127,laLod).r*.62
+                        + textureLod(uVanLa,laQ*.41,laLod+.4).r*.38;
+            float laGan = 1.-smoothstep(.06,.22,laPx);
+            laTone += laGan * (laChi-.43)*1.48;
+            // Chỉ làm thưa mép tán. Alpha-to-coverage giữ biên nhỏ ổn định
+            // trên MSAA, không đổi thứ tự vẽ hay bật pha trộn trong suốt.
+            float laGoc = abs(dot(normalize(vLaN),normalize(vViewPosition)));
+            float laPhu = smoothstep(.29,.54,laChi+.18*laN+.69*laGoc);
+            diffuseColor.a *= mix(1.,laPhu,laGan);
+            ${renderer?.getContext?.().getContextAttributes()?.antialias ? '' : 'if (diffuseColor.a < .5) discard; diffuseColor.a = 1.;'}
           }
-          float laTone = (smoothstep(-.31,.31,laN)-.5) * (1.-smoothstep(.12,.56,laPx));
-          diffuseColor.rgb *= 1. + laTone * vec3(.81,.72,.53);
+          diffuseColor.rgb *= max(vec3(.24),1. + laTone * vec3(1.15,.89,.65));
         }
       }`);
   };
@@ -92,24 +137,81 @@ function sacLa(m) {
 // Các ô khác nhau dùng cùng tán lượng tử. Chỉ tạo khi cần nhìn gần,
 // không đổi thứ tự bản sao, màu gốc hay instanceMatrix của cây IFC.
 const kho = new Map();
-export function dangKyTan(mesh, soCay) {
+function dangKyCay(mesh, soCay, laTan) {
   const g = mesh.geometry, m = mesh.material;
-  sacLa(m);
+  if (laTan) sacLa(m);
   let mau, key;
   soCay.dangKy(mesh, gan => {
     if (gan && !mau) {
       if (!g.boundingBox) g.computeBoundingBox();
       const { min, max } = g.boundingBox;
-      key = [g.attributes.position.count, min.x, min.y, min.z, max.x, max.y, max.z].join();
+      key = [laTan, g.attributes.position.count, min.x, min.y, min.z, max.x, max.y, max.z].join();
       mau = kho.get(key);
-      if (!mau) kho.set(key, mau = { geo: tanGan(g), dung: 0 });
+      if (!mau) kho.set(key, mau = { geo: laTan ? tanGan(g) : thanGan(g), dung: 0 });
       mau.dung++;
     }
-    mesh.geometry = gan ? mau.geo : g;
-    if (m.vertexColors !== gan) { m.vertexColors = gan; m.needsUpdate = true; }
+    const geo = gan ? mau.geo : g;
+    if (mesh.geometry !== geo) {
+      mesh.geometry = geo;
+      mesh.boundingBox = mesh.boundingSphere = null;
+    }
+    if (m.vertexColors !== gan) {
+      m.vertexColors = gan;
+      m.alphaToCoverage = laTan && gan;
+      m.needsUpdate = true;
+    }
   }, () => {
     if (mau && --mau.dung === 0) { kho.delete(key); mau.geo.dispose(); }
   });
+}
+
+export function dangKyTan(mesh, soCay) {
+  dangKyCay(mesh, soCay, true);
+}
+
+export function dangKyThan(mesh, soCay) {
+  dangKyCay(mesh, soCay, false);
+}
+
+// Đáy bám chân cũ, thu nhỏ thân dần về phía ngọn. Cành dưới mọc từ
+// thân chính, vươn ra rồi hất lên trong tán. Không tách mesh theo cành.
+export function thanGan(g) {
+  if (!g.boundingBox) g.computeBoundingBox();
+  const box = g.boundingBox, c = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  const r = Math.min(size.x,size.z)*.5;
+  const xyz=[], rgb=[], index=[];
+  function canh(cacVong, n) {
+    const tam = cacVong.map(([x,y,z])=>new THREE.Vector3(c.x+x*size.y,box.min.y+y*size.y,c.z+z*size.y));
+    const axis = tam[2].clone().sub(tam[0]).normalize();
+    const u = new THREE.Vector3(0,0,1).cross(axis).normalize(), v = axis.clone().cross(u);
+    for (let i=0;i<3;i++) {
+      const offset = xyz.length/3, banKinh = r*cacVong[i][3];
+      for (let k=0;k<n;k++) {
+        const a = k*2*Math.PI/n, b = 1.44 + .22*Math.cos(k*2.4) - i*.16;
+        const p = tam[i].clone().addScaledVector(u,banKinh*Math.cos(a)).addScaledVector(v,banKinh*Math.sin(a));
+        if (!i && cacVong[0][1]===0) p.y=box.min.y;
+        xyz.push(p.x,p.y,p.z);
+        rgb.push(b,b*1.04,b*1.14);
+        if (i>0) {
+          const a = offset+k, b = offset+(k+1)%n;
+          index.push(a-n,b-n,a, a,b-n,b);
+        }
+      }
+    }
+  }
+  canh([[0,0,0,.86],[.012,.48,-.004,.55],[-.02,1.28,.03,.23]],5);
+  for (let j=0;j<3;j++) {
+    const a=j*2.39996;
+    canh([[.006,.47+.083*j,0,.39],[.2*Math.cos(a),.76+.07*j,.2*Math.sin(a),.27],
+      [.43*Math.cos(a+.23),1.34+.07*j,.43*Math.sin(a+.23),.095]],3);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 // Chỉ lọc cặp thân và tán của cây trang trí do bộ đóng gói đánh dấu.

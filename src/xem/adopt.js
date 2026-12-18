@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { U, buildingMaterial, roadMaterial, waterMaterial, flatMaterial, lampMaterial, vehicleMaterial, patch } from '../scene/materials.js';
 import { apTongMau } from '../scene/tong-mau.js';
 import { opXuong } from '../scene/nha-xuong.js';
-import { dangKyTan, lamMemTan, locCayTrangTri } from '../scene/cay-that.js';
+import { dangKyTan, dangKyThan, lamMemTan, locCayTrangTri } from '../scene/cay-that.js';
 import { opDuong } from '../scene/duong-that.js';
 import { opBeNuoc } from '../scene/nuoc-that.js';
 import { phuMatDat } from '../scene/anh-duong.js';
@@ -134,6 +134,8 @@ export function adoptMesh(mesh, mats, { tongMau = false, soCay = null } = {}) {
     // Thân cây và tán dùng cùng tên vật liệu; chỉ tán có màu theo từng bản sao.
     if (soCay && tongMau && mesh.isInstancedMesh && mesh.instanceColor) {
       dangKyTan(mesh, soCay);
+    } else if (soCay && tongMau && mesh.isInstancedMesh) {
+      dangKyThan(mesh, soCay);
     } else soCay?.dangKy(mesh);
   }
 }

@@ -15,6 +15,28 @@ const MAN = {
 
 // Khung BIM 360° (kèm trình xem three riêng): chunk riêng, chỉ tải khi mở lần đầu.
 const KhungBim = lazy(() => import('./components/KhungBim.jsx'));
+const CaoDo = lazy(() => import('./components/CaoDo.jsx').catch(() => ({
+  default: () => <p role="alert">Không tải được công cụ cao độ. Hãy tải lại trang.</p>,
+})));
+
+function KhungCaoDo({tt,cauNoi}) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const d = ref.current;
+    d.showModal();
+    return () => d.close();
+  }, []);
+  const dong = () => cauNoi.set({moCaoDo:false});
+  return <dialog ref={ref} className="cd-khung" aria-label="Bản đồ cao độ" onCancel={dong}
+    onKeyDown={e=>{ if (e.key==='Escape') { e.preventDefault(); dong(); } }}>
+    <header><strong>Cao độ</strong><span>{tt.ten}</span>
+      <button type="button" autoFocus onClick={dong} aria-label="Đóng bản đồ cao độ">×</button>
+    </header>
+    <Suspense fallback={<p>Đang mở bản đồ…</p>}>
+      <CaoDo url={tt.caoDoUrl} toLL={tt.caoDoLL} toiCanh={tt.cheDoNhin === '3d' ? cauNoi.lenh.toiCaoDo : null} />
+    </Suspense>
+  </dialog>;
+}
 
 /** Trạng thái cầu nối dưới dạng hook (cau-noi.js không import React). */
 export function useCauNoi(cauNoi) {
@@ -136,12 +158,20 @@ export default function App({ cauNoi }) {
   const K = KHUNG[ma];
   const [cuaSo, setCuaSo] = useState(() => [window.innerWidth, window.innerHeight]);
   const Man = MAN[tt.phanHe] ?? MAN['tong-quan'];
-  const nutChieu = tt.coTrinhDien && tt.cheDoNhin === '3d' ? (
+  const nutChieu = <>
+    {tt.caoDoUrl && <button type="button" className="db-btn db-caodo" title="Bản đồ cao độ và so mực nước"
+      aria-label="Cao độ" onClick={() => cauNoi.set({moCaoDo:true})}>
+      <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinejoin="round" aria-hidden="true">
+        <path d="M2 19 8 8l3 5 5-10 7 16ZM8 19l3-6m2-4 3 2 3-2" />
+      </svg>Cao độ
+    </button>}
+    {tt.coTrinhDien && tt.cheDoNhin === '3d' ? (
     <button type="button" className="db-btn db-chieu" title="Trình diễn 3D" aria-label="Trình diễn 3D" onClick={() => cauNoi.lenh.trinhDien('truc')}>
       <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 2H2v5m11-5h5v5M2 13v5h5m6 0h5v-5" stroke="currentColor" strokeWidth="1.6" fill="none"/><path d="M8 6v8l6-4z" fill="currentColor"/></svg>
       <span>Trình diễn</span>
     </button>
-  ) : null;
+    ) : null}
+  </>;
   useEffect(() => {
     const f = () => setCuaSo([window.innerWidth, window.innerHeight]);
     window.addEventListener('resize', f);
@@ -158,6 +188,7 @@ export default function App({ cauNoi }) {
   return (
     <>
     {tt.trinhDien ? <TrinhDien tt={tt} lenh={cauNoi.lenh} /> : null}
+    {tt.moCaoDo && <KhungCaoDo tt={tt} cauNoi={cauNoi} />}
     <div hidden={!!tt.trinhDien} className={`db-khung db-khung--${K.kieu} db-khung--${ma}`} style={kieuKhung}>
       <header className="db-top">
         {K.kieu !== 'rong' ? (

@@ -37,7 +37,7 @@ Khi sửa mã: `npm run dev` (build lại mỗi lần tải trang, có sourcemap
 ### Trình diễn 3D tại Sông Khoai
 
 Từ màn 3D, bấm **Trình diễn** để ẩn bảng điều khiển và nhãn. Chọn **Toàn cảnh**, **Trục chính**,
-**Nhà xưởng**, **Ven kênh** hoặc **Xử lý nước**. Bấm giờ để chuyển giữa sáng, chiều và đêm. Bấm **Thoát** hoặc
+**Nhà xưởng**, **Ven kênh**, **Bờ kè**, **Nút giao** hoặc **Xử lý nước**. Bấm giờ để chuyển giữa sáng, chiều và đêm. Bấm **Thoát** hoặc
 phím **Esc** để trở về góc nhìn và giờ trước đó. Ảnh chờ được chụp từ cảnh v53 ở chế độ Sơ đồ.
 Ở màn Tài sản trên máy tính, khi chưa chọn đối tượng, bảng bên phải cho phép mở trình diễn
 và đến thẳng hồ sơ các công trình nổi bật có trong danh mục.
@@ -54,6 +54,30 @@ và sân bê tông xuống 86,5% để tránh chồng lên đường và cây. P
 của mẫu khớp bản gốc. Chiều cao, ranh lô và tệp nguồn GLB, IFC được giữ nguyên.
 Ở bản v53, bộ đóng gói cũng đánh dấu các cặp thân và tán trang trí của mẫu xưởng có tâm thân cây
 nằm trên làn xe để trình duyệt ẩn khi đến gần. Lớp cây và đèn hạ tầng được giữ nguyên.
+
+Khi đến gần, cảnh hiển thị thân phân nhánh, gờ vát bó vỉa, lan can, cỏ và cửa xả dọc kè.
+Mái thông gió, máng xối, ống đứng và mái đón được gộp theo ô xưởng. Các chi tiết này
+minh họa hiện trường và không thay đổi hồ sơ tài sản.
+
+### Tra cao độ và so mực nước tại Sông Khoai v53
+
+Mở **Cao độ** trên thanh công cụ. Chọn mốc cao hoặc thấp của mặt đường, tìm mã lô,
+bật lớp hố ga hoặc bấm lên bản đồ. Từ chế độ 3D, chọn **Xem 3D** để bay đến điểm đang tra.
+Gói dữ liệu chỉ tải khi mở công cụ. Cảnh 3D tạm dừng trong lúc xem bản đồ.
+
+- Cao độ đường là trung bình từng mảnh thiết kế IFC. Cao độ lô nội suy từ đường trong bán kính 40 m.
+  Bộ dựng loại phần nâng lớp để hiển thị, ưu tiên giá trị chưa lượng tử hóa của nhãn lô và bỏ trống
+  giá trị không phân biệt được với nền mặc định. Mặt hố ga lấy từ `zMat` trong hồ sơ thoát mưa.
+- **So mực nước** dùng cao độ nước giả định theo cùng mốc IFC. Thống kê đếm các lô công nghiệp
+  và mặt hố ga có cao độ thấp hơn mốc, kể cả hố ga chưa thi công. So sánh làm tròn đến cm.
+  Không dùng độ trũng minh họa 1,6 m của kênh, lượng mưa hoặc cao độ đáy hố ga làm mực nước.
+- Đây là phép so tĩnh. Mô phỏng ngập theo thời gian còn cần địa hình và cao độ san nền đã kiểm chứng
+  cùng mốc, kết nối dòng chảy, tiết diện thoát nước, mưa và mực nước biên.
+
+Sau khi build v53, chạy `node tests/e2e/cao-do.mjs` để kiểm tra tải theo yêu cầu, các mốc cao độ,
+so mực nước, tra lô và quay lại cảnh 3D trên màn hình ngang và dọc.
+
+### Kiểm tra tải và hiển thị
 
 Sau khi build, chạy `node tests/e2e/chi-tiet.mjs can-canh` để chụp các góc nhìn và ghi số liệu trong
 `tests/out/can-canh.json`. Đặt biến môi trường `CHROME_PATH` nếu dùng Chrome cài sẵn thay cho Chromium

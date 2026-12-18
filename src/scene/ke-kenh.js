@@ -64,6 +64,13 @@ function vatLieuKe() {
         float cao = vWPos.y - ${MUC_KENH.toFixed(2)};
         float kho = smoothstep(.03,.37,cao+.064*(vien-.5));
         vec3 da = mix(vec3(.073,.099,.071),vec3(.30,.297,.254),kho);
+        // Rêu tụ ở mạch đá sát mặt nước, đứt quãng theo chiều dài bờ.
+        if (cao < .72 && gan > 0.) {
+          float s = vKe.x*.61;
+          float dam = mix(hash12(vec2(floor(s),7.)),hash12(vec2(floor(s)+1.,7.)),smoothstep(0.,1.,fract(s)));
+          float reu = smoothstep(.39,.78,dam+.24*ron+.15*vien+.23*vet-cao*1.24);
+          da = mix(da,vec3(.056,.106,.033)*(.7+.6*vet),gan*reu*.79);
+        }
         float bong = .48+.52*smoothstep(.0,.23,vKe.y);
         diffuseColor.rgb *= da*bong*(1.+gan*(.45*(vien-.5)+.16*(vet-.5)-.50*ron));
         // Lỗ thoát nước, viền vữa và vệt ẩm dưới lỗ. Tắt khi lùi xa.

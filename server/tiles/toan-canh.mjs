@@ -10,6 +10,8 @@ import { matDuongDaDung, cayTrenDuong } from './cay-trang-tri.mjs';
 import { taoPho, datTru, lapBo, lienMach, kheNuoc, goiDuong } from './pho.mjs';
 import { catNen } from './cat-nen.mjs';
 import { truBim } from './tru-bim.mjs';
+import { duLieuVenKe } from './ven-kenh.mjs';
+import { banDoCaoDo } from './cao-do.mjs';
 import { chinhCho } from '../../src/scene/tong-mau.js';
 import { laTenNha, laVatLieuNha } from '../../src/xem/nha.js';
 
@@ -88,7 +90,7 @@ async function canPho(pho, layers, taiSan) {
   const thietBi=taiSan.filter(m=>m.v && ['tru-cuu-hoa','cot','tu-dien','rmu','tba'].includes(m.l))
     .map(({v})=>({x:v[0],z:-v[1]}));
   datTru(pho,thietBi);
-  const kenh=await goiDuong(duong,pho,ke,kheNuoc(nuoc,goc,oNuoc));
+  const kenh=await goiDuong(duong,pho,ke,kheNuoc(nuoc,goc,oNuoc),duLieuVenKe(ke,pho,taiSan));
   const den=cay.map(([name,bytes])=>{
     const end=20+bytes.readUInt32LE(12);
     const j=JSON.parse(bytes.toString('utf8',20,end));
@@ -101,6 +103,7 @@ async function canPho(pho, layers, taiSan) {
   layers.set('mat-phang',nen);
   layers.set('duong-nuoc',kenh);
   layers.set('cay-den',den);
+  return goc;
 }
 
 // Mẫu minh hoạ CN-XL-08 của v53 lấn vào hàng cây và đường IFC xuyên lô.
@@ -125,10 +128,10 @@ export function canXuongMau(bytes) {
 
 // Hàng thuộc tính của lớp cong_trinh: giữ thứ tự, cả giá trị trống, để bấm
 // chọn cùng một khoá ở toàn cảnh và khi tới gần.
-function docBang(root) {
+function docBang(root, keys = ['ma_cho_dat', 'ma_mo_hinh', 'ten_mo_hinh', 'loai']) {
   const [table] = root.getExtension('EXT_structural_metadata').listPropertyTables();
   const props = Array.from({ length: table.getCount() }, () => ({}));
-  for (const key of ['ma_cho_dat', 'ma_mo_hinh', 'ten_mo_hinh', 'loai']) {
+  for (const key of keys) {
     const p = table.getProperty(key);
     const bytes = p && Buffer.from(p.getValues()), off = p && Buffer.from(p.getStringOffsets());
     props.forEach((row, i) => {
@@ -257,15 +260,24 @@ export async function chuanBiCanh(dataRoot, assets) {
       const files = await Promise.all(names.map(async name => [name, await fs.readFile(path.join(folder, name))]));
       layers.set(layer, files);
     }
+    let caoDo;
     if (pho) {
       const {taiSan}=await read(path.join(version,'tai-san','danh-muc.json')).catch(()=>({taiSan:[]}));
-      try { await canPho(pho,layers,taiSan); }
+      let nuoc;
+      try { nuoc = await canPho(pho,layers,taiSan); }
       catch (e) { console.warn('Dùng mặt nước và trụ của GLB gốc:',e.message); }
+      if (nuoc) try {
+        const chiTiet = await read(path.join(version,'tai-san','chi-tiet-thoat-mua.json')).catch(()=>({}));
+        const {nhan} = await read(path.join(version,'nhan.json')).catch(()=>({}));
+        const data = await banDoCaoDo({meta, mepDuong:pho.mepDuong, nuoc, files:layers.get('lo'),
+          io, docBang, taiSan, chiTiet, nhan});
+        if (data) caoDo = await ghi(Buffer.from(JSON.stringify(data)), 'json');
+      } catch (e) { console.warn('Bỏ qua bản đồ cao độ:', e.message); }
       try { await truBim(version,meta.caoDoGoc,layers,taiSan,ghi); }
       catch (e) { console.warn('Giữ hình thiết bị của GLB gốc:',e.message); }
     }
     for (const [layer,files] of layers) packs[layer] = await ghi(dongGoi(files), 'tiles');
-    return { rev, ngayDung: meta.ngayDung, url, packs };
+    return { rev, ngayDung: meta.ngayDung, url, packs, caoDo };
   } catch (e) {
     if (e.code !== 'ENOENT') console.warn('Dùng tileset công trình gốc:', e.message);
     return null;

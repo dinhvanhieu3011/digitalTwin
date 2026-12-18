@@ -1,0 +1,98 @@
+.cd-khung {
+  width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0;
+  background: #0b1a29; color: #e9f5ff; pointer-events: auto; border: 0; overflow: hidden;
+  font: 13px/1.45 'Inter Variable', Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums;
+  color-scheme: dark;
+}
+.cd-khung[open] { display: flex; flex-direction: column; }
+.cd-khung::backdrop { background: #081522; }
+.cd-khung * { box-sizing: border-box; }
+.cd-khung > header {
+  display: flex; align-items: center; gap: 18px; padding: 10px 20px;
+  background: #0f2031; border-bottom: 1px solid #264055;
+}
+.cd-khung > header strong { font-size: 19px; white-space: nowrap; }
+.cd-khung > header span { border-left: 1px solid #436075; padding-left: 18px; color: #adcadc; }
+.cd-khung button {
+  border: 1px solid #31495c; background: #152c40; border-radius: 8px; font: inherit;
+  color: #ebf6ff; cursor: pointer; padding: 6px 12px;
+}
+.cd-khung button:hover { background: #25445f; }
+.cd-khung button:focus-visible, .cd-khung input:focus-visible { outline: 2px solid #78e0d7; outline-offset: 2px; }
+.cd-khung > header button, .cd-zoom button { font-size: 23px; width: 37px; height: 37px; padding: 0; line-height: 1; margin-left: auto; }
+.cd-khung > p { margin: auto; }
+.cd-than { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0,1fr) clamp(320px,25vw,400px); }
+.cd-map { min-height: 0; display: flex; flex-direction: column; background: radial-gradient(ellipse at center,#112e42,#081622 76%); }
+.cd-nen { position: relative; flex: 1; min-height: 0; }
+.cd-nen canvas { width: 100%; height: 100%; position: absolute; inset: 0; touch-action: none; cursor: crosshair; }
+.cd-nen canvas:active { cursor: grabbing; }
+.cd-bac { position: absolute; left: 19px; top: 12px; font-weight: bold; text-align: center; pointer-events: none; }
+.cd-bac svg { width: 20px; display: block; }
+.cd-zoom { position: absolute; right: 16px; top: 16px; display: grid; gap: 5px; }
+.cd-zoom button { background: #0d2032eb; }
+.cd-map footer { padding: 14px 18px; background: #0d1e2e; border-top: 1px solid #22394b; }
+.cd-scale { display: flex; gap: 2px; text-align: center; font-size: 12px; color: #c5d6e8; }
+.cd-scale span { flex: 1; border-top: 7px solid; padding: 4px 0; }
+.cd-chuthich { display: flex; align-items: center; gap: 18px; color: #b5cbd9; font-size: 12px; margin-top: 7px; }
+.cd-chuthich b { color: #d8e6f2; margin-right: auto; }
+.cd-chuthich i { display: inline-block; width: 12px; height: 10px; margin-right: 6px; background: #12374b; border: 1px solid #477991; }
+.cd-chuthich span:last-child i { background: #263845; border-color: #4a606e; }
+.cd-than aside { min-height: 0; overflow: auto; border-left: 1px solid #294255; padding: 20px; }
+.cd-than aside > * + * { margin-top: 16px; }
+.cd-chedo, .cd-moc { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.cd-chedo { background: #09131f; padding: 4px; border-radius: 10px; }
+.cd-chedo button { padding: 8px 2px; font-weight: 650; border: 0; background: transparent; }
+.cd-chedo button[aria-pressed=true] { background: #94ece0; color: #0a2a34; }
+.cd-moc button { padding: 12px 10px; text-align: left; font-size: 12px; color: #c5d7e8; background: #10293f; }
+.cd-moc strong { display: block; font-size: 21px; color: #88b5ff; margin-top: 5px; }
+.cd-moc button+button strong { color: #ff98a2; }
+.cd-moc small { float: right; font-size: 15px; }
+.cd-lop, .cd-lop label, .cd-hang { display: flex; align-items: center; gap: 7px; }
+.cd-lop { gap: 20px; }
+.cd-lop label, .cd-khung summary { cursor: pointer; }
+.cd-lop input { width: 16px; height: 16px; }
+.cd-khung input { accent-color: #70dec7; }
+.cd-lop input, .cd-nuoc input { margin: 0; }
+.cd-khung .cd-tim { width: 100%; padding: 10px 12px; border: 1px solid #324c61; background: #091521; font: inherit; border-radius: 8px; }
+.cd-tim::placeholder { color: #9ab7cd; }
+.cd-diem { background: #142b3f; padding: 14px; color: #bfd4e2; border-radius: 10px; line-height: 1.7; }
+.cd-hang { justify-content: space-between; }
+.cd-hang b, .cd-diem strong { color: #f9fbff; }
+.cd-hang button { padding: 3px 9px; background: #214256; color: #acf6eb; font-size: 12px; }
+.cd-diem strong { font-size: 21px; }
+.cd-lech { font-size: 12px; margin-left: 10px; color: #a5eeec; }
+.cd-toado { margin-top: 6px; color: #9ab3ca; font-size: 12px; }
+.cd-goiy, .cd-than details { font-size: 12px; color: #afc7da; }
+.cd-bang { font-size: 12px; }
+.cd-ds { max-height: 140px; overflow-y: auto; margin-top: 6px; scrollbar-width: thin; }
+.cd-ds button { display: flex; gap: 8px; align-items: center; width: 100%; padding: 7px 6px; background: none; border: 0; border-radius: 5px; }
+.cd-ds button[aria-pressed=true] { background: #22435a; }
+.cd-ds span:first-child { min-width: 70px; text-align: left; }
+.cd-ds span+span { color: #99ddda; margin-left: auto; }
+.cd-than details { border-top: 1px solid #253f53; padding-top: 14px; }
+.cd-than summary { color: #8bd7ed; font-weight: 600; }
+.cd-nuoc { color: #d1e1ef; font-size: 12px; }
+.cd-nuoc label, .cd-nuoc b { color: white; font-weight: 650; font-size: 13px; }
+.cd-nuoc output { color: #8beadc; font-size: 20px; font-weight: bold; }
+.cd-nuoc input { width: 100%; cursor: pointer; }
+.cd-nuoc input+div { margin-bottom: 10px; color: #a5bace; }
+.cd-nuoc p { padding-left: 10px; border-left: 2px solid #d7b070; color: #e6cfaa; }
+@media (max-width: 790px) and (orientation: portrait) {
+  .cd-khung > header { padding: 7px 12px; gap: 12px; }
+  .cd-khung > header strong { font-size: 16px; }
+  .cd-khung > header span { padding-left: 12px; font-size: 12px; }
+  .cd-than { grid-template-columns: 1fr; grid-template-rows: 45% 55%; }
+  .cd-than aside { padding: 12px 14px; border: 0; }
+  .cd-than aside > * + * { margin-top: 11px; }
+  .cd-moc button { padding: 6px 12px; }
+  .cd-moc strong { margin: 0; font-size: 18px; }
+  .cd-zoom { top: 8px; right: 9px; display: flex; }
+  .cd-zoom button { width: 34px; height: 34px; }
+  .cd-bac { top: 6px; left: 12px; }
+  .cd-bac svg { width: 16px; }
+}
+@media (max-width: 1000px) {
+  .cd-map footer { padding: 9px; }
+  .cd-chuthich { font-size: 10px; flex-wrap: wrap; gap: 7px; margin: 2px 0 0; }
+  .cd-scale { font-size: 10px; }
+}

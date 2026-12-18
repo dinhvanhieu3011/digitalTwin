@@ -58,6 +58,7 @@ export function taoCauNoi(init = {}) {
     xemDuoiDat: goi('xemDuoiDat', Promise.resolve(false)),
     moBim: goi('moBim'),
     dongBim: goi('dongBim'),
+    toiCaoDo: goi('toiCaoDo'),
   };
   return {
     get: () => tt,

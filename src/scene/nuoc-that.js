@@ -186,8 +186,9 @@ const venBo = `
           vec2 stride = dir*uVungPho.zw;
           float crown = textureLod(uPho,origin+stride*7.8,0.).r;
           crown = max(crown,.84*textureLod(uPho,origin+stride*5.3,0.).r);
+          crown = max(crown,.68*textureLod(uPho,origin+stride*10.2,0.).r);
           float canopy = smoothstep(.015,.52,crown)*strength;
-          diffuseColor.rgb *= mix(vec3(1.),vec3(.53,.76,.54),canopy);
+          diffuseColor.rgb *= mix(vec3(1.),vec3(.47,.70,.51),canopy);
           totalEmissiveRadiance = mix(totalEmissiveRadiance,vec3(.032,.068,.036)*fresnel,canopy*.88);
         } else {
           vec2 hit = origin + dir*(9.2*uVungPho.zw);

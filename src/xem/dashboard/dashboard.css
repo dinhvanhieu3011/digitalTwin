@@ -46,6 +46,10 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 .db-btn:hover { border-color: rgba(255, 255, 255, 0.2); background: #262b32; }
 .db-chieu { display: inline-flex; gap: 8px; align-items: center; color: #92e5ef; background: #123246; border-color: #285469; white-space: nowrap; }
 .db-chieu:hover { background: #22526a; }
+.db-caodo { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: #a6e6cd; background: #12332f; }
+.db-caodo:hover { background: #22514b; }
+.db-khung--k1440 .db-tools { gap: 5px; }
+.db-khung--k1440 .db-tools .db-btn { padding: 0 9px; }
 .db-show { position: absolute; inset: 0; color: #e7f5ff; }
 .db-show__brand, .db-show__back, .db-show nav {
   position: absolute; display: flex; align-items: center; background: rgba(8,23,36,.93);

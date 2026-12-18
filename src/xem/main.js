@@ -23,6 +23,9 @@ import { calibrateExposure } from '../saban/exposure.js';
 import { sceneFromGoc, sceneFromEcef, enuToEcefMatrix, heightOf, placeGroup } from './frame.js';
 import { makeMats, adoptScene, boDangKyCay, ganMoiTruong, openMask } from './adopt.js';
 import { lapKe, MUC_KENH } from '../scene/ke-kenh.js';
+import { dangKyBo, capNhatVenKenh, doiVenKenh } from '../scene/ven-kenh.js';
+import { lapBoVia, capNhatBoVia } from '../scene/bo-via.js';
+import { lapPhuKienXuong } from '../scene/phu-kien-xuong.js';
 import { dangKyTru, capNhatTru, canTru, chanTru } from '../scene/tru-den.js';
 import { lapTinHieu } from '../scene/tru-tin-hieu.js';
 import { featureOf, boundaryEdges, featureTriangles } from './features.js';
@@ -286,21 +289,29 @@ function makeTiles(lop, { metadata = true } = {}) {
   t.addEventListener('tile-visibility-change', ({ scene }) => {
     if (scene.getObjectByProperty('castShadow', true)) stage.sun.shadow.needsUpdate = true;
     if (lop === 'tat-ca' && scene.getObjectByProperty('isInstancedMesh', true)) doiLopPho();
+    if (lop === 'tat-ca' && scene.getObjectByProperty('name', 'Kè kênh')) doiVenKenh();
   });
   t.addEventListener('load-model', ({ scene }) => {
     adoptScene(scene, mats, { tongMau: true, soCay: stage.soCay }); // tông màu giống ảnh thật (tong-mau.js), trước khi ngam.js nhớ giá trị gốc; bóng cây theo tầm nhìn
     if (lop === 'tat-ca') {
       // Chỉ thêm mesh sau khi duyệt xong cây đối tượng glTF.
-      const cot = [];
-      let nuoc, tinHieu;
+      const cot = [], via = [];
+      let nuoc, tinHieu, mai;
       scene.traverse(o => {
+        if (o.userData.boVia && o.material?.name === 'duong-ht') via.push(o);
+        if (o.material?.name?.startsWith('roof_white')) mai = true;
         if (o.isInstancedMesh && o.material?.name === 'den') cot.push(o);
         if (o.userData.ke && o.material?.name === 'nuoc') nuoc = o;
         if (o.userData.truTinHieu) tinHieu = o;
       });
       for (const o of cot) { canTru(o, mats); dangKyTru(o); }
       if (tinHieu) lapTinHieu(tinHieu, mats);
-      if (!nenGoc && nuoc) { lapKe(nuoc, mats); haKenh = true; }
+      if (!nenGoc && nuoc) {
+        dangKyBo(lapKe(nuoc, mats), nuoc.userData.ke, nuoc.userData.ven);
+        haKenh = true;
+      }
+      for (const o of via) lapBoVia(o, mats);
+      if (mai) lapPhuKienXuong(scene, mats);
     }
     ngam?.nhanTile(scene); // mặt đất nạp khi đang ở chế độ Ngầm: nhận độ mờ hiện hành
     if (lop === 'tat-ca' && !lopHieuLuc().nha) apDungNha(scene, false); // tile nạp sau khi đã tắt Nhà xưởng (hoặc đang ở Ngầm)
@@ -982,7 +993,10 @@ cauNoi.subscribe(() => {
 });
 // Khung BIM mở → tạm dừng vòng vẽ cảnh (không tranh GPU); đóng bằng mọi đường (✕, Esc, đổi / bỏ chọn) → chạy lại.
 // Đổi khung (xoay máy, kéo cỡ cửa sổ) không đóng khung BIM.
-cauNoi.subscribe(() => { stage?.tamDung(!!cauNoi.get().bimMo); });
+cauNoi.subscribe(() => {
+  const {bimMo,moCaoDo} = cauNoi.get();
+  stage?.tamDung(!!(bimMo || moCaoDo));
+});
 let chieuLL = null; // phép chiếu mét ↔ kinh / vĩ độ quanh gốc (tạo khi cần)
 cauNoi.dangKyLenh({
   /**
@@ -1039,6 +1053,10 @@ cauNoi.dangKyLenh({
   },
   moBim(k) { if (typeof k === 'string' && k !== '') cauNoi.set({ bimMo: { k } }); },
   dongBim() { cauNoi.set({ bimMo: null }); },
+  toiCaoDo(x,z) {
+    cauNoi.set({moCaoDo:false});
+    if (Number.isFinite(x) && Number.isFinite(z)) stage?.flyTo({x,y:-z,dist:180,pitch:49});
+  },
 });
 /** Bỏ chọn đối tượng hạ tầng (nếu đang chọn); lô đang chọn giữ nguyên. */
 function boChonDoiTuong() {
@@ -1159,7 +1177,7 @@ function boChon() {
 // Esc: khung BIM đang mở → chỉ đóng khung (giữ đối tượng đang chọn); có ngăn kéo Dashboard đang mở → chỉ đóng ngăn; không thì bỏ chọn.
 // Menu thả của thanh trên đã dùng phím (defaultPrevented: Esc đóng menu) → bỏ qua.
 window.addEventListener('keydown', e => {
-  if (e.key !== 'Escape' || e.defaultPrevented) return;
+  if (e.key !== 'Escape' || e.defaultPrevented || cauNoi.get().moCaoDo) return;
   if (cauNoi.get().trinhDien) { cauNoi.lenh.trinhDien(false); return; }
   if (cauNoi.get().bimMo) cauNoi.lenh.dongBim(); else if (!dongMoiNgan()) boChon(); // BIM → ngăn kéo đang mở → bỏ chọn
 });
@@ -1185,6 +1203,8 @@ function tick(dt) {
     t.update();
   }
   capNhatTru(stage);
+  capNhatBoVia(stage);
+  capNhatVenKenh(stage, haKenh && cayTheoCheDo && ngam?.matDatMo === 1);
 }
 // ---------------- nhãn nổi ----------------
 // Bản dựng cũ (≤ v40) không có nhan.json: 404 / hỏng → im lặng, trang chạy như trước. Mỗi khung chỉ so ma trận camera (32 số); đổi
@@ -1355,6 +1375,10 @@ async function load() {
   ganMoiTruong(mats, stage.scene.environment); // nước phản chiếu trời (môi trường cảnh yếu để bóng rõ)
   stage.tick = tick;
   xem.stage = stage;
+  if (xem.canhNhanh && canhNhanh.caoDo) {
+    chieuLL ??= makeEllipsoidProjection(meta.goc.lat,meta.goc.lon);
+    cauNoi.set({caoDoUrl:canhNhanh.caoDo, caoDoLL:chieuLL.toLL});
+  }
   imagery = createImagery(stage);
   imagery.onError = () => onNenError();
   xem.imagery = imagery;

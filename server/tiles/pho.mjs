@@ -4,6 +4,7 @@ import pc from 'polygon-clipping';
 import { prune } from '@gltf-transform/functions';
 import { ShapeUtils, Vector2 } from 'three';
 import { getIO, ghiLaiMat } from './gltf-out.mjs';
+import { boVia } from './bo-via.mjs';
 
 // Truy vấn đúng tam giác và nội suy cao độ ở chân trụ, kể cả hè dốc.
 function luoi() {
@@ -111,14 +112,14 @@ export function kheNuoc(nuoc, goc, oNuoc) {
   return va;
 }
 
-export async function goiDuong(files,pho,ke,va) {
-  const io=await getIO(), out=[];
+export async function goiDuong(files,pho,ke,va,ven) {
+  const io=await getIO(), out=[], via=boVia(pho);
   for (const [ten,buf] of files) {
     const doc=await io.readBinary(buf), root=doc.getRoot(), tin=pho.tinHieu.get(ten);
     for (const n of root.listNodes()) {
       const p=n.getMesh()?.listPrimitives()[0], name=p?.getMaterial()?.getName();
       if (name==='nuoc') {
-        n.setExtras({...n.getExtras(),ke:ke.get(ten)??[]});
+        n.setExtras({...n.getExtras(),ke:ke.get(ten)??[],ven:ven?.get(ten)});
         if (!va.has(ten)) continue;
         const them=va.get(ten), pos=p.getAttribute('POSITION'), nor=p.getAttribute('NORMAL'), ix=p.getIndices();
         const start=pos.getCount();
@@ -128,6 +129,7 @@ export async function goiDuong(files,pho,ke,va) {
         noi(nor,them.flatMap(()=>up));
         noi(ix,them.map((_,i)=>start+i));
       } else if (name==='duong-ht') {
+        if (via.has(ten)) n.setExtras({...n.getExtras(),boVia:via.get(ten)});
         const pos=p.getAttribute('POSITION');
         for (let i=0;i<pos.getCount();i++) {
           const xyz=pos.getElement(i,[]);
@@ -187,7 +189,7 @@ export function lapBo(nuoc, oNuoc, cao, ghi) {
 
 export function taoPho() {
   const nhua=luoi(), he=luoi(), mat=luoi(), xanh=luoi();
-  const tg=[], tinHieu=new Map(), cay=[], den=[];
+  const tg=[], tinHieu=new Map(), cay=[], den=[], mepDuong=[];
   // Các ô mặt đường 20 m có cao độ trung bình riêng. Đồng nhất đỉnh
   // chung để hết khe hở sát chân cột, không nối qua tầng cầu khác mức.
   const caoDo=new Map(), khoa=(x,z)=>cm(x)*1e6+cm(z);
@@ -220,7 +222,9 @@ export function taoPho() {
             mat.them(...tri,ten);
           } else if (matName==='mang-xanh') xanh.them(...tri);
           else {
-            (c.getElement(ix.getScalar(i),[])[0]>.4 ? he : nhua).them(...tri);
+            const viaHe=c.getElement(ix.getScalar(i),[])[0]>.4;
+            (viaHe ? he : nhua).them(...tri);
+            if (!viaHe) mepDuong.push([ten,tri]);
             for (const [x,h,z] of tri) {
               const k=khoa(x,z), d=caoDo.get(k);
               if (!d) caoDo.set(k,{min:h,max:h});
@@ -235,7 +239,7 @@ export function taoPho() {
     const io=await getIO();
     for (const [ten,buf] of files) docO(ten,(await io.readBinary(buf)).getRoot());
   }
-  return {docO,docLop,cao,muc,mat,nhua,he,den,cay,tinHieu,hop:()=>pc.union(...tg)};
+  return {docO,docLop,cao,muc,mat,nhua,he,den,cay,tinHieu,mepDuong,hop:()=>pc.union(...tg)};
 }
 
 // Các vị trí ở đây chỉ dùng cho cảnh trình diễn. Không ghi đè tâm hộp
