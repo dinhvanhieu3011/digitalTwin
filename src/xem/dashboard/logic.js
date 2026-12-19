@@ -9,19 +9,19 @@ export const TRANG_THAI = {
 
 export const MUC_DO = { tot: '#7CC4A0', 'canh-bao': '#F2A93B', 'theo-doi': '#5BA3F5', khan: '#E5675A' };
 
-/** 11 phân hệ theo thứ tự bộ mẫu sample_html (01…11). `coMan`: đã có màn hình; các đợt sau bật từng mục ở đây. */
+/** 11 phân hệ theo thứ tự bộ mẫu sample_html (01…11). `coMan`: đã có màn hình; các đợt sau bật từng mục ở đây. `ngan`: tên ngắn trên thanh khung nhỏ (thiếu = nhan). */
 export const PHAN_HE = Object.freeze([
   { ma: 'tong-quan', nhan: 'Tổng quan', coMan: true },
-  { ma: 'dat-dai', nhan: 'Đất đai & Quy hoạch', coMan: true },
-  { ma: 'khach-hang', nhan: 'Khách hàng & Hợp đồng', coMan: false },
+  { ma: 'dat-dai', nhan: 'Đất đai & Quy hoạch', ngan: 'Đất đai', coMan: true },
+  { ma: 'khach-hang', nhan: 'Khách hàng & Hợp đồng', ngan: 'Khách hàng', coMan: false },
   { ma: 'cap-dien', nhan: 'Cấp điện', coMan: false },
   { ma: 'cap-nuoc', nhan: 'Cấp nước', coMan: false },
   { ma: 'thoat-nuoc', nhan: 'Thoát nước', coMan: false },
-  { ma: 'xlnt', nhan: 'Xử lý nước thải', coMan: false },
+  { ma: 'xlnt', nhan: 'Xử lý nước thải', ngan: 'Nước thải', coMan: false },
   { ma: 'moi-truong', nhan: 'Môi trường', coMan: false },
-  { ma: 'an-ninh', nhan: 'An ninh & CCTV', coMan: false },
-  { ma: 'giao-thong', nhan: 'Giao thông & Logistics', coMan: false },
-  { ma: 'tai-san', nhan: 'Tài sản & Bảo trì', coMan: true },
+  { ma: 'an-ninh', nhan: 'An ninh & CCTV', ngan: 'An ninh', coMan: false },
+  { ma: 'giao-thong', nhan: 'Giao thông & Logistics', ngan: 'Giao thông', coMan: false },
+  { ma: 'tai-san', nhan: 'Tài sản & Bảo trì', ngan: 'Tài sản', coMan: true },
 ].map(Object.freeze));
 
 /** Số theo vi-VN, tối đa `toiDa` chữ số thập phân; null/NaN → '—'. */

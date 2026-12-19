@@ -35,7 +35,7 @@ try {
     ['dem', -609, -810, 380, 65, -39, 19],
   ];
   for (const [name, x, y, dist, pitch, azimuth, time] of shots) {
-    if (name === 'truc') await page.getByRole('button', { name: 'Trình diễn 3D' }).click();
+    if (name === 'truc') { await page.getByRole('button', { name: 'Tiện ích' }).click(); await page.getByRole('button', { name: 'Trình diễn 3D' }).click(); }
     if (name === 'xuong') await page.getByRole('button', { name: 'Nhà xưởng' }).click();
     if (name === 'kenh') await page.getByRole('button', { name: 'Ven kênh' }).click();
     if (name === 'ke') await page.getByRole('button', { name: 'Bờ kè', exact: true }).click();

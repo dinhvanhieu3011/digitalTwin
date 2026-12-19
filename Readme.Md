@@ -36,7 +36,7 @@ Khi sửa mã: `npm run dev` (build lại mỗi lần tải trang, có sourcemap
 
 ### Trình diễn 3D tại Sông Khoai
 
-Từ màn 3D, bấm **Trình diễn** để ẩn bảng điều khiển và nhãn. Chọn **Toàn cảnh**, **Trục chính**,
+Từ màn 3D, mở **Tiện ích ▾** trên thanh trên và chọn **Trình diễn** để ẩn bảng điều khiển và nhãn. Chọn **Toàn cảnh**, **Trục chính**,
 **Nhà xưởng**, **Ven kênh**, **Bờ kè**, **Nút giao** hoặc **Xử lý nước**. Bấm giờ để chuyển giữa sáng, chiều và đêm. Bấm **Thoát** hoặc
 phím **Esc** để trở về góc nhìn và giờ trước đó. Ảnh chờ được chụp từ cảnh v53 ở chế độ Sơ đồ.
 Ở màn Tài sản trên máy tính, khi chưa chọn đối tượng, bảng bên phải cho phép mở trình diễn
@@ -141,10 +141,12 @@ khung nào đạt → `k1180`. Kéo cỡ cửa sổ / xoay máy tính bảng th�
 | Khung | Cỡ thiết kế | Kiểu | Ví dụ cửa sổ | Bố trí |
 |---|---|---|---|---|
 | `k2520` | 2520×1080 | rộng | màn siêu rộng 21:9 (≥ ~2142×918) | Như mẫu đã duyệt: đủ 11 phân hệ trên thanh trên, cột trái / phải, panel dưới, thẻ tài sản nổi |
-| `k1920` | 1920×1080 | rộng | màn trình chiếu 1920×1080, màn 24" | Cột trái 300, phải 380; phân hệ chưa làm gom vào "Phân hệ khác ▾"; thanh chỉ số vuốt ngang |
-| `k1440` | 1440×900 | rộng (gọn) | MacBook 14" ~1512×860, laptop 1366×768 | Cột trái 280, phải 340; ẩn đồng hồ |
-| `k1180` | 1180×820 | bảng ngang | iPad ngang, màn chiếu 1280×720, 1024×768 | Cảnh 3D chiếm chỗ chính. Thanh trên gọn ("☰ Phân hệ", ⚙ công cụ cảnh); cột trái → **ngăn kéo trái**; cột phải / thẻ tài sản → **ngăn kéo phải** (tự mở khi chọn); panel dưới → **dải dưới** gập 44 px, chạm mở ~40 % |
+| `k1920` | 1920×1080 | rộng | màn trình chiếu 1920×1080, màn 24" | Cột trái 300, phải 380; đủ 11 phân hệ + Báo cáo, tên ngắn (tên đủ khi rê chuột); Nền / Giờ / Toàn cảnh vào ⚙; thanh chỉ số vuốt ngang |
+| `k1440` | 1440×900 | rộng (gọn) | MacBook 14" ~1512×860, laptop 1366×768 | Cột trái 280, phải 340; thanh trên như k1920; ẩn đồng hồ |
+| `k1180` | 1180×820 | bảng ngang | iPad ngang, màn chiếu 1280×720, 1024×768 | Cảnh 3D chiếm chỗ chính. Thanh trên gọn (dải phân hệ tên ngắn, vuốt ngang; ⚙ công cụ cảnh); cột trái → **ngăn kéo trái**; cột phải / thẻ tài sản → **ngăn kéo phải** (tự mở khi chọn); panel dưới → **dải dưới** gập 44 px, chạm mở ~40 % |
 | `k820` | 820×1180 | bảng dọc | iPad dọc 820×1180, 768×1024 | Cảnh 3D phần trên; **tấm thẻ** có tab Chỉ số / Danh sách / Thông tin / Dưới đè ~45 % phía dưới (chọn đối tượng → tab Thông tin; ▾ thu gọn); tâm cảnh dời lên trên tấm thẻ |
+
+Mọi khung: **Cao độ**, **Ngập 3D** và **Trình diễn** nằm trong nút **Tiện ích ▾** trên thanh trên (mục chỉ hiện khi dùng được, ví dụ Ngập 3D và Trình diễn chỉ ở chế độ 3D).
 
 Khung bảng (k1180, k820): vùng chạm ≥ 36 px; chạm lên cảnh = chọn, kéo một ngón = xoay, chụm = thu phóng. Ngăn kéo **trái** đang mở: chạm lên
 cảnh chỉ đóng ngăn (lần chạm đó không chọn). Ngăn kéo **phải** (thông tin, tự mở khi chọn) không đóng khi chạm cảnh: chạm đối tượng khác chọn ngay

@@ -87,6 +87,7 @@ try {
       .some(t => /ct-.*\.(png|jpg)$/.test(t.name))), 'Đến gần nhà xưởng mới tải ảnh vật liệu');
   }
   const back = await page.evaluate(() => window.xem.stage.camera.position.toArray());
+  await page.getByRole('button', { name: 'Tiện ích' }).click(); 
   await page.getByRole('button', { name: 'Trình diễn 3D' }).click();
   await page.waitForFunction(() => window.xem.cauNoi.get().trinhDien === 'truc' && !window.xem.stage._fly);
   await measure('tour');

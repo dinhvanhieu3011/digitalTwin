@@ -21,6 +21,7 @@ try {
   page.setDefaultTimeout(90000);
   await page.goto('http://127.0.0.1:' + server.address().port + '/?phan-he=tai-san&nen=so-do');
   await page.waitForFunction(() => window.xem?.firstBuildingFrame && window.xem?.tiles.lo?.root);
+  await page.getByRole('button', { name: 'Tiện ích' }).click(); 
   await page.getByRole('button', { name: 'Trình diễn 3D' }).click();
   for (const [key, dist] of [['truc', 120], ['xuong', 70], ['kenh', 38]]) {
     await page.evaluate(k => window.xem.cauNoi.lenh.trinhDien(k), key);

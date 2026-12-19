@@ -4,7 +4,8 @@ import { KHUNG, kichThuocKhung } from './khung.js';
 import Seg from './components/Seg.jsx';
 import CheDoNhin from './components/CheDoNhin.jsx';
 import TheTaiSan from './components/TheTaiSan.jsx';
-import ThanhTrenGon from './components/ThanhTrenGon.jsx';
+import ThanhTrenGon, { NutCongCu } from './components/ThanhTrenGon.jsx';
+import TienIch from './components/TienIch.jsx';
 
 // Mỗi màn một chunk: chỉ tải khi mở phân hệ đó.
 const MAN = {
@@ -51,50 +52,22 @@ const coMan = (m) => m.coMan && Object.hasOwn(MAN, m.ma);
 const LOGO = <svg width="30" height="30" viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="1" width="26" height="26" rx="7" fill="#1E2227" stroke="rgba(255,255,255,0.12)" /><path d="M7 18 14 21.5 21 18M7 14 14 17.5 21 14 14 10.5 7 14Z" fill="none" stroke="#5BA3F5" strokeWidth="1.6" strokeLinejoin="round" /><circle cx="19.5" cy="8.5" r="2" fill="#F2A93B" /></svg>;
 /** Tên rút gọn cho thanh trên gọn: bỏ tiền tố "KCN" ("KCN Amata Sông Khoai" → "Amata Sông Khoai"). */
 const tenGon = (ten) => String(ten ?? '').replace(/^KCN\s+/i, '');
-const MUC_TAT = (m) => <span key={m.ma} className="db-nav__m is-off" aria-disabled="true" title="Chưa làm">{m.nhan}</span>;
-const BAO_CAO = <span className="db-nav__m is-off" aria-disabled="true" title="Chưa có trong đợt này">Báo cáo</span>;
-
-/** Nút "Phân hệ khác ▾": danh sách các phân hệ chưa làm (mờ, như trên thanh ở k2520). Bấm ngoài / Esc → đóng. */
-function PhanHeKhac({ ds }) {
-  const [mo, setMo] = useState(false);
-  const goc = useRef(null);
-  useEffect(() => {
-    if (!mo) return undefined;
-    const ngoai = (e) => { if (!goc.current?.contains(e.target)) setMo(false); };
-    // Esc chỉ đóng menu: đánh dấu đã dùng (main.js bỏ qua phím đã defaultPrevented — không đóng ngăn kéo / bỏ chọn cùng lúc)
-    const esc = (e) => { if (e.key === 'Escape') { e.preventDefault(); setMo(false); } };
-    document.addEventListener('pointerdown', ngoai);
-    document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('pointerdown', ngoai); document.removeEventListener('keydown', esc); };
-  }, [mo]);
-  return (
-    <div className="db-nav__khac" ref={goc}>
-      <button type="button" className={`db-nav__m db-nav__nut-khac${mo ? ' is-mo' : ''}`} aria-expanded={mo} aria-haspopup="true" onClick={() => setMo((v) => !v)}>
-        Phân hệ khác <span aria-hidden="true">▾</span>
-      </button>
-      {mo ? <div className="db-nav__menu" role="group" aria-label="Phân hệ khác">{ds.map(MUC_TAT)}{BAO_CAO}</div> : null}
-    </div>
-  );
-}
-
-/** Thanh phân hệ. `gon` (k1920 / k1440): phân hệ chưa làm gom vào "Phân hệ khác ▾"; k2520: đủ 11 mục + Báo cáo trên thanh. */
+/** Thanh phân hệ: đủ 11 mục + Báo cáo (phân hệ chưa làm mờ); `gon` (k1920 / k1440): tên ngắn, tên đủ ở title. Hết chỗ thì cuộn ngang. */
 function ModuleNav({ phanHe, onChon, gon = false }) {
-  const nut = (m) => {
-    const act = m.ma === phanHe;
-    return <button key={m.ma} type="button" className={`db-nav__m${act ? ' is-act' : ''}`} aria-current={act ? 'page' : undefined} onClick={() => onChon(m.ma)}>{m.nhan}</button>;
-  };
-  if (gon) {
-    return (
-      <nav className="db-nav" aria-label="Phân hệ">
-        {PHAN_HE.filter(coMan).map(nut)}
-        <PhanHeKhac ds={PHAN_HE.filter((m) => !coMan(m))} />
-      </nav>
-    );
-  }
+  const dai = useRef(null);
+  useEffect(() => {
+    dai.current?.querySelector('.is-act')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [phanHe]);
   return (
-    <nav className="db-nav" aria-label="Phân hệ">
-      {PHAN_HE.map((m) => (coMan(m) ? nut(m) : MUC_TAT(m)))}
-      {BAO_CAO}
+    <nav className="db-nav db-nav--cuon" aria-label="Phân hệ" ref={dai}>
+      {PHAN_HE.map((m) => {
+        const nhan = gon ? (m.ngan ?? m.nhan) : m.nhan;
+        if (!coMan(m)) return <span key={m.ma} className="db-nav__m is-off" aria-disabled="true" title={`${m.nhan} · chưa làm`}>{nhan}</span>;
+        const act = m.ma === phanHe;
+        return <button key={m.ma} type="button" className={`db-nav__m${act ? ' is-act' : ''}`} aria-current={act ? 'page' : undefined}
+          aria-label={nhan === m.nhan ? undefined : m.nhan} title={nhan === m.nhan ? undefined : m.nhan} onClick={() => onChon(m.ma)}>{nhan}</button>;
+      })}
+      <span className="db-nav__m is-off" aria-disabled="true" title="Chưa có trong đợt này">Báo cáo</span>
     </nav>
   );
 }
@@ -117,7 +90,7 @@ function DongHo() {
 
 const gioChu = (h) => `${hai(Math.floor(h) % 24)}:${hai(Math.round((h % 1) * 60) % 60)}`;
 /** Công cụ cảnh 3D trên thanh trên: nền, giờ trong ngày, về toàn cảnh. */
-function CongCuCanh({ tt, lenh, trinhDien }) {
+function CongCuCanh({ tt, lenh, tienIch }) {
   return (
     <div className="db-tools">
       <Seg nhan="Nền" gia={tt.nen} onChange={lenh.datNen} muc={[{ gia: 've-tinh', nhan: 'Vệ tinh' }, { gia: 'so-do', nhan: 'Sơ đồ', mo: !tt.soDoDuoc }]} />
@@ -127,7 +100,7 @@ function CongCuCanh({ tt, lenh, trinhDien }) {
         <output>{gioChu(tt.gio)}</output>
       </label>
       <button type="button" className="db-btn" title="Về toàn cảnh" onClick={() => lenh.veToanCanh()}>Toàn cảnh</button>
-      {trinhDien}
+      {tienIch}
     </div>
   );
 }
@@ -162,26 +135,19 @@ export default function App({ cauNoi }) {
   const K = KHUNG[ma];
   const [cuaSo, setCuaSo] = useState(() => [window.innerWidth, window.innerHeight]);
   const Man = MAN[tt.phanHe] ?? MAN['tong-quan'];
-  const nutChieu = <>
-    {tt.caoDoUrl && <button type="button" className="db-btn db-caodo" title="Bản đồ cao độ và so mực nước"
-      aria-label="Cao độ" onClick={() => cauNoi.set({moCaoDo:true})}>
-      <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinejoin="round" aria-hidden="true">
+  const la3d = tt.cheDoNhin === '3d';
+  const tienIch = <TienIch muc={[
+    tt.caoDoUrl && { ma: 'caodo', nhan: 'Cao độ', mo: 'Bản đồ cao độ và so mực nước', lam: () => cauNoi.set({ moCaoDo: true }),
+      bieu: <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinejoin="round" aria-hidden="true">
         <path d="M2 19 8 8l3 5 5-10 7 16ZM8 19l3-6m2-4 3 2 3-2" />
-      </svg>Cao độ
-    </button>}
-    {tt.ngapUrl && tt.cheDoNhin==='3d' && <button type="button" className="db-btn db-ngap" title="Mô phỏng ngập 3D"
-      onClick={()=>cauNoi.lenh.moNgap()}>
-      <svg width="17" height="17" viewBox="0 0 20 20" stroke="currentColor" fill="none" strokeWidth="1.6" aria-hidden="true">
+      </svg> },
+    tt.ngapUrl && la3d && { ma: 'ngap', nhan: 'Ngập 3D', mo: 'Mô phỏng ngập 3D', lam: () => cauNoi.lenh.moNgap(),
+      bieu: <svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" fill="none" strokeWidth="1.6" aria-hidden="true">
         <path d="M1 10q3-3 6 0t6 0t6 0M1 15q3-3 6 0t6 0t6 0M10 8V1m-3 3 3-3 3 3"/>
-      </svg>Ngập 3D
-    </button>}
-    {tt.coTrinhDien && tt.cheDoNhin === '3d' ? (
-    <button type="button" className="db-btn db-chieu" title="Trình diễn 3D" aria-label="Trình diễn 3D" onClick={() => cauNoi.lenh.trinhDien('truc')}>
-      <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 2H2v5m11-5h5v5M2 13v5h5m6 0h5v-5" stroke="currentColor" strokeWidth="1.6" fill="none"/><path d="M8 6v8l6-4z" fill="currentColor"/></svg>
-      <span>Trình diễn</span>
-    </button>
-    ) : null}
-  </>;
+      </svg> },
+    tt.coTrinhDien && la3d && { ma: 'chieu', nhan: 'Trình diễn', ten: 'Trình diễn 3D', mo: 'Trình diễn 3D: ẩn bảng, bay theo góc nhìn', lam: () => cauNoi.lenh.trinhDien('truc'),
+      bieu: <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 2H2v5m11-5h5v5M2 13v5h5m6 0h5v-5" stroke="currentColor" strokeWidth="1.6" fill="none"/><path d="M8 6v8l6-4z" fill="currentColor"/></svg> },
+  ].filter(Boolean)} />;
   useEffect(() => {
     const f = () => setCuaSo([window.innerWidth, window.innerHeight]);
     window.addEventListener('resize', f);
@@ -206,7 +172,7 @@ export default function App({ cauNoi }) {
       <header className="db-top">
         {K.kieu !== 'rong' ? (
           <ThanhTrenGon logo={LOGO} ten={tenGon(tt.ten)} phanHe={tt.phanHe} laMan={coMan} onChon={(phanHe) => cauNoi.set({ phanHe })}
-            trinhDien={nutChieu} congCu={<CongCuCanh tt={tt} lenh={cauNoi.lenh} />} />
+            tienIch={tienIch} congCu={<CongCuCanh tt={tt} lenh={cauNoi.lenh} />} />
         ) : (
           <>
             <div className="db-brand">
@@ -219,7 +185,10 @@ export default function App({ cauNoi }) {
             <div className="db-top__sep" />
             <ModuleNav phanHe={tt.phanHe} onChon={(phanHe) => cauNoi.set({ phanHe })} gon={ma !== 'k2520'} />
             <span className="db-top__co" />
-            <CongCuCanh tt={tt} lenh={cauNoi.lenh} trinhDien={nutChieu} />
+            {ma === 'k2520' ? <CongCuCanh tt={tt} lenh={cauNoi.lenh} tienIch={tienIch} /> : (
+              // k1920 / k1440: Nền, Giờ, Toàn cảnh vào ⚙ để dải phân hệ đủ chỗ hiện hết
+              <div className="db-tools">{tienIch}<NutCongCu><CongCuCanh tt={tt} lenh={cauNoi.lenh} /></NutCongCu></div>
+            )}
             {ma !== 'k1440' ? <DongHo /> : null}
           </>
         )}

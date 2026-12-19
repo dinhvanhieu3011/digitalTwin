@@ -55,7 +55,8 @@ try {
     const {ngapUrl,caoDoUrl}=window.xem.cauNoi.get();return {ngapUrl,caoDoUrl};
   });
   assert.ok(ngapUrl && !req.includes(ngapUrl) && !req.includes(caoDoUrl));
-  await page.locator('.db-ngap').click();
+  await page.getByRole('button', { name: 'Tiện ích' }).click(); 
+  await page.locator('.db-ti__m--ngap').click();
   await muc.waitFor();
   await idle();
   assert.equal(req.filter(r=>r===ngapUrl).length,1);
@@ -153,7 +154,8 @@ try {
   await dong();
   const sau=await cam();
   assert.ok(goc.every((v,i)=>Math.abs(sau[i]-v)<.01),'Phục hồi camera và mặt cắt gần');
-  await page.locator('.db-caodo').click();
+  await page.getByRole('button', { name: 'Tiện ích' }).click(); 
+  await page.locator('.db-ti__m--caodo').click();
   await page.getByText('So mực nước',{exact:true}).click();
   await page.locator('#cd-muc').press('PageUp');
   await page.locator('.cd-nuoc button').click();

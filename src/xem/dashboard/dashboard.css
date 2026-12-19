@@ -28,6 +28,10 @@
 .db-top__co { flex: 1; }
 
 .db-nav { display: flex; align-items: center; gap: 2px; }
+/* Dải phân hệ đủ 11 mục + Báo cáo: hết chỗ thì co lại và cuộn ngang (các khối khác trên thanh giữ cỡ). */
+.db-nav--cuon { flex: 0 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.18) transparent; }
+.db-top > :is(.db-brand, .db-top__sep, .db-tools, .db-clock, .db-ti, .db-gon__menu) { flex-shrink: 0; }
+.db-khung > .db-top { z-index: 40; } /* menu thả (Tiện ích, ⚙) nằm trên panel phía dưới */
 .db-nav__m {
   display: flex; align-items: center; height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent;
   font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; color: #A3A8B0; cursor: pointer;
@@ -44,15 +48,25 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
   font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
 }
 .db-btn:hover { border-color: rgba(255, 255, 255, 0.2); background: #262b32; }
-.db-chieu { display: inline-flex; gap: 8px; align-items: center; color: #92e5ef; background: #123246; border-color: #285469; white-space: nowrap; }
-.db-chieu:hover { background: #22526a; }
-.db-caodo { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: #a6e6cd; background: #12332f; }
-.db-caodo:hover { background: #22514b; }
-.db-ngap { display: inline-flex; gap: 6px; align-items: center; color: #9bd7ff; background: #123153; white-space: nowrap; }
-.db-ngap:hover { background: #1e4975; }
+/* Tiện ích ▾: menu thả gom Cao độ, Ngập 3D, Trình diễn (công cụ mở toàn màn). */
+.db-ti { position: relative; display: flex; align-items: center; flex: none; }
+.db-ti__nut { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; color: #92e5ef; background: #123246; border-color: #285469; }
+.db-ti__nut:hover, .db-ti__nut.is-mo { background: #22526a; }
+.db-ti__menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; min-width: 200px; display: flex; flex-direction: column; gap: 2px; padding: 6px;
+  border-radius: 10px; background: #16181b; border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+.db-ti__m {
+  display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent;
+  font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; color: var(--db-chu); cursor: pointer; text-align: left;
+}
+.db-ti__m:hover { background: rgba(255, 255, 255, 0.07); }
+.db-ti__m:focus-visible { outline: 2px solid var(--db-xanh); outline-offset: -2px; }
+.db-ti__m--caodo svg { color: #a6e6cd; }
+.db-ti__m--ngap svg { color: #9bd7ff; }
+.db-ti__m--chieu svg { color: #92e5ef; }
 .db-cho-ngap { position: absolute; top: 16px; left: 16px; padding: 12px 18px; border: 1px solid #37516a; border-radius: 9px; background: #0d2338; color: white; pointer-events: auto; cursor: pointer; }
-.db-khung--k1440 :is(.db-caodo,.db-ngap,.db-chieu) svg { display: none; }
-.db-khung--k820 .db-chieu span { display: none; }
+.db-khung--k820 .db-ti__nut > span:first-of-type { display: none; }
 .db-khung--k1440 .db-tools { gap: 5px; }
 .db-khung--k1440 .db-tools .db-btn { padding: 0 9px; }
 .db-show { position: absolute; inset: 0; color: #e7f5ff; }
@@ -528,20 +542,12 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 .db-khung--k1920 .db-tq-trai, .db-khung--k1440 .db-tq-trai { overflow-y: auto; }
 .db-khung--k1440 .db-tt { padding: 6px 0; }
 
-/* Thanh trên gọn: phân hệ chưa làm gom vào "Phân hệ khác ▾" (menu thả, các mục mờ như ở k2520). */
-.db-nav__khac { position: relative; }
-.db-nav__nut-khac { gap: 6px; }
-.db-nav__nut-khac.is-mo { background: rgba(255, 255, 255, 0.07); color: var(--db-chu); }
-.db-nav__menu {
-  position: absolute; left: 0; top: calc(100% + 6px); z-index: 60; min-width: 220px; display: flex; flex-direction: column; gap: 2px; padding: 6px;
-  border-radius: 10px; background: #16181b; border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
-}
-.db-nav__menu .db-nav__m { height: 34px; }
+/* Thanh trên khung nhỏ (k1920 / k1440): co khoảng đệm để dải phân hệ thấy được nhiều mục nhất. */
+.db-khung--k1920 .db-nav__m { padding: 0 10px; }
 .db-khung--k1440 .db-top { gap: 4px; padding: 0 14px 0 12px; }
 .db-khung--k1440 .db-brand { padding-right: 8px; }
-.db-khung--k1440 .db-nav__m { padding: 0 10px; }
+.db-khung--k1440 .db-nav__m { padding: 0 8px; font-size: 12.5px; }
 .db-khung--k1440 .db-gio input { width: 90px; }
-.db-khung--k1920 > .db-top, .db-khung--k1440 > .db-top { z-index: 40; } /* menu thả nằm trên panel phía dưới */
 
 /* Tiêu đề panel ở khung nhỏ: tên không xuống dòng; dòng phụ xuống dưới khi hết chỗ. */
 .db-khung--k1920 .db-panel__dau, .db-khung--k1440 .db-panel__dau { flex-wrap: wrap; row-gap: 2px; }
@@ -563,9 +569,13 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 .db-brand--gon { gap: 9px; padding-right: 6px; }
 .db-brand--gon .db-brand__ten { font-size: 14px; white-space: nowrap; }
 .db-gon__menu { position: relative; display: flex; align-items: center; }
-.db-gon__ph { gap: 8px; height: 40px; color: var(--db-chu); }
-.db-gon__ph.is-mo, .db-gon__cc.is-mo { background: rgba(255, 255, 255, 0.09); }
-.db-gon__ds .db-nav__m { height: 40px; }
+.db-gon__cc.is-mo { background: rgba(255, 255, 255, 0.09); }
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-nav--cuon {
+  flex: 1 1 auto; scrollbar-width: none; touch-action: pan-x;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-nav--cuon::-webkit-scrollbar { display: none; }
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-nav__m { height: 40px; }
 .db-gon__cc { width: 44px; height: 40px; padding: 0; font-size: 18px; }
 .db-gon__pop {
   position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; display: flex; padding: 12px;
@@ -574,6 +584,7 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 .db-gon__pop .db-tools { flex-direction: column; align-items: stretch; gap: 10px; margin: 0; min-width: 260px; }
 .db-gon__pop .db-gio { height: 40px; }
 .db-gon__pop .db-gio input { flex: 1; width: auto; }
+.db-khung--rong .db-tools .db-gon__cc { width: 38px; height: 32px; padding: 0; font-size: 16px; } /* ⚙ ở k1920 / k1440: cao bằng các nút khác trên thanh */
 
 /* Thanh chỉ số: khối tiêu đề rộng --kpi-dau, ô rộng --kpi-o (thấy ≤ 4 ô), dải vuốt ngang; chừa --kpi-chua bên phải cho nút chế độ nhìn. */
 .db-khung--k1180 .db-kpi { padding-right: var(--kpi-chua); }
@@ -688,8 +699,11 @@ button.db-nav__m:hover { background: rgba(255, 255, 255, 0.05); }
 .db-dai .db-panel__dau, .db-dai .db-tl__dau { padding-right: 44px; }
 .db-dai .db-bt__tab { position: static; align-self: flex-start; margin-bottom: 8px; } /* nút tab 36 px: xuống dòng dưới tiêu đề */
 
-/* Chú thích "Dữ liệu minh hoạ": khe giữa ngăn kéo và dải dưới chỉ 16 px → đặt trên thanh trên, trái nút ⚙. */
-.db-khung--bang-ngang > .db-minh-hoa, .db-khung--bang-doc > .db-minh-hoa { top: 18px; bottom: auto; right: 72px; z-index: 41; }
+/* Chú thích "Dữ liệu minh hoạ": khe giữa ngăn kéo và dải dưới chỉ 16 px, thanh trên kín (dải phân hệ, Tiện ích, ⚙) → dòng phụ dưới tên. */
+.db-khung--bang-ngang > .db-minh-hoa, .db-khung--bang-doc > .db-minh-hoa {
+  top: 31px; bottom: auto; left: 51px; right: auto; z-index: 41; padding: 0; background: none; font-size: 10.5px; line-height: 14px;
+}
+:is(.db-khung--bang-ngang, .db-khung--bang-doc) .db-brand--gon .db-brand__ten { margin-top: -14px; }
 
 /* ---- Khung bảng dọc k820 (820×1180): cảnh 3D phần trên, tấm thẻ có tab đè phần dưới — toạ độ ở bo-tri.js (the / theGap) ---- */
 /* Nút chế độ nhìn: góc trên phải của cảnh, ngay dưới thanh trên. */

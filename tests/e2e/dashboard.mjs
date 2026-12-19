@@ -291,7 +291,7 @@ try {
 
     page = await moTrang(`${base}/`, { viewport: VIEW_NGAM });
     const cho = (fn, arg, ms = 300_000) => page.waitForFunction(fn, arg, { timeout: ms, polling: 400 });
-    const bamChu = (sel, ten) => page.evaluate(([sel, ten]) => { const e = [...document.querySelectorAll(sel)].find(x => x.textContent.trim() === ten); if (!e) throw new Error('không thấy nút ' + ten); e.click(); }, [sel, ten]);
+    const bamChu = (sel, ten) => page.evaluate(([sel, ten]) => { const e = [...document.querySelectorAll(sel)].find(x => x.textContent.trim() === ten || x.getAttribute('aria-label') === ten); if (!e) throw new Error('không thấy nút ' + ten); e.click(); }, [sel, ten]);
     const bamNhan = nhan => page.evaluate(n => { const e = document.querySelector(`button[aria-label="${n}"]`); if (!e) throw new Error('không thấy nút ' + n); if (e.disabled) throw new Error('nút mờ ' + n); e.click(); }, nhan);
     /** Mở mục "Mạng ngầm" (gập mặc định) nếu chưa mở. */
     const moMangNgam = async () => {

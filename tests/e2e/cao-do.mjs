@@ -22,7 +22,7 @@ try {
   await page.waitForFunction(()=>window.xem?.firstBuildingFrame && window.xem?.tiles.lo?.root);
   const url=await page.evaluate(()=>window.xem.cauNoi.get().caoDoUrl);
   assert.ok(url && !req.includes(url),'Không tải bản đồ khi mở cảnh');
-  const nut=page.locator('.db-caodo'), canvas=page.locator('.cd-nen canvas');
+  const nut={click:async()=>{await page.getByRole('button',{name:'Tiện ích'}).click();await page.locator('.db-ti__m--caodo').click();}}, canvas=page.locator('.cd-nen canvas');
   const shot=async name=>{
     await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
     await page.screenshot({path:out+'cao-do-'+name+'.png'});
