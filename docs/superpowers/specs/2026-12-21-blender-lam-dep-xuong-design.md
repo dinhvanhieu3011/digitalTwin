@@ -22,7 +22,7 @@ khung.json ──(2) Blender──► chi-tiet-X.glb  (chỉ phần chi tiết, 
 mẫu gốc + chi-tiet-X.glb ──(3) ghép (gltf-transform)──► models/factory_template_X.glb (ghi đè, bản cũ còn trong git)
 ```
 
-1. **Đo** (`scripts/blender/do-khung.mjs`, Node + gltf-transform). Từ các nút `factory_building_01_roof`,
+1. **Đo** (`scripts/blender/khung-xuong.mjs`, Node + gltf-transform). Từ các nút `factory_building_01_roof`,
    `_walls` và `_openings`, lấy ra:
    - hộp bao tường và cao độ diềm;
    - hướng nóc mái, cao độ nóc và độ dốc mái;
@@ -36,25 +36,40 @@ mẫu gốc + chi-tiet-X.glb ──(3) ghép (gltf-transform)──► models/fa
    không camera, không đèn, Y lên.
 3. **Ghép** (`scripts/blender/ghep-chi-tiet.mjs`, gltf-transform). Đọc chi tiết, chép mesh vào tài liệu gốc làm
    nút con `factory_building_01_details_<nhóm>` dưới `factory_building_01`. Vật liệu trùng tên thì **dùng vật
-   liệu có sẵn** của mẫu, không nhân đôi. Sau đó dedup, prune, nén meshopt như các mẫu hiện có, rồi ghi đè mẫu.
+   liệu có sẵn** của mẫu, không nhân đôi. Bỏ các phần mở rộng `KHR_materials_*` mà Blender tự thêm, gộp về một
+   buffer, prune, rồi ghi đè mẫu. Giữ dạng không nén như mẫu hiện có.
    Ghép lại phải tất định và **không cộng dồn**: nếu đã có nút `_details_*` thì xoá trước khi gắn.
 
 Lệnh gộp: `node scripts/blender/lam-dep-xuong.mjs [--mau S,M,L,XL] [--blender <đường dẫn exe>]`. Lệnh này chạy
 cả ba bước cho từng mẫu. Đường dẫn Blender mặc định lấy từ `BLENDER` hoặc
 `C:/Program Files/Blender Foundation/Blender 5.3/blender.exe`.
 
+## Hiện trạng các mẫu (đo 2026-12-21)
+
+- **S, M, L:** mái hai dốc, nóc chạy dọc trục z tại x = 0 (`factory_building_01_roof`, vật liệu `roof_white`).
+  Có 4 dải `skylight` dọc nóc, viền chân tường `panel_grey` cao 1,2 m, dải kính cao khoảng 1,2 m trên hai mặt dài
+  (±x). Cửa cuốn trên mặt +x đã có mái che `panel_grey`; một cửa cuốn ở mặt −z chưa có. Cửa đi `door_dark` ở mặt +z.
+- **XL:** mái bằng `roof_white` ở cao 22 m, tường chắn mái cao 23,2 m. Đã có dải máy móc trên mái
+  (`factory_building_01_rooftop_mep`), mặt dựng kính và tháp kính `glass_blue` ở góc mặt +z.
+- Mẫu GLB **không nén** (không meshopt), có 6 ảnh texture. `panel_grey` và `panel_wall` dùng normal map, nên chi
+  tiết mới phải có toạ độ UV.
+
+Không làm lại những phần đã có: viền chân tường, dải kính trên tường dài, mái che các cửa đã có. Trên XL không thêm
+thiết bị mái.
+
 ## Chi tiết thêm
 
 | Nhóm | Nội dung | Vật liệu |
 |---|---|---|
-| `solar` | Dãy tấm pin song song nóc trên cả hai mái. Chừa 1,2 m dọc nóc, 1,5 m dọc diềm, 1 m quanh dải `skylight` và lối đi 1 m mỗi 4 hàng. Phủ khoảng 50–60% diện tích mái. Tấm dày 0,05 m, cách mặt mái 0,15 m. | `solar_panel` (mới) |
-| `mai` | Mái gió (cửa trời) chạy dọc nóc khoảng 60% chiều dài; hàng quả cầu thông gió mỗi 12 m; 2–4 cụm quạt hút hoặc máy lạnh dạng hộp gần diềm | `galvanized`, `cabinet_grey` |
-| `tuong` | Cột thép lộ mỗi khoảng 7,5 m quanh chu vi; diềm mái; máng xối dọc hai diềm; ống thoát đứng mỗi 15 m; viền chân tường bê tông cao 0,6 m | `panel_grey`, `galvanized`, `concrete` |
-| `cua` | Mái che đua 1,5 m trên mỗi cửa `shutter`; sàn bến bốc dỡ cao 1,2 m trước cửa trên mặt có nhiều cửa nhất; dải cửa sổ thông gió theo nhịp cột trên hai mặt dài; một biển tên trên mặt tiền | `shutter`, `door_dark`, `glass`, `concrete`, `panel_grey` |
+| `solar` | **Mái dốc:** khối tấm pin nằm sát mặt mái (cách 0,15 m, dày 0,05 m). Hàng tấm rộng 2 m theo chiều dốc, cứ 4 hàng có một lối đi 1 m. Dãy dọc nóc dài tối đa 30 m, cách nhau 1 m. Chừa 5,5 m từ nóc, 1,5 m từ mép mái và 1 m quanh mỗi dải `skylight`. **Mái bằng (XL):** hàng tấm nghiêng 10°, sâu 2 m, bước hàng 3 m, đoạn dài tối đa 60 m. Chừa 2,5 m trong tường chắn và 2 m quanh dải máy móc. Mục tiêu phủ khoảng 50–60% diện tích mái. | `solar_panel` (mới) |
+| `mai` (chỉ mái dốc) | Mái gió (cửa trời) dọc nóc, dài 60% chiều dài mái; hai hàng quả cầu thông gió cách nóc 4 m, mỗi 12 m; 4 cụm máy lạnh/quạt hút ở hai đầu dải nóc | `galvanized`, `cabinet_grey` |
+| `tuong` | Cột thép lộ mỗi khoảng 7,5 m quanh chu vi (cao tới đỉnh tường, theo dốc ở đầu hồi). Mái dốc có máng xối dọc hai mép mái. Ống thoát nước đứng mỗi 15 m trên hai mặt dài (mái dốc) hoặc mỗi 20 m trên bốn mặt (mái bằng). Tránh các cửa, mái che và tháp kính. | `panel_grey`, `galvanized` |
+| `cua` | Mái che đua 1,5 m cho cửa cuốn chưa có mái che; hai đệm cao su chắn xe và hai cột chắn thép ở mỗi cửa cuốn; một biển tên (khung tối, mặt kính xanh) trên mặt có cửa đi | `panel_grey`, `door_dark`, `galvanized`, `glass_blue` |
 
-Vật liệu mới `solar_panel`: baseColor khoảng (0,04; 0,07; 0,14), metallic 0,3, roughness 0,25. Tên này không
-khớp các mẫu tên mà `opXuong` (`src/scene/nha-xuong.js`) bắt, nên web vẽ bằng PBR thường. Các vật liệu cũ giữ
-nguyên tên, nên được tô vân tôn, kính phản chiếu và đèn đêm như hiện tại.
+Vật liệu mới `solar_panel`: ảnh lưới tấm pin 64×128 (một ảnh là một tấm 1 × 2 m, nền xanh đen, khung xám),
+metallic 0,3, roughness 0,25. Tên này không khớp các mẫu tên mà `opXuong` (`src/scene/nha-xuong.js`) bắt, nên
+web vẽ bằng PBR thường. Mọi vật liệu khác đã có sẵn trong cả 4 mẫu, kể cả `glass_blue`. Các vật liệu này giữ
+nguyên tên, nên web vẫn tô vân tôn, kính phản chiếu và đèn đêm như hiện tại.
 
 Chi tiết không được đè lên lỗ cửa, đè dải lấy sáng, chồng lên nhau, hay lòi ra ngoài hộp bao của
 `factory_building_01` quá 2 m. Mái che và bến hàng được phép lòi ra.
@@ -63,12 +78,16 @@ Chi tiết không được đè lên lỗ cửa, đè dải lấy sáng, chồng
 
 - Tam giác thêm: ≤ 8.000.
 - Vật liệu thêm: đúng 1 (`solar_panel`).
-- Dung lượng GLB tăng: ≤ 150 KB.
+- Dung lượng GLB tăng: ≤ 250 KB (mẫu hiện nặng 0,6–1,35 MB; bước dựng tile còn nén tiếp). Ước tính khoảng 5–6 nghìn đỉnh × 32 byte cho XL.
 - Pin mặt trời dựng thành **một mesh duy nhất**, không mỗi tấm một nút.
 
 Nếu vượt ngân sách thì giảm theo thứ tự: quả cầu thông gió, ống thoát đứng, độ chia tấm pin (gộp 2×1).
 
-## Đưa vào cảnh
+## Đưa vào cảnh (giai đoạn 2, làm ở máy có dữ liệu đầy đủ)
+
+Máy dev hiện tại chỉ có bộ dữ liệu "chạy" (tile v53 và 12 GLB). Không có `data/du-an/` hay
+`data/mo-hinh/thu-vien.json`, nên bước này tách thành kế hoạch riêng, làm sau ở máy có gói `--day-du`. Giai đoạn 1
+dừng ở việc 4 mẫu trong `models/` đã được nâng cấp, kiểm chứng và commit.
 
 1. Sao lưu `data/mo-hinh/thu-vien.json` và `data/du-an/songkhoai/cong-trinh.json` (`*.bak-2026-12-21.json`).
 2. Nạp 4 mẫu mới vào thư viện. Mỗi mẫu lưu `data/mo-hinh/<sha256>.glb` với ảnh nhỏ, giữ tên thư viện
@@ -79,12 +98,22 @@ Nếu vượt ngân sách thì giảm theo thứ tự: quả cầu thông gió, 
 
 ## Kiểm tra
 
-- `node --test` cho `do-khung` (đo đúng hộp bao, nóc, số cửa trên mẫu M) và `ghep-chi-tiet` (giữ nguyên tên nút
-  gốc, `extras` gốc và số vật liệu +1; ghép hai lần cho kết quả như một lần).
-- Script tự kiểm ngân sách tam giác, vật liệu và dung lượng; vượt thì báo lỗi.
-- Ảnh trước và sau bằng Blender (`scripts/blender/xem-truoc.py`) cho 4 mẫu, lưu ngoài repo.
+Giai đoạn 1:
+
+- `node --test` cho `khung-xuong` (đo đúng hộp bao, nóc, cửa trên mẫu M và XL; mái lạ thì ném lỗi) và
+  `ghep-chi-tiet` (giữ nguyên tên nút gốc và `extras` gốc, vật liệu chỉ thêm `solar_panel`; ghép hai lần cho kết
+  quả như một lần).
+- Test tích hợp gọi Blender thật (bỏ qua nếu máy không có Blender): mẫu M và XL đạt ngân sách và độ phủ pin; sau
+  khi lắp vào lô giả bằng `fitTemplateGlb` vẫn còn đủ nút chi tiết.
+- Script tự kiểm ngân sách tam giác, vật liệu và dung lượng; vượt thì báo lỗi và không ghi.
+- Ảnh trước và sau bằng Blender (`scripts/blender/xem-truoc.py`) cho 4 mẫu, lưu ở `tests/out/blender/` (không vào
+  git).
+- `npm test` qua hết.
+
+Giai đoạn 2:
+
 - Chụp cảnh web bằng `scripts/lap-lo/chup.mjs`. Bấm chọn một lô CN vẫn mở đúng thẻ lô.
-- `npm test` qua hết. `3d-tiles-validator` không lỗi trong bước dựng tile.
+- `3d-tiles-validator` không lỗi trong bước dựng tile.
 
 ## Rủi ro
 
