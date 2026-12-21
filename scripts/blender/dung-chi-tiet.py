@@ -21,7 +21,14 @@ T, M = K['tuong'], K['mai']
 DOC = K['kieuMai'] == 'doc'
 TIEN_TO = 'factory_building_01_details_'
 UV_M = 2.0                  # vật liệu có normal map: 1 đơn vị UV = 2 m
-HANG, KHOI, LOI = 2.0, 3, 1.0   # pin mái dốc: hàng 2 m theo dốc, 3 hàng rồi lối đi 1 m
+HANG, KHOI, LOI = 2.0, 4, 1.0   # pin mái dốc: hàng 2 m theo dốc, 4 hàng rồi lối đi 1 m
+CACH_NOC, CACH_MEP = 5.5, 1.5   # pin mái dốc chừa 5,5 m từ nóc, 1,5 m từ mép mái
+PHU = (0.50, 0.60)              # độ phủ pin mục tiêu (spec: khoảng 50–60 % diện tích mái)
+DOAN_MIN, DOAN_MAX = 10.0, 60.0  # mái bằng: bỏ đoạn hàng < 10 m, chia đoạn dài tối đa 60 m
+COT, BIEN = 0.35, 0.4           # cột tường nhô 0,35 m; biển tên nhô 0,4 m (sâu hơn cột để phủ đầu cột cắt)
+assert BIEN > COT
+ONG, MANG = 0.16, 0.3           # ống thoát nước đứng 0,16 × 0,16 m; máng xối rộng 0,3 m
+MAI_CHE, DEM = 0.5, (0.1, 0.35)  # mái che cửa mới thừa 0,5 m mỗi bên; đệm cao su cách mép cửa 0,1–0,35 m
 CANH = ('+x', '-x', '+z', '-z')
 SAU_HOP = {'+x': '-x', '-x': '+x', '+z': '-z', '-z': '+z'}   # mặt hộp áp vào tường
 
@@ -129,11 +136,11 @@ def anh_pin():
             else:
                 c = (0.03, 0.05, 0.12)      # tế bào
             px.extend((c[0], c[1], c[2], 1.0))
-    img.pixels = px
+    img.pixels.foreach_set(px)
     try:
         img.pack()
-    except RuntimeError:
-        pass
+    except RuntimeError as e:
+        print(f'CANH_BAO: không nhúng được ảnh solar_panel_cells: {e}')
     return img
 
 
@@ -212,19 +219,33 @@ def y_mai(x):
     return M['yNoc'] - (M['yNoc'] - M['yDiem']) * abs(x - M['xNoc']) / nua
 
 
-def pin_doc(n):
-    xN, dt = M['xNoc'], 0.0
+def pin_doc(n, mai_m2):
+    """Khối pin xếp theo khoảng cách d từ nóc, giống hệt cho hai mái (đối xứng), xếp từ nóc ra mép.
+    Phủ > PHU[1] thì bỏ dần từng hàng 2 m ở khối sát mép nhất (cả hai mái cùng lúc) tới khi ≤ PHU[1]."""
+    xN = M['xNoc']
     zs = chia_doan(M['z0'] + 1.5, M['z1'] - 1.5, 30.0, 1.0)
-    cat = [(s['x0'] - 1.0, s['x1'] + 1.0) for s in K['sang']]
-    for lo, hi in ((xN + 5.5, M['x1'] - 3.0), (M['x0'] + 3.0, xN - 5.5)):
-        for a, b in tru_doan(lo, hi, cat):
-            for xa, xb in xep_hang(a, b):
-                ya, yb = y_mai(xa) + 0.2, y_mai(xb) + 0.2
-                for za, zb in zs:
-                    uv = [(0, 0), (0, (xb - xa) / HANG), (zb - za, (xb - xa) / HANG), (zb - za, 0)]
-                    n.tam_pin([(xa, ya, za), (xb, yb, za), (xb, yb, zb), (xa, ya, zb)], uv)
-                    dt += (xb - xa) * (zb - za)
-    return dt
+    cat = []   # dải sáng (±1 m) của cả hai mái quy về d, để hai mái cùng tránh
+    for s in K['sang']:
+        for d0, d1 in ((s['x0'] - xN, s['x1'] - xN), (xN - s['x1'], xN - s['x0'])):
+            if d1 > 0:
+                cat.append((max(d0, 0.0) - 1.0, d1 + 1.0))
+    ra = min(M['x1'] - xN, xN - M['x0']) - CACH_MEP
+    khoi = [k for a, b in sorted(tru_doan(CACH_NOC, ra, cat)) for k in xep_hang(a, b)]
+    dai_z = sum(zb - za for za, zb in zs)
+    phu = lambda: 2 * sum(d1 - d0 for d0, d1 in khoi) * dai_z / mai_m2
+    while khoi and phu() > PHU[1] + 1e-9:
+        d0, d1 = khoi[-1]
+        if d1 - d0 > HANG + 1e-6:
+            khoi[-1] = (d0, d1 - HANG)
+        else:
+            khoi.pop()
+    for d0, d1 in khoi:
+        for xa, xb in ((xN + d0, xN + d1), (xN - d1, xN - d0)):
+            ya, yb = y_mai(xa) + 0.2, y_mai(xb) + 0.2
+            for za, zb in zs:
+                uv = [(0, 0), (0, (xb - xa) / HANG), (zb - za, (xb - xa) / HANG), (zb - za, 0)]
+                n.tam_pin([(xa, ya, za), (xb, yb, za), (xb, yb, zb), (xa, ya, zb)], uv)
+    return 2 * sum(d1 - d0 for d0, d1 in khoi) * dai_z
 
 
 def pin_bang(n):
@@ -235,9 +256,9 @@ def pin_bang(n):
     while z + sau <= T['z1'] - 2.5:
         cat = [(a0, a1) for a0, a1, b0, b1 in cam if b0 < z + sau and z < b1]
         for a, b in tru_doan(T['x0'] + 2.5, T['x1'] - 2.5, cat):
-            for xa, xb in chia_doan(a, b, 90.0, 1.0):
-                if xb - xa < 4:
-                    continue
+            if b - a < DOAN_MIN:
+                continue
+            for xa, xb in chia_doan(a, b, DOAN_MAX, 1.0):
                 lo, hi = y + 0.3, y + 0.3 + cao     # mép thấp phía +z
                 uv = [(0, 0), (xb - xa, 0), (xb - xa, 1), (0, 1)]
                 n.tam_pin([(xa, hi, z), (xb, hi, z), (xb, lo, z + sau), (xa, lo, z + sau)], uv)
@@ -251,7 +272,7 @@ def mai_doc(n):
     L, zc = M['z1'] - M['z0'], (M['z0'] + M['z1']) / 2
     za, zb = zc - 0.3 * L, zc + 0.3 * L
     # mái gió (cửa trời) dọc nóc: thân hộp + mũ hai mái
-    n.hop((xN - 1.5, yN - 0.25, za), (xN + 1.5, yN + 0.9, zb), 'galvanized', bo=('-y',))
+    n.hop((xN - 1.5, yN - 0.25, za), (xN + 1.5, yN + 0.9, zb), 'galvanized', bo=('-y', '+y'))
     yb = yN + 0.9
     i = n.dinh([(xN - 1.9, yb, za), (xN + 1.9, yb, za), (xN + 1.9, yb, zb), (xN - 1.9, yb, zb), (xN, yb + 0.5, za), (xN, yb + 0.5, zb)])
     tam = (xN, yb + 0.2, zc)
@@ -305,8 +326,22 @@ def diem_mat(mat, a, o):
     return {'+x': (T['x1'] + o, a), '-x': (T['x0'] - o, a), '+z': (a, T['z1'] + o), '-z': (a, T['z0'] - o)}[mat]
 
 
+def vat_can_moi():
+    """Mái che và đệm cao su do script thêm ở cửa (xem cua()): cột/ống tường phải tránh như vật cản có sẵn."""
+    ds = []
+    for c in K['cua']:
+        mat, a0, a1 = c['mat'], c['a0'], c['a1']
+        if not c['maiChe']:
+            ds.append({'mat': mat, 'a0': a0 - MAI_CHE, 'a1': a1 + MAI_CHE})
+        ds += [{'mat': mat, 'a0': a0 - DEM[1], 'a1': a0 - DEM[0]}, {'mat': mat, 'a0': a1 + DEM[0], 'a1': a1 + DEM[1]}]
+    return ds
+
+
+VAT_CAN = K['vatCan'] + vat_can_moi()
+
+
 def vuong(mat, a0, a1, le=0.3):
-    return any(v['mat'] == mat and v['a0'] - le < a1 and a0 < v['a1'] + le for v in K['vatCan'])
+    return any(v['mat'] == mat and v['a0'] - le < a1 and a0 < v['a1'] + le for v in VAT_CAN)
 
 
 def bien():
@@ -328,51 +363,58 @@ def tuong(n):
             if mat in ('+z', '-z') and i in (0, so):
                 continue
             p = a0 + i * buoc
-            if vuong(mat, p - 0.3, p + 0.3):
+            c0 = min(max(p - 0.3, a0), a1 - 0.6)   # cột góc nằm trọn trong mặt tường (không hở khe ở góc)
+            c1 = c0 + 0.6
+            if vuong(mat, c0, c1):
                 continue
             tren = dinh_tuong(mat, p) - 0.1
-            # cột sau biển tên: cắt làm hai, đầu cắt nằm trong biển (biển sâu 0,4 > cột 0,35)
-            khuc = [(1.2, by0), (by1, tren)] if mat == bm and b0 < p + 0.3 and p - 0.3 < b1 else [(1.2, tren)]
+            # cột sau biển tên: cắt làm hai, đầu cắt nằm trong biển (BIEN > COT)
+            khuc = [(1.2, by0), (by1, tren)] if mat == bm and b0 < c1 and c0 < b1 else [(1.2, tren)]
             for y0, y1 in khuc:
                 if y1 - y0 > 0.1:
-                    hop_mat(n, mat, p - 0.3, p + 0.3, 0, 0.35, y0, y1, 'panel_grey', ('-y', '+y', SAU_HOP[mat]))
-    if DOC:   # máng xối dọc hai mép mái
+                    hop_mat(n, mat, c0, c1, 0, COT, y0, y1, 'panel_grey', ('-y', '+y', SAU_HOP[mat]))
+    if DOC:   # máng xối dọc hai mép mái; ống đứng nằm giữa dưới máng, đỉnh ống chạm đáy máng
         yD = M['yDiem']
-        n.hop((M['x1'], yD - 0.35, M['z0']), (M['x1'] + 0.3, yD - 0.05, M['z1']), 'galvanized')
-        n.hop((M['x0'] - 0.3, yD - 0.35, M['z0']), (M['x0'], yD - 0.05, M['z1']), 'galvanized')
-        mats, buoc, dinh = ('+x', '-x'), 15.0, yD - 0.2
+        n.hop((M['x1'], yD - 0.35, M['z0']), (M['x1'] + MANG, yD - 0.05, M['z1']), 'galvanized')
+        n.hop((M['x0'] - MANG, yD - 0.35, M['z0']), (M['x0'], yD - 0.05, M['z1']), 'galvanized')
+        mats, buoc, dinh = ('+x', '-x'), 15.0, yD - 0.35
+        ra = {'+x': M['x1'] - T['x1'], '-x': T['x0'] - M['x0']}   # mái thừa ra ngoài tường
+        ong_o = {k: max(COT + 0.05, v + (MANG - ONG) / 2) for k, v in ra.items()}
     else:
         mats, buoc, dinh = CANH, 20.0, T['cao'] - 0.3
+        ong_o = {k: COT + 0.05 for k in CANH}
     for mat in mats:   # ống thoát nước đứng
         a0, a1 = doan_mat(mat)
         p = a0 + 3
         while p <= a1 - 3:
-            sau_bien = mat == bm and b0 - 0.3 < p + 0.08 and p - 0.08 < b1 + 0.3
-            if not sau_bien and not vuong(mat, p - 0.08, p + 0.08):
-                hop_mat(n, mat, p - 0.08, p + 0.08, 0.4, 0.56, 0.2, dinh, 'galvanized', ('-y', '+y', SAU_HOP[mat]))
+            q0, q1 = p - ONG / 2, p + ONG / 2
+            sau_bien = mat == bm and b0 - 0.3 < q1 and q0 < b1 + 0.3
+            if not sau_bien and not vuong(mat, q0, q1):
+                hop_mat(n, mat, q0, q1, ong_o[mat], ong_o[mat] + ONG, 0.2, dinh, 'galvanized', ('-y', '+y', SAU_HOP[mat]))
             p += buoc
 
 
 def cua(n):
     for c in K['cua']:
         mat, a0, a1, cao = c['mat'], c['a0'], c['a1'], c['cao']
-        if not c['maiChe']:
-            hop_mat(n, mat, a0 - 0.5, a1 + 0.5, 0, 1.5, cao + 0.3, cao + 0.5, 'panel_grey', (SAU_HOP[mat],))
-        for b0, b1 in ((a0 - 0.35, a0 - 0.1), (a1 + 0.1, a1 + 0.35)):   # đệm cao su chắn xe
+        if not c['maiChe']:   # (cùng kích thước với vat_can_moi)
+            hop_mat(n, mat, a0 - MAI_CHE, a1 + MAI_CHE, 0, 1.5, cao + 0.3, cao + 0.5, 'panel_grey', (SAU_HOP[mat],))
+        for b0, b1 in ((a0 - DEM[1], a0 - DEM[0]), (a1 + DEM[0], a1 + DEM[1])):   # đệm cao su chắn xe
             hop_mat(n, mat, b0, b1, 0, 0.25, 0.6, 1.4, 'door_dark', ('-y', SAU_HOP[mat]))
         for a in (a0 - 0.7, a1 + 0.7):   # cột chắn thép
             x, z = diem_mat(mat, a, 1.0)
             n.tru(x, 0, z, 0.12, 1.1, 'galvanized', n=6)
-    mat, a0, a1, y0, y1 = bien()   # biển tên, nhô 0,4 m để phủ cột tường (0,35 m)
-    hop_mat(n, mat, a0, a1, 0, 0.4, y0, y1, 'door_dark', (SAU_HOP[mat],))
-    hop_mat(n, mat, a0 + 0.3, a1 - 0.3, 0.4, 0.48, y0 + 0.3, y1 - 0.3, 'glass_blue', (SAU_HOP[mat],))
+    mat, a0, a1, y0, y1 = bien()   # biển tên nhô BIEN để phủ đầu cột tường bị cắt
+    hop_mat(n, mat, a0, a1, 0, BIEN, y0, y1, 'door_dark', (SAU_HOP[mat],))
+    hop_mat(n, mat, a0 + 0.3, a1 - 0.3, BIEN, BIEN + 0.08, y0 + 0.3, y1 - 0.3, 'glass_blue', (SAU_HOP[mat],))
 
 
 # ───────── chạy ─────────
 bpy.ops.wm.read_factory_settings(use_empty=True)
 nhom = {t: Nhom(t) for t in ('solar', 'mai', 'tuong', 'cua')}
 if DOC:
-    pin, mai_m2 = pin_doc(nhom['solar']), (M['x1'] - M['x0']) * (M['z1'] - M['z0'])
+    mai_m2 = (M['x1'] - M['x0']) * (M['z1'] - M['z0'])
+    pin = pin_doc(nhom['solar'], mai_m2)
     mai_doc(nhom['mai'])
 else:
     pin, mai_m2 = pin_bang(nhom['solar']), (T['x1'] - T['x0']) * (T['z1'] - T['z0'])

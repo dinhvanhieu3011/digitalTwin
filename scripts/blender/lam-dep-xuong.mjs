@@ -13,15 +13,17 @@ import { doKhung } from './khung-xuong.mjs';
 import { ghepChiTiet, xoaChiTiet, donDep } from './ghep-chi-tiet.mjs';
 
 export const BLENDER_MAC_DINH = 'C:/Program Files/Blender Foundation/Blender 5.3/blender.exe';
-export const NGAN_SACH = { tris: 8000, kb: 250, vatLieuMoi: ['solar_panel'] };
+export const NGAN_SACH = { tris: 8000, kb: 250, vatLieuMoi: ['solar_panel'], phu: [0.5, 0.6] };
 const GOC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const PY = path.join(GOC, 'scripts/blender/dung-chi-tiet.py');
 
-export function kiemNganSach({ tris, vatLieuMoi, tangByte }) {
+/** phu (độ phủ pin / diện tích mái) chỉ kiểm khi có truyền vào. */
+export function kiemNganSach({ tris, vatLieuMoi, tangByte, phu }) {
   const loi = [];
   if (tris > NGAN_SACH.tris) loi.push(`${tris} tam giác > ${NGAN_SACH.tris}`);
   if (JSON.stringify(vatLieuMoi) !== JSON.stringify(NGAN_SACH.vatLieuMoi)) loi.push(`vật liệu mới ${JSON.stringify(vatLieuMoi)} ≠ ${JSON.stringify(NGAN_SACH.vatLieuMoi)}`);
   if (tangByte > NGAN_SACH.kb * 1024) loi.push(`tăng ${Math.round(tangByte / 1024)} KB > ${NGAN_SACH.kb} KB`);
+  if (phu != null && !(phu >= NGAN_SACH.phu[0] && phu <= NGAN_SACH.phu[1])) loi.push(`phủ pin ${phu} ngoài [${NGAN_SACH.phu.join(', ')}]`);
   return loi;
 }
 
@@ -49,7 +51,7 @@ export async function lamDepMau(buf, { mau, blender = process.env.BLENDER || BLE
     const kq = await ghepChiTiet(doc, await io.read(ra));
     const out = await io.writeBinary(doc);
     const tangByte = out.byteLength - coBan;
-    return { buf: out, khung, blender: bk, ...kq, tangByte, loi: kiemNganSach({ tris: kq.tris, vatLieuMoi: kq.vatLieuMoi, tangByte }) };
+    return { buf: out, khung, blender: bk, ...kq, tangByte, loi: kiemNganSach({ tris: kq.tris, vatLieuMoi: kq.vatLieuMoi, tangByte, phu: bk.phu }) };
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
