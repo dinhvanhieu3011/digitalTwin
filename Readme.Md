@@ -408,6 +408,36 @@ Bộ nhớ đệm tile (3d-tiles-renderer, trần mặc định 0,4 GB dùng chu
 node scripts/lap-lo/chup.mjs     # → tests/out/lap-lo-<mã>-{nghieng,xuong}.png cho 6 lô (không vào git)
 ```
 
+### Làm đẹp nhà xưởng mẫu bằng Blender
+
+Bốn mẫu `models/factory_template_{S,M,L,XL}.glb` có thêm chi tiết do Blender dựng (spec
+`docs/superpowers/specs/2026-12-21-blender-lam-dep-xuong-design.md`):
+- pin mặt trời phủ 51–59% mái;
+- mái gió, quả cầu thông gió và máy lạnh trên mái dốc;
+- cột thép, máng xối, ống thoát nước;
+- mái che cửa, đệm chắn xe, cột chắn và biển tên.
+
+Chi tiết là các nút con `factory_building_01_details_<nhóm>` của `factory_building_01`. Ngoài vật liệu mới
+`solar_panel`, chúng dùng lại vật liệu có sẵn, nên web tô như phần còn lại của xưởng. Có ba bước:
+1. `scripts/blender/khung-xuong.mjs` đo khung xưởng.
+2. `scripts/blender/dung-chi-tiet.py` (chạy trong Blender) dựng chi tiết.
+3. `scripts/blender/ghep-chi-tiet.mjs` ghép chi tiết vào mẫu.
+
+Cần Blender 5.3 (mặc định `C:/Program Files/Blender Foundation/Blender 5.3/blender.exe`, hoặc đặt biến `BLENDER`):
+
+```bash
+node scripts/blender/lam-dep-xuong.mjs --chay-thu    # đo → Blender → ghép → in bảng ngân sách, không ghi
+node scripts/blender/lam-dep-xuong.mjs [--mau M,XL]   # ghi đè models/ (chạy lại an toàn, không cộng dồn)
+blender -b -P scripts/blender/xem-truoc.py -- <glb> <png> [factory_building_01]   # thống kê + ảnh xem trước (đường dẫn ảnh tuyệt đối)
+```
+
+Ngân sách mỗi mẫu: ≤ 8000 tam giác thêm, đúng 1 vật liệu mới, ≤ 250 KB thêm, pin phủ 50–60% mái. Vượt thì báo và
+không ghi. Lần chạy 2026-12-21 thêm 1,2–2,9 nghìn tam giác và 88–205 KB mỗi mẫu. Test nằm ở
+`tests/blender-*.test.mjs`; các test gọi Blender tự bỏ qua nếu máy không có Blender.
+
+Cảnh web **chưa** dùng mẫu mới. Phải lắp lại các lô CN và dựng lại tile trước (giai đoạn 2, cần gói dữ liệu đầy
+đủ `--day-du`).
+
 ## Nhãn nổi và so ảnh vệ tinh
 
 Từ tile **v42** trang xem có lớp nhãn (`src/xem/nhan.js`, dữ liệu `nhan.json` cạnh `meta.json`, 102 nhãn: 12 công trình đặc biệt + Trục chính + Cổng chính + 88 lô công nghiệp):
