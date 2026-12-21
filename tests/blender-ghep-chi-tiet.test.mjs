@@ -70,3 +70,49 @@ test('ghepChiTiet: nút trong GLB chi tiết không có tiền tố → ném, m�
   const goc = docGoc();
   await assert.rejects(() => ghepChiTiet(goc, docChiTiet({ tenLa: 'cube' })), /nút lạ/);
 });
+
+// Tài liệu chi tiết một nút `solar` với vật liệu solar_panel màu `mau`
+function docSolar(mau) {
+  const doc = new Document();
+  doc.setLogger(SILENT);
+  const buf = doc.createBuffer();
+  doc.createScene().addChild(doc.createNode(TIEN_TO + 'solar')
+    .setMesh(tamGiac(doc, buf, doc.createMaterial('solar_panel').setBaseColorFactor(mau))));
+  return doc;
+}
+
+test('ghepChiTiet lần hai: vật liệu mới của Blender thay bản cũ (không dùng lại bản mồ côi của lần trước)', async () => {
+  const goc = docGoc();
+  const do_ = [1, 0, 0, 1], xanh = [0, 0, 1, 1];
+  assert.deepEqual((await ghepChiTiet(goc, docSolar(do_))).vatLieuMoi, ['solar_panel']);
+  const kq = await ghepChiTiet(goc, docSolar(xanh));
+  assert.deepEqual(kq.vatLieuMoi, ['solar_panel']);
+  const root = goc.getRoot();
+  assert.equal(root.listMaterials().filter(m => m.getName() === 'solar_panel').length, 1);
+  const solar = root.listNodes().find(n => n.getName() === TIEN_TO + 'solar');
+  assert.deepEqual(Array.from(solar.getMesh().listPrimitives()[0].getMaterial().getBaseColorFactor()), xanh);
+});
+
+test('ghepChiTiet: nút chi tiết có nút con, hoặc nút không phải gốc của cảnh → ném "nút lạ", mẫu gốc không đổi', async () => {
+  for (const kieu of ['con', 'treo']) {
+    const goc = docGoc(), truoc = demDoc(goc);
+    const ct = docChiTiet();
+    const solar = ct.getRoot().listNodes().find(n => n.getName() === TIEN_TO + 'solar');
+    if (kieu === 'con') solar.addChild(ct.createNode('con'));
+    else ct.createNode(TIEN_TO + 'treo'); // nút không thuộc cảnh nào
+    await assert.rejects(() => ghepChiTiet(goc, ct), /nút lạ/, kieu);
+    assert.deepEqual(demDoc(goc), truoc, kieu);
+  }
+});
+
+test('ghepChiTiet: primitive không vật liệu / vật liệu không tên → ném, nêu tên nút, mẫu gốc không đổi', async () => {
+  for (const kieu of ['khong', 'trong']) {
+    const goc = docGoc(), truoc = demDoc(goc);
+    const ct = docChiTiet();
+    const solar = ct.getRoot().listNodes().find(n => n.getName() === TIEN_TO + 'solar');
+    const p = solar.getMesh().listPrimitives()[0];
+    if (kieu === 'khong') p.setMaterial(null); else p.getMaterial().setName('');
+    await assert.rejects(() => ghepChiTiet(goc, ct), new RegExp(TIEN_TO + 'solar'), kieu);
+    assert.deepEqual(demDoc(goc), truoc, kieu);
+  }
+});

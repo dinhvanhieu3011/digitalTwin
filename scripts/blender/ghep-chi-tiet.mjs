@@ -19,7 +19,7 @@ export function xoaChiTiet(doc) {
 export async function donDep(doc) {
   await doc.transform(prune({
     propertyTypes: [PropertyType.MATERIAL, PropertyType.TEXTURE, PropertyType.MESH, PropertyType.PRIMITIVE, PropertyType.ACCESSOR],
-    keepAttributes: true, keepLeaves: true,
+    keepAttributes: true, keepLeaves: true, keepSolidTextures: true,
   }));
 }
 
@@ -29,10 +29,19 @@ const demTris = mesh => mesh.listPrimitives()
 export async function ghepChiTiet(goc, chiTiet) {
   const xuong = nutXuong(goc), root = goc.getRoot();
   // kiểm trước khi đụng mẫu gốc
+  const goiNut = new Set();
   for (const s of chiTiet.getRoot().listScenes()) for (const n of s.listChildren()) {
-    if (!n.getName().startsWith(TIEN_TO) || !n.getMesh()) throw new Error(`nút lạ trong GLB chi tiết: "${n.getName()}"`);
+    if (!n.getName().startsWith(TIEN_TO) || !n.getMesh() || n.listChildren().length) throw new Error(`nút lạ trong GLB chi tiết: "${n.getName()}"`);
+    goiNut.add(n);
+    for (const p of n.getMesh().listPrimitives()) {
+      if (!p.getMaterial()?.getName()) throw new Error(`nút "${n.getName()}" trong GLB chi tiết có primitive không vật liệu hoặc vật liệu không tên`);
+    }
+  }
+  for (const n of chiTiet.getRoot().listNodes()) {
+    if (!goiNut.has(n)) throw new Error(`nút lạ trong GLB chi tiết: "${n.getName()}" (không phải nút gốc của cảnh)`);
   }
   xoaChiTiet(goc);
+  await donDep(goc); // dọn vật liệu mồ côi của lần ghép trước, kẻo vật liệu mới bị đổi nhầm sang bản cũ
   const vlGoc = new Map(root.listMaterials().map(m => [m.getName(), m]));
   const extCu = new Set(root.listExtensionsUsed().map(e => e.extensionName));
   const canhCu = new Set(root.listScenes());
