@@ -51,7 +51,7 @@ cam_data.lens = 35
 cam_data.clip_end = r * 20
 cam = bpy.data.objects.new("cam", cam_data)
 bpy.context.scene.collection.objects.link(cam)
-k = 0.55 if khung else 0.9
+k = 0.75 if khung else 0.9
 cam.location = center + Vector((r * k, -r * k, r * k * 0.75))
 cam.rotation_euler = (center - cam.location).to_track_quat("-Z", "Y").to_euler()
 bpy.context.scene.camera = cam

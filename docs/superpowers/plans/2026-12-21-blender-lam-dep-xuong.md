@@ -1147,7 +1147,7 @@ for o in meshes:
 Khi có `khung`, đặt camera gần hơn: thay dòng `cam.location = ...` bằng
 
 ```python
-k = 0.55 if khung else 0.9
+k = 0.75 if khung else 0.9
 cam.location = center + Vector((r * k, -r * k, r * k * 0.75))
 ```
 
