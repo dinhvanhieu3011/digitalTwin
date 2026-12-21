@@ -403,7 +403,7 @@ test('ghepChiTiet: gắn dưới factory_building_01, dùng lại vật liệu t
   const root = goc.getRoot();
   const xuong = root.listNodes().find(n => n.getName() === 'factory_building_01');
   assert.equal(xuong.listChildren()[0].getName(), 'factory_building_01_walls', 'nút con đầu tiên vẫn là nút gốc');
-  assert.deepEqual(xuong.listChildren().map(n => n.getName()).sort(), ['factory_building_01_walls', TIEN_TO + 'solar', TIEN_TO + 'tuong']);
+  assert.deepEqual(xuong.listChildren().map(n => n.getName()).sort(), ['factory_building_01_walls', TIEN_TO + 'solar', TIEN_TO + 'tuong'].sort());
   assert.deepEqual(root.listMaterials().map(m => m.getName()).sort(), ['galvanized', 'solar_panel']);
   assert.equal(root.listBuffers().length, 1);
   assert.equal(root.listScenes().length, 1);
@@ -455,7 +455,7 @@ export function xoaChiTiet(doc) {
 
 export async function donDep(doc) {
   await doc.transform(prune({
-    propertyTypes: [PropertyType.MATERIAL, PropertyType.TEXTURE, PropertyType.MESH, PropertyType.ACCESSOR],
+    propertyTypes: [PropertyType.MATERIAL, PropertyType.TEXTURE, PropertyType.MESH, PropertyType.PRIMITIVE, PropertyType.ACCESSOR],
     keepAttributes: true, keepLeaves: true,
   }));
 }
