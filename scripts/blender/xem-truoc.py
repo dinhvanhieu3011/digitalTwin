@@ -1,7 +1,7 @@
 """Mở 1 file GLB, in thống kê (số tam giác, vật liệu, kích thước) và chụp ảnh xem trước.
 
 Cách chạy:
-  blender -b -P scripts/blender/xem-truoc.py -- <vao.glb> <ra.png>
+  blender -b -P scripts/blender/xem-truoc.py -- <vao.glb> <ra.png> [tiền tố tên nút để khung hình, vd. factory_building_01]
 """
 import sys
 import math
@@ -10,6 +10,7 @@ from mathutils import Vector
 
 argv = sys.argv[sys.argv.index("--") + 1:]
 src, out = argv[0], argv[1]
+khung = argv[2] if len(argv) > 2 else None
 
 # Cảnh trống
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -27,10 +28,11 @@ for o in meshes:
     for s in o.material_slots:
         if s.material:
             mats.add(s.material.name)
-    for c in o.bound_box:
-        w = o.matrix_world @ Vector(c)
-        lo = Vector(map(min, lo, w))
-        hi = Vector(map(max, hi, w))
+    if khung is None or o.name.startswith(khung):
+        for c in o.bound_box:
+            w = o.matrix_world @ Vector(c)
+            lo = Vector(map(min, lo, w))
+            hi = Vector(map(max, hi, w))
     o.evaluated_get(deps).to_mesh_clear()
 
 size = hi - lo
@@ -49,7 +51,8 @@ cam_data.lens = 35
 cam_data.clip_end = r * 20
 cam = bpy.data.objects.new("cam", cam_data)
 bpy.context.scene.collection.objects.link(cam)
-cam.location = center + Vector((r * 0.9, -r * 0.9, r * 0.7))
+k = 0.55 if khung else 0.9
+cam.location = center + Vector((r * k, -r * k, r * k * 0.75))
 cam.rotation_euler = (center - cam.location).to_track_quat("-Z", "Y").to_euler()
 bpy.context.scene.camera = cam
 
