@@ -64,7 +64,7 @@ thiết bị mái.
 | `solar` | **Mái dốc:** khối tấm pin nằm sát mặt mái (cách 0,15 m, dày 0,05 m). Hàng tấm rộng 2 m theo chiều dốc, cứ 4 hàng có một lối đi 1 m. Dãy dọc nóc dài tối đa 30 m, cách nhau 1 m. Chừa 5,5 m từ nóc, 1,5 m từ mép mái và 1 m quanh mỗi dải `skylight`. **Mái bằng (XL):** hàng tấm nghiêng 10°, sâu 2 m, bước hàng 3 m, đoạn dài tối đa 60 m. Chừa 2,5 m trong tường chắn và 2 m quanh dải máy móc. Mục tiêu phủ khoảng 50–60% diện tích mái. | `solar_panel` (mới) |
 | `mai` (chỉ mái dốc) | Mái gió (cửa trời) dọc nóc, dài 60% chiều dài mái; hai hàng quả cầu thông gió cách nóc 4 m, mỗi 12 m; 4 cụm máy lạnh/quạt hút ở hai đầu dải nóc | `galvanized`, `cabinet_grey` |
 | `tuong` | Cột thép lộ mỗi khoảng 7,5 m quanh chu vi (cao tới đỉnh tường, theo dốc ở đầu hồi). Mái dốc có máng xối dọc hai mép mái. Ống thoát nước đứng mỗi 15 m trên hai mặt dài (mái dốc) hoặc mỗi 20 m trên bốn mặt (mái bằng). Tránh các cửa, mái che và tháp kính. | `panel_grey`, `galvanized` |
-| `cua` | Mái che đua 1,5 m cho cửa cuốn chưa có mái che; hai đệm cao su chắn xe và hai cột chắn thép ở mỗi cửa cuốn; một biển tên (khung tối, mặt kính xanh) trên mặt có cửa đi | `panel_grey`, `door_dark`, `galvanized`, `glass_blue` |
+| `cua` | Mái che đua 1,5 m cho cửa cuốn chưa có mái che; hai đệm cao su chắn xe và hai cột chắn thép ở mỗi cửa cuốn; một biển tên (khung tối, mặt trắng) trên mặt có cửa đi | `panel_grey`, `door_dark`, `galvanized`, `line_white` |
 
 Vật liệu mới `solar_panel`: ảnh lưới tấm pin 64×128 (một ảnh là một tấm 1 × 2 m, nền xanh đen, khung xám),
 metallic 0,3, roughness 0,25. Tên này không khớp các mẫu tên mà `opXuong` (`src/scene/nha-xuong.js`) bắt, nên
@@ -95,6 +95,8 @@ dừng ở việc 4 mẫu trong `models/` đã được nâng cấp, kiểm ch�
 3. Lắp lại các lô đang đặt xưởng mẫu bằng `fitTemplateGlb`, theo cơ chế sẵn có của `scripts/lap-lo/`. Nếu chưa
    có chế độ thay thế thì thêm cờ `--lam-lai` cho `lap-lo-trong.mjs` để xoá chỗ đặt xưởng mẫu cũ rồi đặt lại.
 4. `npm run tiles:build -- --du-an songkhoai --giu 30` ra bản tile mới.
+
+**Điều kiện trước khi làm bước 4:** web đang tự vẽ phụ kiện xưởng lúc hiển thị (`src/scene/phu-kien-xuong.js` → `lapPhuKienXuong`, gọi ở `src/xem/main.js`): mái gió dọc nóc, mái che và cột chắn ở mỗi `shutter`, diềm và ống thoát. Nó chỉ bỏ qua nhóm đã có mesh `roof_accessory`. Mẫu mới cũng có những chi tiết này, nên phải cho `lapPhuKienXuong` bỏ qua nhóm có vật liệu `solar_panel` (đã làm đẹp bằng Blender), hoặc bỏ hẳn phụ kiện vẽ lúc hiển thị. Nếu không, mỗi xưởng sẽ có hai lớp mái gió, mái che, cột chắn và ống thoát chồng lên nhau.
 
 ## Kiểm tra
 

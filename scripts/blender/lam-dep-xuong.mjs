@@ -13,6 +13,8 @@ import { doKhung } from './khung-xuong.mjs';
 import { ghepChiTiet, xoaChiTiet, donDep } from './ghep-chi-tiet.mjs';
 
 export const BLENDER_MAC_DINH = 'C:/Program Files/Blender Foundation/Blender 5.3/blender.exe';
+/** Blender treo quá 5 phút cho một mẫu → coi là lỗi (spawnSync trả error ETIMEDOUT). */
+export const BLENDER_HET_GIO = 5 * 60 * 1000;
 export const NGAN_SACH = { tris: 8000, kb: 250, vatLieuMoi: ['solar_panel'], phu: [0.5, 0.6] };
 const GOC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const PY = path.join(GOC, 'scripts/blender/dung-chi-tiet.py');
@@ -28,7 +30,7 @@ export function kiemNganSach({ tris, vatLieuMoi, tangByte, phu }) {
 }
 
 export function chayBlender(blender, khungJson, raGlb) {
-  const r = spawnSync(blender, ['-b', '--factory-startup', '-P', PY, '--', khungJson, raGlb], { encoding: 'utf8', maxBuffer: 64 << 20 });
+  const r = spawnSync(blender, ['-b', '--factory-startup', '--python-exit-code', '1', '-P', PY, '--', khungJson, raGlb], { encoding: 'utf8', maxBuffer: 64 << 20, timeout: BLENDER_HET_GIO });
   const ket = /^KET_QUA (.+)$/m.exec(r.stdout || '');
   if (r.status !== 0 || !ket) throw new Error(`Blender lỗi (mã ${r.status}): ${String(r.stderr || r.stdout || r.error).slice(-2000)}`);
   return JSON.parse(ket[1]);
@@ -57,7 +59,11 @@ export async function lamDepMau(buf, { mau, blender = process.env.BLENDER || BLE
   }
 }
 
+const CO = new Set(['--mau', '--blender', '--ra', '--chay-thu']);
+
 async function main() {
+  const la = process.argv.slice(2).filter((a, i, ds) => a.startsWith('--') && !CO.has(a) && !(i > 0 && ['--mau', '--blender', '--ra'].includes(ds[i - 1])));
+  if (la.length) { console.error(`cờ không biết: ${la.join(' ')} (có: ${[...CO].join(', ')})`); process.exit(2); }
   const arg = k => { const i = process.argv.indexOf(k); return i >= 0 ? process.argv[i + 1] : null; };
   const maus = (arg('--mau') || 'S,M,L,XL').split(',').map(s => s.trim()).filter(Boolean);
   const blender = arg('--blender') || process.env.BLENDER || BLENDER_MAC_DINH;
@@ -66,7 +72,8 @@ async function main() {
   console.log(`Mẫu  nhóm (tam giác)                                    tổng   phủ pin  +KB`);
   for (const mau of maus) {
     const src = path.join(GOC, 'models', `factory_template_${mau}.glb`);
-    const r = await lamDepMau(await fs.readFile(src), { mau, blender });
+    let r;
+    try { r = await lamDepMau(await fs.readFile(src), { mau, blender }); } catch (e) { console.error(`  ${mau}: LỖI — ${e.message} — không ghi`); process.exitCode = 1; continue; }
     const nhom = Object.entries(r.blender.nhom).map(([k, v]) => `${k} ${v}`).join(', ');
     console.log(`${mau.padEnd(4)} ${nhom.padEnd(50)} ${String(r.tris).padStart(5)}  ${(r.blender.phu * 100).toFixed(0).padStart(5)} %  ${Math.round(r.tangByte / 1024)}`);
     if (r.loi.length) { console.error(`  ${mau}: VƯỢT NGÂN SÁCH — ${r.loi.join('; ')} — không ghi`); process.exitCode = 1; continue; }

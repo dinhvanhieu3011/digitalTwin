@@ -406,7 +406,7 @@ def cua(n):
             n.tru(x, 0, z, 0.12, 1.1, 'galvanized', n=6)
     mat, a0, a1, y0, y1 = bien()   # biển tên nhô BIEN để phủ đầu cột tường bị cắt
     hop_mat(n, mat, a0, a1, 0, BIEN, y0, y1, 'door_dark', (SAU_HOP[mat],))
-    hop_mat(n, mat, a0 + 0.3, a1 - 0.3, BIEN, BIEN + 0.08, y0 + 0.3, y1 - 0.3, 'glass_blue', (SAU_HOP[mat],))
+    hop_mat(n, mat, a0 + 0.3, a1 - 0.3, BIEN, BIEN + 0.08, y0 + 0.3, y1 - 0.3, 'line_white', (SAU_HOP[mat],))
 
 
 # ───────── chạy ─────────
