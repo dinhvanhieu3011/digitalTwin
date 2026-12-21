@@ -34,6 +34,12 @@ test('cumHop: tam giác chạm nhau gộp thành một hộp, hộp xa nhau tác
   assert.deepEqual(h[1], { min: [5, 0, 0], max: [6, 1, 0] });
 });
 
+test('cumHop: cần lượt gộp thứ hai (A, C xa nhau, B nối giữa, thứ tự A, C, B) → một hộp', () => {
+  const tam = (x0, x1) => [[x0, 0, 0], [x1, 0, 0], [x1, 1, 0]];
+  const p = { pts: [...tam(0, 1), ...tam(3, 4), ...tam(1, 3)], tris: [[0, 1, 2], [3, 4, 5], [6, 7, 8]] };
+  assert.deepEqual(cumHop([p]), [{ min: [0, 0, 0], max: [4, 1, 0] }]);
+});
+
 test('doKhung M: mái dốc nóc dọc z, tường 130 × 133,84, 4 dải lấy sáng, 5 cửa cuốn', async () => {
   const k = doKhung(await docMau('M'), { mau: 'M' });
   assert.equal(k.mau, 'M');
@@ -65,7 +71,7 @@ test('doKhung XL: mái bằng cao 22, có vùng máy móc trên mái, tháp kín
   assert.equal(k.cam.length, 1);
   near(k.cam[0].z0, 78.64, 0.05);
   near(k.cam[0].z1, 118.64, 0.05);
-  assert.ok(k.cua.length >= 8, `${k.cua.length} cửa cuốn`);
+  assert.equal(k.cua.length, 9);
   assert.ok(k.cua.every(c => ['+x', '-x', '+z', '-z'].includes(c.mat)));
   assert.ok(k.vatCan.some(v => v.vl === 'glass_blue' && v.mat === '+z'));
   assert.equal(k.matTien, '+z');
@@ -92,4 +98,29 @@ test('doKhung: không có factory_building_01 → ném', () => {
   const doc = new Document();
   doc.createScene().addChild(doc.createNode('khac'));
   assert.throws(() => doKhung(doc), /factory_building_01/);
+});
+
+test('doKhung: mái một dốc (cao ở x = −10, thấp ở x = +10) → ném "mái lạ"', () => {
+  const mai = [[-10, 16, -20], [10, 12, -20], [10, 12, 20], [-10, 16, -20], [10, 12, 20], [-10, 16, 20]];
+  assert.throws(() => doKhung(docGia(mai)), /mái lạ/);
+});
+
+test('doKhung: cửa cuốn mặt +z sát góc x 8..10 (tường x1 = 10) vẫn thuộc mặt +z, không bị tính là +x', () => {
+  const mai = [[-10, 12, -20], [0, 16, -20], [0, 16, 20], [-10, 12, -20], [0, 16, 20], [-10, 12, 20],
+    [10, 12, -20], [10, 12, 20], [0, 16, 20], [10, 12, -20], [0, 16, 20], [0, 16, -20]];
+  const doc = docGia(mai);
+  const buf = doc.getRoot().listBuffers()[0];
+  const cua = [[8, 0, 20], [10, 0, 20], [10, 4, 20], [8, 0, 20], [10, 4, 20], [8, 4, 20],
+    [8, 0, 20.08], [10, 0, 20.08], [10, 4, 20.08], [8, 0, 20.08], [10, 4, 20.08], [8, 4, 20.08],
+    [8, 0, 20], [8, 0, 20.08], [8, 4, 20.08]]; // thêm một tam giác cạnh để hai mặt (cách 8 cm) gộp thành một hộp
+  const prim = doc.createPrimitive()
+    .setAttribute('POSITION', doc.createAccessor().setType('VEC3').setArray(new Float32Array(cua.flat())).setBuffer(buf))
+    .setMaterial(doc.createMaterial('shutter'));
+  doc.getRoot().listNodes().find(n => n.getName() === 'factory_building_01')
+    .addChild(doc.createNode('factory_building_01_openings').setMesh(doc.createMesh().addPrimitive(prim)));
+  const k = doKhung(doc);
+  assert.equal(k.cua.length, 1);
+  assert.equal(k.cua[0].mat, '+z');
+  assert.equal(k.cua[0].a0, 8);
+  assert.equal(k.cua[0].a1, 10);
 });

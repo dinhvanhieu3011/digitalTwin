@@ -66,15 +66,25 @@ export function cumHop(prims, tol = 0.05) {
   return hs.sort((a, b) => a.min[0] - b.min[0] || a.min[2] - b.min[2] || a.min[1] - b.min[1]);
 }
 
-/** Mặt tường gần hộp nhất (khoảng cách từ mặt phẳng tường tới mặt gần của hộp ≤ tol), hoặc null. */
+/** Khoảng cách từ mặt phẳng `p` tới đoạn [lo, hi] (0 nếu đoạn cắt qua mặt phẳng). */
+const kcPhang = (lo, hi, p) => (lo <= p && p <= hi ? 0 : Math.min(Math.abs(lo - p), Math.abs(hi - p)));
+const chong = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0);
+
+/**
+ * Mặt tường mà hộp dán vào: với mỗi mặt lấy khoảng cách từ mặt phẳng tường tới hộp theo phương pháp tuyến (0 nếu hộp
+ * cắt qua mặt phẳng), chỉ xét mặt khi hộp phủ lên bề rộng mặt tường > 1 cm; khoảng cách ≤ tol. Chọn khoảng cách nhỏ nhất,
+ * hoà thì chọn mặt có phương pháp tuyến là chiều mỏng nhất của hộp. Không có → null.
+ */
 function matGan(h, t, tol) {
-  const d = [
-    ['+x', Math.min(Math.abs(h.min[0] - t.x1), Math.abs(h.max[0] - t.x1))],
-    ['-x', Math.min(Math.abs(h.min[0] - t.x0), Math.abs(h.max[0] - t.x0))],
-    ['+z', Math.min(Math.abs(h.min[2] - t.z1), Math.abs(h.max[2] - t.z1))],
-    ['-z', Math.min(Math.abs(h.min[2] - t.z0), Math.abs(h.max[2] - t.z0))],
-  ].sort((a, b) => a[1] - b[1]);
-  return d[0][1] <= tol ? d[0][0] : null;
+  const ung = [];
+  for (const [mat, a, p, [b0, b1]] of [['+x', 0, t.x1, [t.z0, t.z1]], ['-x', 0, t.x0, [t.z0, t.z1]], ['+z', 2, t.z1, [t.x0, t.x1]], ['-z', 2, t.z0, [t.x0, t.x1]]]) {
+    const doc = 2 - a; // trục dọc theo mặt tường (z với ±x, x với ±z)
+    if (chong(h.min[doc], h.max[doc], b0, b1) <= 0.01) continue;
+    const d = kcPhang(h.min[a], h.max[a], p);
+    if (d <= tol) ung.push({ mat, d: Math.round(d * 1e6), mong: h.max[a] - h.min[a] });
+  }
+  ung.sort((u, v) => u.d - v.d || u.mong - v.mong);
+  return ung[0]?.mat ?? null;
 }
 const doan = (h, mat) => (mat === '+x' || mat === '-x' ? [r2(h.min[2]), r2(h.max[2])] : [r2(h.min[0]), r2(h.max[0])]);
 
@@ -102,6 +112,8 @@ export function doKhung(doc, { mau = '' } = {}) {
     if (Math.max(...xs) - Math.min(...xs) > 0.05) throw new Error(`${mau}: mái lạ — nóc không chạy dọc trục z`);
     if (Math.max(...zs) - Math.min(...zs) < 0.9 * (hm.max[2] - hm.min[2])) throw new Error(`${mau}: mái lạ — nóc không chạy hết chiều dài`);
     if (!thap.every(p => Math.abs(p[0] - hm.min[0]) < 0.05 || Math.abs(p[0] - hm.max[0]) < 0.05)) throw new Error(`${mau}: mái lạ — mép thấp không nằm ở hai mép x`);
+    if (!thap.some(p => Math.abs(p[0] - hm.min[0]) < 0.05) || !thap.some(p => Math.abs(p[0] - hm.max[0]) < 0.05)) throw new Error(`${mau}: mái lạ — mép thấp chỉ có ở một bên (mái một dốc)`);
+    if (!(hm.min[0] + 1 < xs[0] && xs[0] < hm.max[0] - 1)) throw new Error(`${mau}: mái lạ — nóc không nằm giữa hai mép x`);
     if (ptsMai.length !== noc.length + thap.length) throw new Error(`${mau}: mái lạ — có đỉnh giữa nóc và mép (nhiều nhịp/răng cưa)`);
     kieuMai = 'doc';
     mai = { xNoc: r2(xs[0]), yNoc: r2(hm.max[1]), yDiem: r2(hm.min[1]), x0: r2(hm.min[0]), x1: r2(hm.max[0]), z0: r2(hm.min[2]), z1: r2(hm.max[2]) };
