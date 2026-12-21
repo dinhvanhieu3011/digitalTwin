@@ -972,6 +972,8 @@ test('lamDepMau M: 4 nhóm chi tiết, đạt ngân sách, phủ pin 45–65 %, 
   assert.equal(r.tris, r.blender.tris, 'số tam giác ghép = số Blender báo');
   assert.ok(r.blender.phu >= 0.45 && r.blender.phu <= 0.65, `phủ ${r.blender.phu}`);
   const r2 = await lamDepMau(Buffer.from(r.buf), { mau: 'M', blender: BLENDER });
+  assert.deepEqual(r2.loi, [], 'chạy lại trên mẫu đã làm đẹp vẫn đạt ngân sách');
+  assert.deepEqual(r2.vatLieuMoi, ['solar_panel']);
   assert.equal(r2.tris, r.tris);
   assert.equal(r2.buf.byteLength, r.buf.byteLength);
 });
