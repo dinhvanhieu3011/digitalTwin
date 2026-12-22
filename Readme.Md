@@ -21,7 +21,7 @@ số liệu vận hành là minh hoạ, đối tượng trên 3D (lô, đường
 
 ```bash
 npm install
-npm start          # build rồi mở máy chủ
+npm start          # build, tối ưu tile nếu bản đang dùng chưa tối ưu (lần đầu khoảng 40 giây), rồi mở máy chủ
 ```
 
 Mở `http://127.0.0.1:8080/`.
@@ -49,10 +49,10 @@ cây và đèn đang hiển thị, dùng chung dữ liệu chiếu sáng mặt �
 
 Trình duyệt tạo chi tiết mái, vách xưởng, tán cây, bóng cây, ánh đèn và gợn nước từ dữ liệu sẵn có.
 Vạch kẻ minh hoạ chỉ xuất hiện trên các đoạn suy được hai mép đường. Các chi tiết này không dùng để đo đạc.
-Riêng mẫu xưởng CN-XL-08 ở bản v53, khi đóng gói cảnh, máy chủ thu chiều dài và chiều rộng của xưởng
+Riêng mẫu xưởng CN-XL-08, bước tối ưu tile thu chiều dài và chiều rộng của xưởng
 và sân bê tông xuống 86,5% để tránh chồng lên đường và cây. Phép chỉnh chỉ chạy khi mã SHA-256
 của mẫu khớp bản gốc. Chiều cao, ranh lô và tệp nguồn GLB, IFC được giữ nguyên.
-Ở bản v53, bộ đóng gói cũng đánh dấu các cặp thân và tán trang trí của mẫu xưởng có tâm thân cây
+Bước đó cũng đánh dấu các cặp thân và tán trang trí của mẫu xưởng có tâm thân cây
 nằm trên làn xe để trình duyệt ẩn khi đến gần. Lớp cây và đèn hạ tầng được giữ nguyên.
 
 Khi đến gần, cảnh hiển thị thân phân nhánh, gờ vát bó vỉa, lan can, cỏ và cửa xả dọc kè.
@@ -107,8 +107,8 @@ của Playwright. Bài đo dùng nền Sơ đồ để loại ảnh hưởng c�
 Chạy `node tests/e2e/di-chuyen.mjs lia` để đo ba tuyến lia máy. Mỗi tuyến nạp trước các ô
 liên quan, sau đó đo 120 khung hình và lưu kết quả tại `tests/out/lia.json`.
 
-Khi build bản phát hành, các tệp lớn trong `dist/assets/` có thêm bản nén Brotli đi kèm.
-Chép cả thư mục khi triển khai. Máy chủ Node chọn bản nén theo `Accept-Encoding`, hỗ trợ
+Khi build bản phát hành và khi tối ưu tile, các tệp trong `dist/assets/` và trong thư mục phiên bản có thêm
+bản nén Brotli đi kèm. Chép cả thư mục khi triển khai. Máy chủ Node chọn bản nén theo `Accept-Encoding`, hỗ trợ
 gzip và tệp gốc nếu trình duyệt không nhận Brotli hoặc thiếu bản nén sẵn.
 
 Ảnh phản chiếu môi trường cố định `src/xem/phong.pmrem` được gói cùng mã trang xem. Chạy
@@ -160,6 +160,7 @@ ngăn và tấm thẻ đang mở (ngăn đóng không chặn nhãn). Khung BIM p
 | `PORT` | `8080` | Cổng máy chủ |
 | `HOST` | `127.0.0.1` | Địa chỉ lắng nghe |
 | `TWIN_DATA` | `data` | Thư mục dữ liệu |
+| `TWIN_BAN` | — | Xem thử bản nháp số N (`nhap-<N>`) thay cho bản đang dùng |
 
 **`HOST=0.0.0.0` mở trang cho cả mạng LAN, và trang không có đăng nhập.** Máy chủ chỉ đọc (chỉ nhận GET/HEAD), nhưng ai vào được
 địa chỉ đó đều xem được toàn bộ cảnh và số liệu.
@@ -172,6 +173,8 @@ ngăn và tấm thẻ đang mở (ngăn đóng không chặn nhãn). Khung BIM p
 npm test                         # test đơn vị, không cần trình duyệt
 npx playwright install chromium  # một lần
 npm run test:e2e                 # mở trang thật trên dữ liệu thật, ảnh chụp ra tests/out/
+npm run test:toc-do              # đo tốc độ người xem cảm nhận được, so với đích (cần Chrome có card đồ hoạ)
+node tests/e2e/lop-mau.mjs       # trang mẫu dùng lớp
 ```
 
 `npm run test:e2e` có nhiều nhóm. A–G (đợt 0): hai màn hiện có và các tình huống dễ gặp lúc demo (mất mạng, thiếu bản tile, tham số địa chỉ
@@ -186,12 +189,64 @@ khung, không chồng nhau, khi trống / đang chọn cột đèn / chọn + M�
 nguyên khi kéo cỡ cửa sổ 2520 → 820 → 2520; chạm chọn, kéo / chụm xoay, chạm đóng ngăn không chọn (k1180); nhãn không nằm dưới ngăn / tấm thẻ đang mở;
 k820: Mặt cắt bằng hai lần chạm → tab "Dưới" có Trắc dọc. `E2E_CHI_O=1` / `E2E_CHI_P=1` / `E2E_CHI_Q=1` chỉ chạy một nhóm.
 
+## Phiên bản tile: nháp, công bố, quay lại
+
+Mỗi phiên bản là một thư mục tự chứa trong `data/tiles/<dự án>/`: `nhap-<N>` là bản nháp, `v<N>` là bản đã công bố (không bao giờ sửa nữa),
+`hien-hanh.json` là con trỏ tới bản đang dùng. Công bố và quay lại chỉ đổi con trỏ, không build lại trang, không khởi động lại máy chủ.
+
+```bash
+npm run tiles:toi-uu -- --tu v53   # ô thô → bản nháp tự chứa (khoảng 40 giây)
+TWIN_BAN=54 node server/index.mjs  # xem thử (PowerShell: $env:TWIN_BAN=54; node server/index.mjs)
+npm run tiles:cong-bo -- 54        # người xem chuyển sang v54
+npm run tiles:quay-lai -- 54       # dùng lại một bản còn trên đĩa
+npm run tiles:ban                  # các bản đang có
+npm run tiles:don                  # xoá bản cũ; không bao giờ xoá bản đang dùng, bản ghim, ô thô còn được dùng
+```
+
+Bước tối ưu gộp các ô quá nhỏ của lớp ngầm, thêm **mức nhìn xa** (từ toàn cảnh, tuyến ngầm là nét rộng cố định; camera cách dưới khoảng 1 km thì đổi
+sang ống thật), tạo bản đồ Cao độ, Ngập 3D, kè, gói tải một lượt, danh mục lớp và nén sẵn. Công thức chỉnh được ở
+`data/du-an/<dự án>/cong-thuc.json`; không có tệp thì dùng mặc định trong `server/tiles/cong-thuc.mjs`. Mỗi bản có `bao-cao.json`: dung lượng từng
+lớp, từng ô, chỗ vượt ngân sách, phần làm không được. Tile hỏng thì không công bố được; mất một tính năng hoặc vượt ngân sách thì phải ghi `--ly-do`.
+
+## Máy chủ lớp
+
+Theo chuẩn **OGC API – Features** nên QGIS (Add WFS / OGC API – Features Layer) và phần mềm GIS khác nối thẳng vào được. Chỉ đọc.
+
+| Địa chỉ | Trả về |
+|---|---|
+| `/ogc/songkhoai/collections` | Danh mục lớp: tên, hộp bao, cột, số đối tượng, địa chỉ 3D Tiles |
+| `/ogc/songkhoai/collections/cap-nuoc/items?loai=van&limit=10` | Đối tượng (GeoJSON), lọc theo cột; `bbox=tây,nam,đông,bắc`, `offset` |
+| `/ogc/songkhoai/collections/cap-nuoc/items/<khoá>` | Một đối tượng kèm hồ sơ |
+
+Cột `tinhTrang`, `ngayLapDat`, `hanBaoTri` là số liệu minh hoạ; danh mục có ghi rõ. Danh mục và đối tượng nằm sẵn trong từng phiên bản
+(`lop.json`, `doi-tuong/<lớp>.geojson`).
+
+## Dùng lớp trong trang web
+
+```js
+import { moKhoLop } from '../lop/index.js';
+
+const kho = await moKhoLop({ canh, camera, renderer });   // THREE.Scene, camera, WebGLRenderer có sẵn của trang
+kho.bat('cap-nuoc');                                      // hiện lớp; thêm { quyHoach: true } để kèm phần đang làm và chưa làm
+kho.tat('cap-nuoc');
+kho.danhSach({ nhom: 'ngam' });                           // có những lớp nào
+const { tong, doiTuong } = await kho.tim('cap-nuoc', { loc: { loai: 'van' }, toiDa: 20 });
+const van = await kho.xem('cap-nuoc', doiTuong[0].khoa);  // kèm hồ sơ
+const cho = kho.viTri(106.8151679, 20.9786256);           // kinh, vĩ độ → vị trí trong cảnh
+// mỗi khung hình, trước khi vẽ:
+kho.capNhat();
+```
+
+Tìm bản đang dùng, tải theo gói, đổi mức xa / gần, đặt đúng toạ độ và biên dịch shader trước đều nằm trong `src/lop/`; trang chính cũng dùng bộ này. Ví dụ
+chạy được: `src/vi-du/lop.js`, mở tại `/vi-du/lop.html`.
+
 ## Cấu trúc
 
 | Đường dẫn | Nội dung |
 |---|---|
-| `index.html`, `build.mjs` | Mẫu trang và bộ đóng gói (esbuild → `dist/index.html` + `dist/assets/`) |
-| `server/index.mjs` | Máy chủ tĩnh chỉ đọc: `dist/`, `/3d/<dự án>/…` (tile theo `hien-hanh.json`), `/mo-hinh/…` |
+| `index.html`, `vi-du/lop.html`, `build.mjs` | Mẫu trang và bộ đóng gói (esbuild → `dist/`). Không đọc dữ liệu |
+| `server/index.mjs` | Máy chủ chỉ đọc: `dist/`, `/3d/<dự án>/…`, `/ogc/<dự án>/…` (`lop-ogc.mjs`), `/mo-hinh/…`. Chỉ dùng built-in của Node |
+| `src/lop/` | Bộ dùng lớp cho trang web (xem "Dùng lớp trong trang web") |
 | `src/xem/main.js` | Điểm vào của trang: cảnh 3D, nạp tile, chọn lô, cầu nối sang dashboard |
 | `src/xem/dashboard/` | Dashboard React: `logic.js` (danh sách phân hệ), `man/` (mỗi phân hệ một màn), `components/`, `du-lieu/` (JSON minh hoạ) |
 | `src/scene/`, `src/saban/` | Ánh sáng, vật liệu, ảnh vệ tinh, phép chiếu |
@@ -256,7 +311,7 @@ web không cần Python.
    `ifc/goc/02_GiaoThong.ifc`, ghi `ifc/giao-thong-thiet-ke.json` (mảnh mặt đường và hè cắt lưới ≤ 20 m, đỉnh có cao độ IFC). Không có tệp này thì bộ dựng
    tile tự sinh đường như v18.
 4. Dựng tile (≈ 17 giây trên dữ liệu thật, thêm kiểm bằng `3d-tiles-validator`): `npm run tiles:build -- --du-an songkhoai --giu 30`. Ra `data/tiles/songkhoai/v<n>/`;
-   `hien-hanh.json` trỏ sang bản mới, máy chủ lấy bản đó ngay. Bản hiện hành: **v28**. Không có `ifc/ha-tang/` thì bộ dựng chạy như v18, không lỗi.
+   đây là **ô thô**: chạy tiếp `npm run tiles:toi-uu -- --tu v<n>` rồi công bố (xem "Phiên bản tile"), nếu không trang chạy chậm và thiếu Cao độ, Ngập 3D. Không có `ifc/ha-tang/` thì bộ dựng chạy như v18, không lỗi.
 5. Kiểm số liệu giao thông (≈ 20 giây): `node scripts/do-giao-thong/kiem.mjs` — không đơn vị cây / bụi / đèn nào trong nước, không tam giác mặt đường
    nào có trọng tâm trong hào nước, `meta.giaoThong.khoetLoi = 0`; sai thì thoát mã 1. Chụp 8 ảnh kiểm: `node scripts/do-giao-thong/chup.mjs` (ra `tests/out/gt-*.png`).
 
@@ -298,11 +353,20 @@ còn lệch khoảng 1,1 m; đơn vị thiết kế xác nhận vị trí cấp 
 
 ### Tải cảnh đầu tiên
 
-Đặt dữ liệu vào `data/tiles/songkhoai/` trước khi chạy `npm run build` hoặc `npm start`. Nếu dùng
-`TWIN_DATA`, đặt cùng giá trị lúc build và lúc chạy. Bước build tạo trong `dist/assets/` một mức
-chi tiết trung gian có mã đối tượng, các gói `.tiles` cho lớp nhỏ và ảnh dùng chung cho mô hình cận cảnh.
-Khi xuất bản, chép đủ thư mục `dist/` và dữ liệu đang dùng. Sau khi đổi phiên bản tile, build lại để cập nhật
-các gói. Nếu phiên bản hoặc ngày dựng không khớp, trình xem sẽ tải trực tiếp từ `/3d/`.
+Trang hỏi máy chủ đúng một câu "đang dùng bản nào" (`meta.json`); mọi tệp khác nằm dưới `/3d/<dự án>/v<N>/` và được trình duyệt giữ lâu dài.
+Shader được biên dịch ngoài luồng vẽ (`src/scene/stage.js`): phần nào xong thì hiện trước, trang không đứng hình. Biểu đồ và danh mục tài sản tải
+sau khi cảnh đã hiện. Đo 2026-12-22, trung vị 5 lượt, hồ sơ trình duyệt mới, i5-10400F + RTX 3050, giả lập trễ 30 ms và 50 Mbps
+(`npm run test:toc-do`):
+
+| | Trước (v53) | Sau (v54) |
+|---|---|---|
+| Mở trang lần đầu: nhà xưởng hiện / hết khựng | 1,9 s / 4,0 s | 1,4 s / 1,5 s |
+| Mở lại trang | 0,96 s | 0,72 s |
+| Bật Ngầm lần đầu | 6,8 s, 570 yêu cầu, 6 MB | 0,54 s, 1 yêu cầu, 55 KB |
+| Bật Ngầm khi mở lại | 4,5 s | 0,26 s |
+| Máy yếu (CPU chậm 4 lần): bật Ngầm lần đầu | 18,3 s | 1,7 s |
+
+Máy yếu vẫn giật sau khi tải xong vì mỗi khung hình phải vẽ khoảng 900 lệnh; chưa xử lý.
 
 Để kiểm tra bằng Playwright, chạy `npm run build` rồi `node tests/e2e/first-view.mjs sau`.
 Có thể đặt `CHROME_PATH` trỏ đến Chrome đã cài. Kịch bản dùng trang Tài sản với nền Sơ đồ ở 1280 × 720,
@@ -538,6 +602,8 @@ Số đo (tile v49, 2026-12-15; v50 2026-12-16 chỉ đổi mặt nước — c�
 | 2 (rút gọn) | Bảng công trình đặc biệt, nhãn nổi, so ảnh vệ tinh 6 vị trí (khoanh lại nhà xưởng chưa làm) | **Xong** (tile v42) |
 | Hồ sơ tài sản | Danh mục tài sản từ IFC, hồ sơ bảo trì minh hoạ, thẻ tài sản, khung BIM 360°, màn 11 Tài sản & Bảo trì; nhìn xuyên đối tượng ngầm, cống theo hình IFC (cả lớp ngầm, tối giản), kết nối hai đầu tuyến | **Xong** (tile v53, e2e P; 6 ảnh khung BIM chờ duyệt) |
 | Nhiều khung | Dashboard xem được trên laptop, màn trình chiếu, máy tính bảng ngang / dọc (cảm ứng): 5 khung thiết kế, ngăn kéo, dải dưới, tấm thẻ có tab; bỏ ngưỡng 1600 px | **Xong** (e2e Q; 15 ảnh `tests/out/khung.html` chờ duyệt) |
+| FE nhanh, máy chủ lớp | Phiên bản tile tự chứa, nháp / công bố / quay lại; mức nhìn xa cho lớp ngầm; biên dịch shader trước; máy chủ lớp OGC; bộ dùng lớp cho trang web ([spec](docs/superpowers/specs/2026-12-22-quan-tri-du-lieu-design.md), đợt A) | **Xong ở máy dev** (tile v54), chưa đưa lên máy chủ |
+| Trang quản trị dữ liệu | Đợt B–D của spec trên | Chưa làm |
 | 3 | Cấp điện, Cấp nước, Thoát nước, Xử lý nước thải | Chưa làm |
 | 4 | Khách hàng, Môi trường, An ninh, Giao thông | Chưa làm |
 | 5 | Kịch bản demo, số liệu "trực tiếp", hiệu năng | Chưa làm |

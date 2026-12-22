@@ -33,7 +33,7 @@ export function getIO() {
     await MeshoptEncoder.ready;
     await MeshoptDecoder.ready;
     const io = new NodeIO()
-      .registerExtensions([KHRMeshQuantization, EXTMeshoptCompression, EXTMeshGPUInstancing, EXTMeshFeatures, EXTStructuralMetadata])
+      .registerExtensions([KHRMeshQuantization, EXTMeshoptCompression, EXTMeshGPUInstancing, EXTMeshFeatures, StructuralMetadataExact])
       .registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
     io.setLogger(new Logger(Logger.Verbosity.SILENT));
     return io;
@@ -107,6 +107,18 @@ class StructuralMetadataExact extends EXTStructuralMetadata {
     const views = context.jsonDoc.json.bufferViews ?? [];
     for (const [data, i] of context.otherBufferViewsIndexMap) if (EXACT.has(data)) views[i].byteLength = EXACT.get(data);
     return this;
+  }
+}
+
+/**
+ * Tài liệu đọc từ GLB rồi ghi lại: đệm lại mảng của mọi bảng thuộc tính. Thiếu bước này các cột sau một cột chuỗi bị lệch căn lề
+ * (3d-tiles-validator: METADATA_INVALID_ALIGNMENT).
+ */
+export function canLeBang(root) {
+  for (const t of root.getExtension('EXT_structural_metadata')?.listPropertyTables() ?? []) for (const k of t.listPropertyKeys()) {
+    const p = t.getProperty(k);
+    p.setValues(u8(p.getValues()));
+    if (p.getStringOffsets()) p.setStringOffsets(u8(p.getStringOffsets()));
   }
 }
 

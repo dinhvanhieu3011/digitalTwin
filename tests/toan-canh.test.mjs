@@ -7,36 +7,30 @@ import os from 'node:os';
 import { brotliCompressSync } from 'node:zlib';
 import * as THREE from 'three';
 import { getIO } from '../server/tiles/gltf-out.mjs';
-import { dongGoi, taoMucGiua, tachAnh, chuanBiCanh } from '../server/tiles/toan-canh.mjs';
-import { moGoi, khoGoi } from '../src/xem/goi.js';
+import { dongGoi, taoMucGiua, tachAnh } from '../server/tiles/toan-canh.mjs';
+import { moGoi, khoGoi } from '../src/lop/goi.js';
 import { tanGan } from '../src/scene/be-mat.js';
 import { createServer } from '../server/index.mjs';
 
 test('Gói: một lần tải, huỷ một ô không làm mất ô khác; gói lỗi quay về GLB', async () => {
-  const files = [['a.glb', Buffer.from([0, 1])], ['b.glb', Buffer.from([3, 2, 1])]];
-  const data = dongGoi(files);
+  const data = dongGoi([['lo/a.glb', Buffer.from([0, 1])], ['lo/b.glb', Buffer.from([3, 2, 1])]]);
   const broken = Uint8Array.from(data.subarray(0, -1)).buffer;
   assert.throws(() => moGoi(broken));
   let count = 0;
-  const store = khoGoi({ lo: 'a', 'cong-trinh': 'b', err: 'x' }, async url => {
+  const store = khoGoi({ lo: 'a', err: 'x' }, async url => {
     count++;
     return new Response(url === 'x' ? broken : data);
   });
   const abort = new AbortController();
-  const a = store.lay('/3d/x/lo/a.glb', abort.signal);
-  const b = store.lay('/3d/x/lo/b.glb');
+  const a = store.lay('lo/a.glb', abort.signal);
+  const b = store.lay('lo/b.glb');
   abort.abort();
   await assert.rejects(a, { name: 'AbortError' });
   assert.deepEqual(Array.from(await b), [3, 2, 1]);
   assert.equal(count, 1);
-  assert.deepEqual(Array.from(await store.lay('/assets/a.glb')), [0, 1]);
-  assert.equal(await store.lay('/3d/x/err/a.glb'), null);
-  assert.equal(await store.lay('/3d/x/lo/c.glb'), null);
-  assert.equal(await store.lay('/3d/x/ngam/a.glb'), null);
-});
-
-test('Hồ sơ tải nhanh là tuỳ chọn khi thiếu bộ tile', async () => {
-  assert.equal(await chuanBiCanh('tests/fixtures/khong-co', 'dist/assets'), null);
+  assert.equal(await store.lay('err/a.glb'), null);
+  assert.equal(await store.lay('lo/c.glb'), null);
+  assert.equal(await store.lay('ngam/a.glb'), null);
 });
 
 test('Gzip: nén đúng nội dung, HEAD và 304 theo biến thể, tôn trọng gzip;q=0', async t => {

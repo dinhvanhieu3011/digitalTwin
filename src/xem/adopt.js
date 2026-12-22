@@ -167,7 +167,7 @@ export function boDangKyCay(root, soCay) {
 export function adoptScene(root, mats, opts = {}) {
   let n = 0;
   root.traverse(o => {
-    if (!o.isMesh) return;
+    if (!o.isMesh || o.userData.netXa) return; // nét nhìn xa của lớp ngầm (src/lop/net-xa.js) có vật liệu riêng
     adoptMesh(o, mats, opts);
     if (Object.values(mats).includes(o.material)) n++;
   });

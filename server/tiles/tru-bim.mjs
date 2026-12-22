@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Matrix4, Vector3 } from 'three';
-import { getIO } from './gltf-out.mjs';
+import { canLeBang, getIO } from './gltf-out.mjs';
 import { docHinhGlb, toiGianHinh } from './hinh-cong-ifc.mjs';
 
 async function docTru(version, caoDoGoc, taiSan) {
@@ -95,7 +95,9 @@ export async function truBim(version,caoDoGoc,layers,taiSan,ghi) {
         ds.get(bytes.toString('utf8',off.readUInt32LE(i*4),off.readUInt32LE(i*4+4))));
       let changed=false;
       for (const n of root.listNodes()) if (tru.some(Boolean) && thayHop(n,tru)) changed=true;
-      if (changed) gan.set(name,await ghi(Buffer.from(await io.writeBinary(doc)),'glb'));
+      if (!changed) continue;
+      canLeBang(root);
+      gan.set(name,await ghi(Buffer.from(await io.writeBinary(doc)),layer,`gan-${name}`));
     }
     if (!gan.size) continue;
     // Giữ mức xa nhẹ của bộ xuất. Chỉ tải GLB mới ở cự ly nhìn rõ

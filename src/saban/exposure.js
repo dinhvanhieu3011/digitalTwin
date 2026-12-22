@@ -29,6 +29,10 @@ export async function measureFlatRadiance(stage) {
   cam.position.set(0, 10, 0); cam.lookAt(0, 0, 0);
   const rt = new THREE.WebGLRenderTarget(8, 8, { type: THREE.UnsignedByteType });
   const prevRT = r.getRenderTarget();
+  r.setRenderTarget(rt); // chương trình shader phụ thuộc đích vẽ: gọi biên dịch lúc rt đang được đặt, chờ xong mới vẽ (không chặn trang)
+  const san = r.compileAsync(sc, cam).catch(() => {});
+  r.setRenderTarget(prevRT);
+  await san;
   r.setRenderTarget(rt);
   r.setClearColor(0x000000, 1);
   r.clear();

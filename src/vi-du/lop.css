@@ -1,0 +1,13 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.45 system-ui, sans-serif; color: #17212b; background: #dfe7ea; }
+#canh { position: fixed; inset: 0 0 0 314px; width: calc(100% - 314px); height: 100%; display: block; }
+aside { position: fixed; inset: 12px auto 12px 12px; width: 290px; padding: 14px 16px; overflow: auto; background: #fff; border-radius: 10px; box-shadow: 0 2px 14px #0003; }
+h1, h2 { margin: 0 0 8px; font-size: 16px; }
+h2 { margin-top: 16px; font-size: 14px; }
+#lop label, .qh { display: flex; gap: 8px; align-items: center; padding: 3px 0; cursor: pointer; }
+#lop i { width: 10px; height: 10px; border-radius: 3px; background: var(--mau, #90a0aa); }
+#lop small { margin-left: auto; color: #5c6b76; font-variant-numeric: tabular-nums; }
+.qh { margin-top: 8px; border-top: 1px solid #e3e9ec; padding-top: 8px; }
+ol { margin: 0; padding: 0; list-style: none; }
+ol button { width: 100%; padding: 5px 6px; border: 0; border-radius: 6px; background: none; font: inherit; text-align: left; cursor: pointer; }
+ol button:hover, ol button:focus-visible { background: #eef3f5; }

@@ -12,8 +12,8 @@ import { featureOf } from './features.js';
 
 /** Vật liệu dùng chung (makeMats) thuộc mặt đất. */
 export const MAT_DAT_CHUNG = Object.freeze(['duong', 'cau', 'nuoc', 'mang-xanh', 'duong-noi-bo', 'duong-ht']);
-/** Tên vật liệu riêng từng tile thuộc mặt đất: nền Sơ đồ (mat-phang), mặt lô / nền của mô hình công trình. */
-export const MAT_DAT_TILE = /^(?:nen|nen_.+|mat_.+|khop_lo_.+)$/;
+/** Tên vật liệu riêng từng tile thuộc mặt đất: nền Sơ đồ (mat-phang), mặt lô / nền của mô hình công trình (`san-xa`: mức nhìn xa của chúng). */
+export const MAT_DAT_TILE = /^(?:nen|san-xa|nen_.+|mat_.+|khop_lo_.+)$/;
 const GIU = ['opacity', 'transparent', 'depthWrite', 'blending', 'blendSrc', 'blendDst', 'blendSrcAlpha', 'blendDstAlpha'];
 
 /**

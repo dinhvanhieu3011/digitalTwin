@@ -20,6 +20,7 @@ import { enuToEcef, ellipsoidHeight } from './georef.mjs';
 import { dungTaiSan, docBimDm } from './tai-san.mjs';
 import { napHinhCong } from './hinh-cong-ifc.mjs';
 import { DANG_DUNG, inputMtimes, writeJsonAtomic } from './io.mjs';
+import { soBanMoi } from './phien-ban.mjs';
 
 export { DANG_DUNG, inputMtimes, writeJsonAtomic };
 
@@ -243,8 +244,7 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
   let rev = null, tmp = null, renamed = false;
   try {
     for (const n of await cleanTmp(tilesDir)) log(`dọn ${n} còn sót`);
-    const pointer = await readJsonOr(path.join(tilesDir, 'hien-hanh.json'), null);
-    rev = Math.max(Number.isInteger(pointer?.rev) ? pointer.rev : 0, ...(await listRevs(tilesDir)), 0) + 1;
+    rev = await soBanMoi(tilesDir); // lớn hơn mọi v<N>, bản nháp nhap-<N> và con trỏ
     // mtime TRƯỚC khi đọc: tệp đổi trong lúc dựng thì lần poll sau thấy khác và dựng lại
     const dauVao = await inputMtimes(dataRoot, duAn);
     const store = createStore(dataRoot);
@@ -400,6 +400,8 @@ async function buildLocked({ dataRoot, duAn, tilesDir, log, keep, validate, hook
       const revs = await listRevs(tilesDir);
       for (const old of revs.slice(0, Math.max(0, revs.length - Math.max(1, keep)))) {
         if (old === rev) continue;
+        // bản đã tối ưu là thứ người xem đang dùng hoặc sẽ quay lại: chỉ phien-ban.mjs (don) được xoá
+        if ((await readJsonOr(path.join(tilesDir, `v${old}`, 'meta.json'), null))?.dang === 2) continue;
         try { await fs.rm(path.join(tilesDir, `v${old}`), { recursive: true, force: true, maxRetries: 5 }); } catch (e) { log(`không xoá được v${old}: ${e.message}`); }
       }
       await appendLog({

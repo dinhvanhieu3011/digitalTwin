@@ -9,11 +9,17 @@
   },
   "scripts": {
     "build": "node build.mjs",
-    "dev": "node server/index.mjs --dev",
-    "start": "node build.mjs && node server/index.mjs",
+    "dev": "node server/tiles/toi-uu.mjs --neu-can --cong-bo && node server/index.mjs --dev",
+    "start": "node build.mjs && node server/tiles/toi-uu.mjs --neu-can --cong-bo && node server/index.mjs",
     "test": "node --test \"tests/**/*.test.mjs\"",
     "test:e2e": "node tests/e2e/dashboard.mjs",
+    "test:toc-do": "node tests/e2e/do-tai.mjs",
     "tiles:build": "node server/tiles/worker.mjs",
+    "tiles:toi-uu": "node server/tiles/toi-uu.mjs",
+    "tiles:ban": "node server/tiles/phien-ban.mjs danh-sach",
+    "tiles:cong-bo": "node server/tiles/phien-ban.mjs cong-bo",
+    "tiles:quay-lai": "node server/tiles/phien-ban.mjs quay-lai",
+    "tiles:don": "node server/tiles/phien-ban.mjs don",
     "mang-sang": "node scripts/mang-sang.mjs"
   },
   "dependencies": {

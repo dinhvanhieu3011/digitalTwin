@@ -10,9 +10,7 @@ import './xem.css';
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'; // bộ nạp tile đã kéo vào gói: không tăng cỡ
-import { LRUCache, DEFAULT_LRU_CACHE } from '3d-tiles-renderer/core';
-import { TilesRenderer } from '3d-tiles-renderer/three';
-import { GLTFExtensionsPlugin } from '3d-tiles-renderer/three/plugins';
+import { KhoLop, moNguon, layJson as getJson, KhongThay as NotFound } from '../lop/index.js';
 import { Stage } from '../scene/stage.js';
 import { U } from '../scene/materials.js';
 import { GIO_MAC_DINH } from '../scene/khong-khi.js';
@@ -20,7 +18,7 @@ import { PROVIDERS, resolveProvider } from '../scene/basemap.js';
 import { createImagery } from '../saban/imagery.js';
 import { makeEllipsoidProjection } from '../saban/proj.js';
 import { calibrateExposure } from '../saban/exposure.js';
-import { sceneFromGoc, sceneFromEcef, enuToEcefMatrix, heightOf, placeGroup } from './frame.js';
+import { sceneFromEcef, enuToEcefMatrix, heightOf, placeGroup } from './frame.js';
 import { makeMats, adoptScene, boDangKyCay, ganMoiTruong, openMask } from './adopt.js';
 import { lapKe, MUC_KENH } from '../scene/ke-kenh.js';
 import { dangKyBo, capNhatVenKenh, doiVenKenh } from '../scene/ven-kenh.js';
@@ -44,8 +42,8 @@ import { chonKhung, KHUNG, kichThuocKhung } from './dashboard/khung.js';
 import { BO_TRI, cheDuoiCanh } from './dashboard/bo-tri.js';
 import { laCham, dongMoiNgan } from './dashboard/ngan.js';
 import { layDuLieu } from './dashboard/du-lieu.js';
+import { canhDaHien, baoCanhDaHien } from './san-sang.js';
 import { moDashboard } from './dashboard/index.jsx';
-import { khoGoi } from './goi.js';
 import { capNhatPho, doiLopPho } from '../scene/anh-duong.js';
 import { moPhanChieu } from '../scene/phan-chieu.js';
 import phong from './phong.pmrem';
@@ -61,9 +59,8 @@ const EDGE_SODO = '#b4ae9f', HILITE = '#ff7a45', MAU_NOI = '#F2A93B';
 const CAO_DO_GOC_CU = 2.1;
 const EDGE_Y = 0.07; // viền lô cao hơn mặt lô (0,15 m) → 0,22 m như trang sửa
 
-const canhNhanh = __CANH_NHANH__;
-const goi = khoGoi(canhNhanh?.packs);
-const TRAN_DEM_BYTE = 0.7 * 2 ** 30; // bộ nhớ đệm chung các lớp (ngoài `lo`)
+/** Bộ dùng lớp (src/lop/): bản đang dùng, gói, bộ nạp tile. Có sau khi đọc meta.json. */
+let kho = null;
 
 const xem = {
   ready: false, error: null, nen: null, duAn: null, rev: null,
@@ -199,22 +196,9 @@ function readParams() {
   return { duAn: q.get('du-an') ?? DU_AN_MAC_DINH, nen: nen === 'so-do' || nen === 've-tinh' ? nen : 've-tinh' };
 }
 
-/** 404 của máy chủ; `loi` = mã trong thân JSON ('chua-dung-tile' | 'thieu-ban-tile') nếu có. */
-class NotFound extends Error { constructor(loi = null) { super('không tìm thấy'); this.loi = loi; } }
-/** GET JSON; 404 → NotFound (kèm mã lỗi của máy chủ). */
-async function getJson(url) {
-  let r;
-  try { r = await fetch(url, { credentials: 'omit' }); } catch { throw new Error('mất kết nối tới máy chủ'); }
-  if (r.status === 404) throw new NotFound(await r.json().then(j => (typeof j?.loi === 'string' ? j.loi : null), () => null));
-  if (!r.ok) throw new Error(`máy chủ trả ${r.status}`);
-  return r.json();
-}
-
-/** Bộ nạp tile: lỗi HTTP ném Error không kèm đường dẫn. */
 // Chỉ nhường chỗ trong hàng tải ở cấp tileset cây, không giữ nhiều slot GLB cùng lúc.
-let releaseDeferred;
 let nenGoc = false, haKenh = false;
-// Khi mất gói nền Sơ đồ, GLB gốc chưa khoét lòng kênh sẽ che nước.
+// Bản tile chưa tối ưu: GLB gốc của nền Sơ đồ chưa khoét lòng kênh, sẽ che nước.
 // Trả cả các ô đã nạp về cao độ cũ, kể cả khi chuyển từ ảnh vệ tinh.
 function dungNenGoc() {
   if (nenGoc) return;
@@ -225,32 +209,11 @@ function dungNenGoc() {
     if (o.material?.name === 'mat_ke_kenh') o.visible = false;
   }));
 }
-const deferred = new Promise(r => { releaseDeferred = r; });
-const FETCH_PLUGIN = () => ({
-  name: 'XEM_FETCH',
-  fetchData: async (url, opts) => {
-    const path = new URL(url, location.href).pathname;
-    const ct = path.endsWith('/cong-trinh/tileset.json');
-    if (path.endsWith('/cay-den/tileset.json')) {
-      await Promise.race([deferred, new Promise(r => setTimeout(r, 900))]);
-    }
-    const options = { ...opts, credentials: 'omit' };
-    const thietBi = /\/(?:qh-)?thiet-bi\/tileset\.json$/.test(path);
-    if (xem.canhNhanh && (thietBi || path.endsWith('.glb'))) {
-      const data = await goi.lay(path, opts?.signal);
-      if (data) return new Response(data, thietBi ? { headers: { 'Content-Type': 'application/json' } } : undefined);
-    }
-    if (path.includes('/mat-phang/') && path.endsWith('.glb')) dungNenGoc();
-    if (ct && xem.canhNhanh) {
-      const res = await fetch(canhNhanh.url, options).catch(() => null);
-      if (res?.ok) return res;
-      xem.canhNhanh = false; // thiếu gói dẫn xuất: dùng lại bản gốc
-    }
-    const r = await fetch(url, { ...options, priority: ct ? 'high' : 'auto' });
-    if (!r.ok) throw new Error(`tile: máy chủ trả ${r.status}`);
-    return r;
-  },
-});
+/** Trước khi tải một tệp của lớp: cây và đèn nhường đường cho nhà xưởng tới khung hình đầu (tối đa 0,9 s). */
+async function truocKhiTai(ten) {
+  if (ten === 'cay-den/tileset.json') await Promise.race([canhDaHien, new Promise(r => setTimeout(r, 900))]);
+  if (!kho.nguon.toiUu && ten?.startsWith('mat-phang/') && ten.endsWith('.glb')) dungNenGoc();
+}
 
 // ---------------- nạp ----------------
 const mats = makeMats();
@@ -263,10 +226,7 @@ let homePts = [];
 const pending = { building: false };
 
 function makeTiles(lop, { metadata = true } = {}) {
-  const t = new TilesRenderer(`${base}/${lop}/tileset.json`);
-  // Một ô công trình có thể rộng hơn cả màn hình khi đến gần. Three.js
-  // kiểm tra thêm từng mesh trong ô cho cả lượt vẽ màu và lượt vẽ bóng.
-  t.autoDisableRendererCulling = false;
+  const t = kho.tao(lop, { metadata });
   // Giải mã thêm vài GLB nhỏ cùng gói trong RAM mỗi lượt ở toàn cảnh đầu.
   // Các lớp dùng chung hàng giải mã, trả lại mức 10 trước khi xem chi tiết.
   if (lop === 'tat-ca' && xem.canhNhanh) {
@@ -277,23 +237,6 @@ function makeTiles(lop, { metadata = true } = {}) {
     };
     t.addEventListener('tiles-load-end', restore);
   }
-  t.registerPlugin(FETCH_PLUGIN());
-  // autoDispose: false — không có DRACO/KTX2 (bản 0.5.4 gọi dispose() trên loader null khi gỡ plugin)
-  t.registerPlugin(new GLTFExtensionsPlugin({ meshoptDecoder: MeshoptDecoder, metadata, rtc: false, autoDispose: false }));
-  t.errorTarget = 1;
-  // Bộ nhớ đệm LRU: mặc định MỘT cái dùng chung mọi lớp, trần 0,4 GB; v43 (17 công trình lấp lô) dùng ~445 MB → vượt, lớp `lo` (nạp cuối)
-  // bị từ chối ("stats.refused") → mất viền + chọn lô, không báo lỗi. Nên: các lớp khác dùng bộ nhớ chung nâng lên 0,7 GB (đang dùng ~445 MB
-  // của 0,7 GB); riêng `lo` (~0,3 MB) có bộ nhớ đệm RIÊNG nên không bao giờ bị lớp khác chiếm chỗ.
-  if (lop === 'lo') {
-    t.lruCache = new LRUCache();
-    t.lruCache.unloadPriorityCallback = DEFAULT_LRU_CACHE.unloadPriorityCallback;
-  } else {
-    t.lruCache.maxBytesSize = TRAN_DEM_BYTE;
-  }
-  t.setCamera(stage.camera);
-  t.setResolutionFromRenderer(stage.camera, stage.renderer);
-  placeGroup(t.group, groupMatrix);
-  t.group.name = `_3dtiles-${lop}`;
   t.addEventListener('tile-visibility-change', ({ scene }) => {
     if (scene.getObjectByProperty('castShadow', true)) stage.sun.shadow.needsUpdate = true;
     if (lop === 'tat-ca' && scene.getObjectByProperty('isInstancedMesh', true)) doiLopPho();
@@ -385,7 +328,7 @@ function onTileset(tileset, url) {
     const diff = Math.max(...tr.map((v, i) => Math.abs(v - want[i]) / (i >= 12 && i < 15 ? 1e3 : 1)));
     xem.frameCheck = { lop, maxDiff: diff, ok: diff < 1e-6 };
     if (diff >= 1e-6) {
-      groupMatrix = sceneFromEcef(tr);
+      groupMatrix = kho.maTran = sceneFromEcef(tr);
       xem.frame = groupMatrix.toArray();
       for (const t of Object.values(xem.tiles)) if (t) placeGroup(t.group, groupMatrix);
     }
@@ -457,6 +400,7 @@ function apDungCheDoNhin() {
   const cd = t.cheDoNhin;
   const khoa = JSON.stringify([cd, t.lopNgam, t.quyHoach]);
   if (khoa === cheDoDaAp) return;
+  const doi = cheDoDaAp !== null;
   cheDoDaAp = khoa;
   const k = cauHinhCanh(cd);
   ngam.dongBo(t, meta.haTang);
@@ -466,6 +410,7 @@ function apDungCheDoNhin() {
   ngam.apDungMatDat(k.matDatMo, k.hienNha, k.hienCay);
   stage.setBong(k.bong);
   stage.sun.shadow.needsUpdate = true;
+  if (doi) stage.giuKhungCu(); // đổi chế độ làm đổi shader của cả cảnh: giữ khung cũ tới khi biên dịch xong, trang không đứng
   // lớp của đối tượng hạ tầng đang chọn vừa bị gỡ → bỏ chọn nó (theo doiTuongChon của cầu nối, không đụng lô đang chọn)
   if (phaiBoChon(cauNoi.get().doiTuongChon, ngam.lopDangCo())) boChonDoiTuong();
 }
@@ -485,7 +430,7 @@ function afterFirstFrame() {
   if (afterDone || !meta) return;
   afterDone = true;
   if (!xem.error) $('status').hidden = true;
-  releaseDeferred();
+  baoCanhDaHien();
   if (!xem.tiles.lo && layerOk('lo')) { xem.tiles.lo = makeTiles('lo'); apDungLop(); }
 }
 
@@ -527,6 +472,7 @@ function failLoad(e) {
   if (xem.error) return;
   const nf = e instanceof NotFound;
   xem.error = nf ? (e.loi ?? 'khong-thay') : (e?.message || 'lỗi');
+  baoCanhDaHien(); // không còn cảnh để chờ: bảng điều khiển hiện đủ biểu đồ
   showStatus(nf ? (LOI_MAY_CHU[e.loi] ?? 'Không tìm thấy dự án.') : `Không tải được cảnh 3D: ${e?.message || 'lỗi không rõ'}`, { error: true });
 }
 
@@ -1111,6 +1057,7 @@ function boChonDoiTuong() {
   cauNoi.set({ doiTuongChon: null });
 }
 function pick(clientX, clientY) {
+  if (!taiSanXong) { napTaiSan().then(() => pick(clientX, clientY)); return; } // danh mục chưa về: chờ rồi mới chọn
   const ray = stage._ray(clientX, clientY);
   if (cauNoi.get().ngap) return dieuKhienNgap?.cham(ray.ray);
   // chế độ có lớp ngầm: tia xét lớp ngầm TRƯỚC mặt đất (mặt đất mờ không che ống)
@@ -1237,19 +1184,11 @@ function tick(dt) {
   stage.camera.updateMatrixWorld();
   // SSE = sai số (m) × chiều cao (px) / (2 tan(fov/2) × distance).
   // Khớp pixel vật lý với CSS: cùng vùng tải chi tiết trên Retina và màn thường.
-  // Lớp ngầm, ranh lô, bộ dữ liệu cũ giữ nguyên ngưỡng 1 px.
+  // Lớp ngầm, ranh lô, bộ dữ liệu cũ giữ nguyên ngưỡng 1 px. Chế độ ẩn nhà (Ngầm): chi tiết công trình không hiện nên gần như không tải.
   const tatCa = xem.tiles['tat-ca'];
   if (tatCa) tatCa.errorTarget = xem.canhNhanh
-    ? stage.renderer.getPixelRatio() * Math.max(1.4, Math.min(3.6, host.clientHeight / 360)) : 1;
-  for (const t of Object.values(xem.tiles)) {
-    if (!t) continue;
-    if (!t.hasCamera(stage.camera)) { // stage.setTopDown đổi camera: bộ nạp chỉ tính theo camera đang vẽ
-      for (const c of [...t.cameras]) t.deleteCamera(c);
-      t.setCamera(stage.camera);
-    }
-    t.setResolutionFromRenderer(stage.camera, stage.renderer);
-    t.update();
-  }
+    ? stage.renderer.getPixelRatio() * Math.max(1.4, Math.min(3.6, host.clientHeight / 360)) * (nhaTheoCheDo ? 1 : 8) : 1;
+  kho.capNhat();
   capNhatTru(stage);
   capNhatBoVia(stage);
   capNhatVenKenh(stage, haKenh && cayTheoCheDo && ngam?.matDatMo === 1);
@@ -1354,14 +1293,23 @@ async function bamNhan(n) {
 }
 xem.nhan = { ds: () => lopNhan?.soHien() ?? 0, tat: () => !lopHieuLuc().nhan };
 
-// tai-san/danh-muc.json (hồ sơ tài sản): bản dựng cũ không có / hỏng → im lặng, taiSan giữ null, bấm cảnh như cũ
-async function napTaiSan() {
-  let dm;
-  try { dm = await getJson(`${base}/tai-san/danh-muc.json`); } catch { return; }
-  if (!dm || typeof dm !== 'object' || !Array.isArray(dm.taiSan)) return;
-  khoTaiSan = taoKhoTaiSan(dm, { layChiTiet: b => getJson(`${base}/tai-san/chi-tiet-${encodeURIComponent(b)}.json`) });
-  xem.taiSan = khoTaiSan;
-  cauNoi.set({ taiSan: { homNay: khoTaiSan.homNay, soMuc: khoTaiSan.ds.length } });
+// tai-san/danh-muc.json (hồ sơ tài sản, 3,9 MB): tải sau khi cảnh đã hiện để không tranh với màn đầu; cần sớm hơn (mở màn Tài sản, bấm vào
+// cảnh) thì tải ngay. Bản dựng cũ không có / hỏng → im lặng, taiSan giữ null, bấm cảnh như cũ.
+let dangNapTaiSan = null, taiSanXong = false;
+function napTaiSan() {
+  return (dangNapTaiSan ??= getJson(`${base}/tai-san/danh-muc.json`).then(dm => {
+    if (!dm || typeof dm !== 'object' || !Array.isArray(dm.taiSan)) return;
+    khoTaiSan = taoKhoTaiSan(dm, { layChiTiet: b => getJson(`${base}/tai-san/chi-tiet-${encodeURIComponent(b)}.json`) });
+    xem.taiSan = khoTaiSan;
+    cauNoi.set({ taiSan: { homNay: khoTaiSan.homNay, soMuc: khoTaiSan.ds.length } });
+  }).catch(() => {}).finally(() => { taiSanXong = true; }));
+}
+function henNapTaiSan() {
+  if (!meta.taiSan) { taiSanXong = true; return; }
+  const canNgay = () => { if (cauNoi.get().phanHe === 'tai-san') napTaiSan(); };
+  cauNoi.subscribe(canNgay);
+  canNgay();
+  canhDaHien.then(() => (window.requestIdleCallback ?? (f => setTimeout(f, 600)))(napTaiSan, { timeout: 3000 }));
 }
 
 // Lớp lô bị bộ nhớ đệm từ chối (stats.refused > 0) mà chưa có lô nào nạp: cảnh báo một lần, nêu nguyên nhân (không toast)
@@ -1373,13 +1321,21 @@ function canhBaoLoTuChoi() {
   console.warn(`lớp lô: ${t.stats.refused} ô bị bộ nhớ đệm LRU từ chối (đầy ${Math.round(t.lruCache.cachedBytes / 2 ** 20)} MB / ${Math.round(t.lruCache.maxBytesSize / 2 ** 20)} MB) — không có viền / chọn lô; nâng maxBytesSize hoặc giảm dung lượng tile`);
 }
 
+/** Có ít nhất một nhà vẽ được ngay ở khung này (đã hiện và shader đã biên dịch xong). */
+function coNhaDeVe() {
+  if (!pending.building) return false;
+  let co = false;
+  xem.tiles['tat-ca']?.group.traverseVisible(o => { if (!co && o.isMesh && o.layers.mask && laNha(o)) co = true; });
+  return co;
+}
+
 function onFrame(dt) {
   xem.soKhung++;
   dieuKhienNgap?.chieu();
   if (stage) capNhatPho(stage, U.uNight.value);
   imagery?.update();
   canhBaoLoTuChoi();
-  if (pending.building && xem.firstBuildingFrame == null) {
+  if (xem.firstBuildingFrame == null && coNhaDeVe()) {
     xem.firstBuildingFrame = performance.now();
     pending.building = false;
     afterFirstFrame();
@@ -1402,19 +1358,19 @@ async function load() {
   if (!ID_RE.test(p.duAn) || p.duAn === 'k') { failLoad(new Error('sai mã dự án (?du-an=…)')); return; }
   xem.duAn = p.duAn;
   cauNoi.set({ coTrinhDien: p.duAn === DU_AN_MAC_DINH });
-  base = `/3d/${encodeURIComponent(p.duAn)}`;
   const environment = moPhanChieu(phong).catch(() => null);
   try {
-    meta = await getJson(`${base}/meta.json`);
-    if (!meta?.goc || !meta?.vung || !Number.isInteger(meta.rev)) throw new Error('meta.json thiếu goc/vung/rev');
+    kho = new KhoLop(await moNguon({ duAn: p.duAn }));
   } catch (e) {
     failLoad(e);
     return;
   }
+  ({ meta, goc: base } = kho.nguon);
+  xem.kho = kho;
+  xem.tiles = kho.tiles;
   xem.rev = meta.rev;
-  xem.canhNhanh = !!canhNhanh && p.duAn === DU_AN_MAC_DINH &&
-    canhNhanh.rev === meta.rev && canhNhanh.ngayDung === meta.ngayDung;
-  if (xem.canhNhanh) goi.nap('cong-trinh');
+  xem.canhNhanh = kho.nguon.toiUu;
+  kho.nguon.goi.nap('cong-trinh');
 
   openMask();
   stage = new Stage(host, { onFrame, environment: await environment });
@@ -1423,11 +1379,18 @@ async function load() {
   datVungCanh();
   ganMoiTruong(mats, stage.scene.environment); // nước phản chiếu trời (môi trường cảnh yếu để bóng rõ)
   stage.tick = tick;
+  // Ảnh chờ còn che kín thì chưa vẽ: để dành CPU cho việc giải mã ô. Ảnh vệ tinh vẫn được gọi tải.
+  stage.chuaCanVe = () => {
+    if (xem.firstBuildingFrame != null || (coNhaDeVe() && stage.sanBong) || $('status').hidden) return false;
+    imagery?.update();
+    return true;
+  };
   xem.stage = stage;
-  if (xem.canhNhanh && canhNhanh.caoDo) {
+  if (meta.banDo?.caoDo) {
     chieuLL ??= makeEllipsoidProjection(meta.goc.lat,meta.goc.lon);
-    cauNoi.set({caoDoUrl:canhNhanh.caoDo, caoDoLL:chieuLL.toLL, ngapUrl:canhNhanh.ngap});
+    cauNoi.set({caoDoUrl:`${base}/${meta.banDo.caoDo}`, caoDoLL:chieuLL.toLL, ngapUrl:meta.banDo.ngap ? `${base}/${meta.banDo.ngap}` : null});
   }
+  kho.gan({ canh: stage.scene, camera: () => stage.camera, renderer: stage.renderer, truocKhiTai, bienDich: vat => stage.bienDichTruoc(vat) });
   imagery = createImagery(stage);
   imagery.onError = () => onNenError();
   xem.imagery = imagery;
@@ -1459,7 +1422,7 @@ async function load() {
   };
   xem.canPhoiSang().catch(() => console.warn('Không đo được ánh sáng, dùng độ phơi sáng mặc định.'));
 
-  groupMatrix = sceneFromGoc(meta.goc, heightOf(meta.caoDo));
+  groupMatrix = kho.maTran;
   xem.frame = groupMatrix.toArray();
   lo3d = taoLo3d({ scene: stage.scene });
   xem.lo3d = lo3d;
@@ -1486,6 +1449,10 @@ async function load() {
   if (meta.haTang && typeof meta.haTang === 'object') cauNoi.set({ haTang: meta.haTang });
   setNen(xem.nen === 'so-do' && !layerOk('mat-phang') ? 've-tinh' : xem.nen);
   bindPicking();
+  // Nền đất, trời, ảnh vệ tinh: biên dịch shader từ bây giờ, lúc trang còn đang chờ mạng
+  stage.dangNap = () => (xem.tiles['tat-ca']?.loadProgress ?? 1) < 1;
+  stage.bienDichTruoc(stage.scene);
+  imagery.group.addEventListener('childadded', ({ child }) => stage.bienDichTruoc(child));
   // Nhường quyền điều khiển ngay khi người xem tương tác, kể cả khi tile chưa về.
   $('status-msg').textContent = 'Đang tải mô hình khu công nghiệp…';
   const cover = new AbortController();
@@ -1500,7 +1467,7 @@ async function load() {
   xem.ready = true;
   napHienTrangLo();
   napNhan(); // không chờ: nhãn hiện khi nhan.json về
-  napTaiSan();
+  henNapTaiSan();
   dashboardSanSang = true; // React dựng SAU stage + lệnh nạp tat-ca: không chặn khung hình đầu
   apDungCheDo();
   // Ở màn hình dọc, mức chi tiết xa nhất có thể chưa có nhà xưởng.

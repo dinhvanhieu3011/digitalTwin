@@ -11,6 +11,13 @@ import { tiLeDiemAnh, BONG_MEM, khoangSuong, khungBong, MAU_NEN_NGOAI_SO_DO, NAN
 const lerp = (a, b, t) => a + (b - a) * t;
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+/** Lâu nhất giữ khung cũ để chờ biên dịch shader (ms), xem giuKhungCu. */
+const CHO_SHADER = 6000;
+/** Trong lúc ô đang nạp dồn dập, bản đồ bóng chỉ vẽ lại tối đa mỗi quãng này (ms): mỗi lần vẽ lại tốn gần bằng một khung hình. */
+const CACH_BONG = 250;
+/** Mặt đổ bóng ứng với mặt vẽ, như WebGLShadowMap của three.js. */
+const MAT_BONG = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
+
 export class Stage {
   constructor(host, { onFrame, environment } = {}) {
     this.host = host;
@@ -49,6 +56,20 @@ export class Stage {
     this.controls.minDistance = 25;
     this.controls.screenSpacePanning = false;
     this.controls.zoomToCursor = true;
+    this._dangKeo = false;
+    this._hangDich = new Set();
+    this._choHien = [];
+    this._giuTu = this._giu = null;
+    this._mauBong = new Map(); // kiểu đổ bóng → vật liệu mẫu, xem _vatBong
+    this._choBong = [];
+    this._bongLuc = -Infinity;
+    this._bongHen = false;
+    /** Trả true khi ô đang nạp dồn dập: giãn nhịp vẽ lại bóng. */
+    this.dangNap = null;
+    /** Trả true thì chưa vẽ khung này (ảnh chờ còn che kín cảnh). */
+    this.chuaCanVe = null;
+    this.controls.addEventListener('start', () => { this._dangKeo = true; });
+    this.controls.addEventListener('end', () => { this._dangKeo = false; });
 
     // ánh sáng
     this.hemi = new THREE.HemisphereLight(0xdbe9ff, 0x8a7d66, 1.0);
@@ -515,6 +536,90 @@ export class Stage {
   }
   get dangTamDung() { return !!this._tamDung; }
 
+  // ---------------- biên dịch shader không chặn trang ----------------
+  // Để tới lúc vẽ mới biên dịch thì three.js chờ trình điều khiển đồ hoạ và cả trang đứng hình (0,9–1,7 s ở lần mở đầu và khi đổi chế độ
+  // nhìn). Trình duyệt không có KHR_parallel_shader_compile: chương trình luôn được coi là sẵn sàng, mọi thứ chạy như bình thường.
+  /**
+   * Vật vừa nạp: bắt đầu biên dịch ngay; mesh nào chưa có shader thì tạm ẩn (bằng layers, không đụng `visible` của trang) và hiện khi xong.
+   * Phần còn lại của cảnh vẽ bình thường. Các lời gọi trong cùng khung hình gộp làm một.
+   */
+  bienDichTruoc(vat) { this._hangDich.add(vat); }
+  /** Đổi chế độ nhìn làm đổi shader của cả cảnh: giữ khung hình cũ tới khi xong, tối đa CHO_SHADER ms; người xem kéo cảnh thì thôi giữ. */
+  giuKhungCu() { this._giuTu = performance.now(); this._giu = null; }
+  /** Còn shader đang chờ biên dịch. */
+  get dangDichShader() { return this._hangDich.size > 0 || this._choHien.length > 0 || this._giuTu != null; }
+
+  /**
+   * Vật liệu có mọi chương trình đã biên dịch xong (hỏi trạng thái, không chờ). Xong thì đọc luôn danh sách uniform: để tới lần vẽ đầu mới đọc
+   * thì trang phải chờ card đồ hoạ làm hết việc đang xếp hàng (0,2–0,4 s).
+   */
+  _sanShader(m) {
+    const ds = this.renderer.properties.get(m).programs;
+    if (!ds) return true;
+    for (const p of ds.values()) if (!p.isReady()) return false;
+    for (const p of ds.values()) p.getUniforms();
+    return true;
+  }
+  _dich(duyet) {
+    // traverseVisible rỗng: đèn đã lấy từ this.scene, không đếm hai lần
+    const r = this.renderer, dich = f => [...r.compile({ traverse: f, traverseVisible() {} }, this.camera, this.scene)].filter(m => !this._sanShader(m));
+    const cho = dich(duyet), bong = [];
+    if (this.sun.castShadow) duyet(o => { const b = this._vatBong(o); if (b) bong.push(b); });
+    if (bong.length) {
+      // Chương trình của lượt đổ bóng: three.js vẽ nó vào một đích riêng, cảnh không sương. Đặt đúng như vậy để chương trình trùng nhau.
+      const suong = this.scene.fog, rt = r.getRenderTarget();
+      this.scene.fog = null;
+      r.setRenderTarget(this._rtBong ??= new THREE.WebGLRenderTarget(1, 1));
+      try { this._choBong.push(...dich(f => bong.forEach(f))); } finally { this.scene.fog = suong; r.setRenderTarget(rt); }
+    }
+    return cho;
+  }
+  /** Bản của mesh `o` mang vật liệu đổ bóng, chọn như WebGLShadowMap.getDepthMaterial. */
+  _vatBong(o) {
+    const m = o.material;
+    if (!o.isMesh || !o.castShadow || !m || Array.isArray(m)) return null;
+    let v = o.customDepthMaterial;
+    if (!v) {
+      const side = m.shadowSide ?? MAT_BONG[m.side], k = [side, !!m.map, !!m.alphaMap, m.alphaTest > 0].join();
+      v = this._mauBong.get(k);
+      if (!v) { v = new THREE.MeshDepthMaterial({ side, map: m.map, alphaMap: m.alphaMap, alphaTest: m.alphaTest }); this._mauBong.set(k, v); }
+    }
+    return Object.create(o, { material: { value: v } });
+  }
+  /** Shader đổ bóng đã sẵn sàng. */
+  get sanBong() { return !this._choBong.length && !this._hangDich.size; }
+  /** Hoãn vẽ lại bóng khi shader của nó chưa xong, hoặc khi vừa vẽ mà ô vẫn đang nạp dồn dập. */
+  _henBong(now) {
+    const s = this.sun.shadow;
+    if (s.needsUpdate) this._bongHen = true;
+    s.needsUpdate = this._bongHen && !this._choBong.length && (now - this._bongLuc >= CACH_BONG || !this.dangNap?.());
+    if (s.needsUpdate) { this._bongHen = false; this._bongLuc = now; }
+  }
+  /** Gọi mỗi khung, trước khi vẽ. → true: giữ khung cũ. */
+  _lamShader(now) {
+    if (this._hangDich.size) {
+      const ds = [...this._hangDich];
+      this._hangDich.clear();
+      const cho = new Set(this._dich(f => { for (const v of ds) v.traverse(f); }));
+      if (cho.size) for (const v of ds) v.traverse(o => {
+        const m = [].concat(o.material ?? []).filter(x => cho.has(x));
+        if (m.length && o.layers.mask) { this._choHien.push({ o, m, mask: o.layers.mask }); o.layers.mask = 0; }
+      });
+    }
+    if (this._choHien.length) {
+      const xong = new Map(), san = m => { if (!xong.has(m)) xong.set(m, this._sanShader(m)); return xong.get(m); };
+      const con = this._choHien.filter(c => { if (!c.m.every(san)) return true; c.o.layers.mask = c.mask; return false; });
+      if (con.length < this._choHien.length) this.sun.shadow.needsUpdate = true;
+      this._choHien = con;
+    }
+    if (this._choBong.length) this._choBong = this._choBong.filter(m => !this._sanShader(m));
+    if (this._giuTu == null) return false;
+    this._giu = this._giu ? this._giu.filter(m => !this._sanShader(m)) : this._dich(f => this.scene.traverseVisible(f));
+    if (this._giu.length && now - this._giuTu < CHO_SHADER && !this._dangKeo && !this._fly) return true;
+    this._giuTu = this._giu = null;
+    return false;
+  }
+
   /** Việc riêng mỗi khung hình của lớp con (trước khi vẽ). */
   tick(dt) {} // eslint-disable-line no-unused-vars
 
@@ -530,6 +635,9 @@ export class Stage {
     this._datSuong();
     if (this.rain.visible) this._stepRain(dt);
     this.tick(dt);
+    const giu = this._lamShader(now);
+    if (this.chuaCanVe?.() || giu) return;
+    this._henBong(now);
     this.renderer.render(this.scene, this.camera);
     if (this.onFrame) this.onFrame(dt);
   }

@@ -69,7 +69,7 @@ try {
   const ready = await page.evaluate(() => {
     const r = performance.getEntriesByType('resource');
     return { fast: window.xem.canhNhanh, packed: r.filter(t => t.name.endsWith('.tiles') && t.decodedBodySize > 0).length,
-      images: r.filter(t => /ct-.*\.(png|jpg)$/.test(t.name)).length };
+      images: r.filter(t => /cong-trinh\/anh-.*\.(png|jpg)$/.test(t.name)).length };
   });
   if (ready.fast) {
     assert.ok(ready.packed > 0, 'Các gói toàn cảnh được tải');
@@ -84,7 +84,7 @@ try {
   await measure('factory');
   if (ready.fast) {
     assert.ok(await page.evaluate(() => performance.getEntriesByType('resource')
-      .some(t => /ct-.*\.(png|jpg)$/.test(t.name))), 'Đến gần nhà xưởng mới tải ảnh vật liệu');
+      .some(t => /cong-trinh\/anh-.*\.(png|jpg)$/.test(t.name))), 'Đến gần nhà xưởng mới tải ảnh vật liệu');
   }
   const back = await page.evaluate(() => window.xem.stage.camera.position.toArray());
   await page.getByRole('button', { name: 'Tiện ích' }).click(); 

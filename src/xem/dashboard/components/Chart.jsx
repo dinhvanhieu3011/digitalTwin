@@ -1,12 +1,14 @@
 import { useEffect, useRef } from 'react';
-import * as echarts from 'echarts/core';
-import { BarChart, PieChart, LineChart, CustomChart } from 'echarts/charts';
-import { GridComponent, TooltipComponent, MarkLineComponent } from 'echarts/components';
-import { CanvasRenderer } from 'echarts/renderers';
+import { canhDaHien } from '../../san-sang.js';
 
-echarts.use([BarChart, PieChart, LineChart, CustomChart, GridComponent, TooltipComponent, MarkLineComponent, CanvasRenderer]);
+// Mỗi biểu đồ dựng ở một nhịp riêng: dồn chung một lượt thì trang đứng 0,1–0,25 s.
+let hang = Promise.resolve();
+const toiLuot = () => (hang = hang.then(() => new Promise(r => setTimeout(r, 30))));
 
-/** Biểu đồ ECharts (canvas). `init` một lần, `setOption(option, true)` khi option đổi, resize theo khung, dispose khi gỡ. */
+/**
+ * Biểu đồ ECharts (canvas). `init` một lần, `setOption(option, true)` khi option đổi, resize theo khung, dispose khi gỡ. Thư viện và lần vẽ
+ * đầu chờ cảnh 3D hiện xong: dựng các biểu đồ tốn khoảng 0,25 s CPU ngay lúc cảnh đang cần nhất. Khung biểu đồ giữ chỗ sẵn nên không xô lệch.
+ */
 export default function Chart({ option, style, className = '' }) {
   const ref = useRef(null);
   const chart = useRef(null);
@@ -14,15 +16,19 @@ export default function Chart({ option, style, className = '' }) {
   opt.current = option;
 
   useEffect(() => {
-    const el = ref.current;
-    const c = echarts.init(el, null, { renderer: 'canvas' });
-    chart.current = c;
-    if (opt.current) c.setOption(opt.current, true);
-    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => c.resize()) : null;
-    ro?.observe(el);
+    let bo = false, ro = null;
+    canhDaHien.then(() => import('../bieu-do.js')).then(m => toiLuot().then(() => m)).then(({ init }) => {
+      if (bo) return;
+      const c = init(ref.current, null, { renderer: 'canvas' });
+      chart.current = c;
+      if (opt.current) c.setOption(opt.current, true);
+      ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => c.resize()) : null;
+      ro?.observe(ref.current);
+    }).catch(() => {}); // mất mạng giữa chừng: phần còn lại của bảng điều khiển vẫn dùng được
     return () => {
+      bo = true;
       ro?.disconnect();
-      c.dispose();
+      chart.current?.dispose();
       chart.current = null;
     };
   }, []);

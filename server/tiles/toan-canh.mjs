@@ -1,5 +1,5 @@
-// Dẫn xuất từ GLB công trình đã xuất bản, kể cả khi máy trình diễn không có IFC.
-// Tất cả kết quả nằm trong dist/assets. Không sửa dữ liệu dự án, không thay đổi URL /3d.
+// Sản phẩm dẫn xuất từ ô đã dựng (không cần IFC): mức nhìn xa của công trình, kè, bản đồ cao độ, ngập, chi tiết thiết bị, gói tải một lượt.
+// Chạy trong dây chuyền toi-uu.mjs trên một thư mục phiên bản mới, không bao giờ trên bản đã công bố.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -13,6 +13,7 @@ import { truBim } from './tru-bim.mjs';
 import { duLieuVenKe } from './ven-kenh.mjs';
 import { banDoCaoDo } from './cao-do.mjs';
 import { matNgap } from './mat-ngap.mjs';
+import { lopKhop } from './cong-thuc.mjs';
 import { chinhCho } from '../../src/scene/tong-mau.js';
 import { laTenNha, laVatLieuNha } from '../../src/xem/nha.js';
 
@@ -191,8 +192,7 @@ export async function taoMucGiua(glb, root) {
   return buf;
 }
 
-// Một lượt tải cho các GLB nhỏ trong cùng lớp. Không đóng gói lá chi tiết
-// hay lớp ngầm. Header: u32 LE độ dài JSON, [[tên, số byte], ...], rồi nối các GLB.
+// Một lượt tải cho nhiều tệp nhỏ. Header: u32 LE độ dài JSON, [[tên, số byte], ...], rồi nối các tệp. Tên = '<lớp>/<tệp>'.
 export function dongGoi(files) {
   const header = Buffer.from(JSON.stringify(files.map(([name, buf]) => [name, buf.length])));
   const size = Buffer.alloc(4);
@@ -200,91 +200,106 @@ export function dongGoi(files) {
   return Buffer.concat([size, header, ...files.map(([, buf]) => buf)]);
 }
 
-export async function chuanBiCanh(dataRoot, assets) {
-  const dir = path.resolve(dataRoot, 'tiles', 'songkhoai');
-  try {
-    const read = async file => JSON.parse(await fs.readFile(file, 'utf8'));
-    const { rev } = await read(path.join(dir, 'hien-hanh.json'));
-    if (!Number.isSafeInteger(rev) || rev < 0) return null;
-    const version = path.join(dir, 'v' + rev);
-    const meta = await read(path.join(version, 'meta.json'));
-    if (!meta.layers?.['cong-trinh'] || !meta.ngayDung) return null;
-    const site = path.join(version, 'cong-trinh');
-    const tileset = await read(path.join(site, 'tileset.json'));
-    const io = await getIO();
-    const pho = rev === 53 && meta.layers['duong-nuoc'] ? taoPho() : null;
-    const trenDuong = pho ? await matDuongDaDung(path.join(version, 'duong-nuoc'), pho) : null;
-    const written = new Set();
-    async function ghi(data, ext) {
-      const hash = createHash('sha256').update(data).digest('hex').slice(0, 24);
-      const name = 'ct-' + hash + '.' + ext;
-      if (!written.has(name)) {
-        await fs.writeFile(path.join(assets, name), data);
-        written.add(name);
-      }
-      return '/assets/' + name;
-    }
-    const overview = [];
-    async function visit(tile) {
-      if (tile.children?.length) {
-        for (const child of tile.children) await visit(child);
-        // Dùng mức giữa cho toàn cảnh, bỏ hộp trắng của bản dựng cũ.
-        delete tile.content;
-        return;
-      }
-      const uri = tile.content?.uri;
-      if (!/^t-[0-9-]+\.glb$/.test(uri) || tile.geometricError !== 0) throw new Error('Cấu trúc lá khác dự kiến');
-      const src = await fs.readFile(path.join(site, uri));
-      const bytes = rev === 53 ? canXuongMau(src) : src;
-      const root = (await io.readBinary(bytes)).getRoot();
-      const mid = await taoMucGiua(bytes, root);
-      const boCay = trenDuong ? cayTrenDuong(root, trenDuong) : undefined;
-      tile.content.uri = await ghi(await tachAnh(bytes, ghi, boCay), 'glb');
-      if (!mid || mid.length >= bytes.length) return;
-      tile.children = [{ boundingVolume: tile.boundingVolume, geometricError: 0, content: tile.content }];
-      tile.content = { uri: await ghi(mid, 'glb') };
-      tile.geometricError = 1.8;
-      tile.refine = 'REPLACE';
-      overview.push([path.basename(tile.content.uri), mid]);
-    }
-    await visit(tileset.root);
-    const url = await ghi(Buffer.from(JSON.stringify(tileset)), 'json');
-    const packs = { 'cong-trinh': await ghi(dongGoi(overview), 'tiles') };
-    const layers = new Map();
-    for (const layer of ['duong-nuoc', 'cay-den', 'lo', 'mat-phang', 'thiet-bi', 'qh-thiet-bi']) {
-      const info = meta.layers[layer];
-      if (!info || info.bytes > 2_000_000 || info.files > 160) continue;
-      const folder = path.join(version, layer);
-      const names = (await fs.readdir(folder, { withFileTypes: true }))
-        .filter(f => f.isFile() && /^t-[0-9-]+\.glb$/.test(f.name)).map(f => f.name).sort();
-      if (!names.length || names.length !== info.files) continue;
-      const files = await Promise.all(names.map(async name => [name, await fs.readFile(path.join(folder, name))]));
-      layers.set(layer, files);
-    }
-    let caoDo, ngap;
-    if (pho) {
-      const {taiSan}=await read(path.join(version,'tai-san','danh-muc.json')).catch(()=>({taiSan:[]}));
-      let nuoc;
-      try { nuoc = await canPho(pho,layers,taiSan); }
-      catch (e) { console.warn('Dùng mặt nước và trụ của GLB gốc:',e.message); }
-      if (nuoc) try {
-        const chiTiet = await read(path.join(version,'tai-san','chi-tiet-thoat-mua.json')).catch(()=>({}));
-        const {nhan} = await read(path.join(version,'nhan.json')).catch(()=>({}));
-        const data = await banDoCaoDo({meta, mepDuong:pho.mepDuong, nuoc, files:layers.get('lo'),
-          io, docBang, taiSan, chiTiet, nhan});
-        if (data) {
-          caoDo = await ghi(Buffer.from(JSON.stringify(data)), 'json');
-          try { ngap = await ghi(Buffer.from(JSON.stringify(matNgap(data))), 'json'); }
-          catch (e) { console.warn('Bỏ qua lớp ngập 3D:', e.message); }
-        }
-      } catch (e) { console.warn('Bỏ qua bản đồ cao độ:', e.message); }
-      try { await truBim(version,meta.caoDoGoc,layers,taiSan,ghi); }
-      catch (e) { console.warn('Giữ hình thiết bị của GLB gốc:',e.message); }
-    }
-    for (const [layer,files] of layers) packs[layer] = await ghi(dongGoi(files), 'tiles');
-    return { rev, ngayDung: meta.ngayDung, url, packs, caoDo, ngap };
-  } catch (e) {
-    if (e.code !== 'ENOENT') console.warn('Dùng tileset công trình gốc:', e.message);
+/** Ô thô của bộ dựng (t-0-1….glb), không gồm tệp do các bước sau thêm. */
+const O_THO = /^t-[0-9-]+\.glb$/;
+const TEN_DAN_XUAT = { pho: 'bờ kè, trụ và mặt nước', caoDo: 'bản đồ Cao độ', ngap: 'Ngập 3D', chiTietThietBi: 'chi tiết trụ cứu hoả, cột điện' };
+
+/**
+ * Bước ③ (spec 2026-12-22 mục 6): sửa tại chỗ thư mục phiên bản `ban` — mức nhìn xa của công trình, ảnh dùng chung, kè và mặt nước, chi tiết
+ * thiết bị — rồi ghi `goi/` (gói tải một lượt, bản đồ cao độ, ngập). Không phụ thuộc số phiên bản; một sản phẩm hỏng thì các phần khác
+ * vẫn làm tiếp và tên của nó nằm trong `hong`.
+ * → { goi: { [lớp]: đường dẫn }, banDo: { caoDo?, ngap? }, hong: [{ ma, ten, loi }] }
+ */
+export async function lamDanXuat(ban, { danXuat, goi: lopGoi }) {
+  const docJson = async f => JSON.parse(await fs.readFile(path.join(ban, f), 'utf8'));
+  const ghi = async (f, data) => { await fs.mkdir(path.dirname(path.join(ban, f)), { recursive: true }); await fs.writeFile(path.join(ban, f), data); return f; };
+  const meta = await docJson('meta.json'), co = l => !!meta.layers?.[l];
+  const io = await getIO(), hong = [];
+  const thu = async (ma, lam) => {
+    if (!danXuat[ma]) return null;
+    try {
+      const kq = await lam();
+      if (kq) return kq;
+      hong.push({ ma, ten: TEN_DAN_XUAT[ma], loi: 'bản dựng thiếu dữ liệu cho phần này' });
+    } catch (e) { hong.push({ ma, ten: TEN_DAN_XUAT[ma], loi: e.message }); }
     return null;
+  };
+
+  const pho = danXuat.pho && co('duong-nuoc') ? taoPho() : null;
+  const trenDuong = pho ? await matDuongDaDung(path.join(ban, 'duong-nuoc'), pho) : null;
+  const goiCt = co('cong-trinh') ? await mucXaCongTrinh(path.join(ban, 'cong-trinh'), { io, trenDuong, chinhMau: danXuat.chinhMauXuong }) : null;
+
+  // Đường, cây, nền, lô, thiết bị: sửa trong bộ nhớ rồi ghi lại đúng chỗ. Gói và tệp rời vì vậy luôn giống nhau.
+  const layers = new Map(), goc = new Map();
+  for (const lop of ['duong-nuoc', 'cay-den', 'lo', 'mat-phang', 'thiet-bi', 'qh-thiet-bi']) {
+    if (!co(lop)) continue;
+    const ten = (await fs.readdir(path.join(ban, lop))).filter(f => O_THO.test(f)).sort();
+    const files = await Promise.all(ten.map(async f => [f, await fs.readFile(path.join(ban, lop, f))]));
+    layers.set(lop, files);
+    goc.set(lop, new Map(files));
   }
+  const { taiSan } = await docJson('tai-san/danh-muc.json').catch(() => ({ taiSan: [] }));
+  const nuoc = await thu('pho', () => pho && canPho(pho, layers, taiSan));
+  const data = await thu('caoDo', async () => {
+    if (!nuoc) return null;
+    const chiTiet = await docJson('tai-san/chi-tiet-thoat-mua.json').catch(() => ({}));
+    const { nhan } = await docJson('nhan.json').catch(() => ({}));
+    return banDoCaoDo({ meta, mepDuong: pho.mepDuong, nuoc, files: layers.get('lo'), io, docBang, taiSan, chiTiet, nhan });
+  });
+  const ngap = await thu('ngap', () => data && matNgap(data));
+  await thu('chiTietThietBi', async () => {
+    if (!co('thiet-bi') && !co('qh-thiet-bi')) return null;
+    await truBim(ban, meta.caoDoGoc, layers, taiSan, async (buf, lop, ten) => { await ghi(`${lop}/${ten}`, buf); return ten; });
+    return true;
+  });
+  for (const [lop, files] of layers) for (const [ten, buf] of files) if (goc.get(lop).get(ten) !== buf) await ghi(`${lop}/${ten}`, buf);
+
+  const banDo = {}, goi = {};
+  if (data) banDo.caoDo = await ghi('goi/cao-do.json', JSON.stringify(data));
+  if (ngap) banDo.ngap = await ghi('goi/ngap.json', JSON.stringify(ngap));
+  // Mỗi lớp một gói gồm tileset.json và các ô nhìn từ toàn cảnh. Gói nhìn xa của lớp ngầm dùng chung cho mọi lớp ngầm.
+  const lay = async (lop, ten) => [`${lop}/${ten}`, await fs.readFile(path.join(ban, lop, ten))];
+  const xa = [];
+  for (const lop of Object.keys(meta.layers)) {
+    const tep = await fs.readdir(path.join(ban, lop));
+    if (tep.includes('xa.glb')) { xa.push(await lay(lop, 'tileset.json'), await lay(lop, 'xa.glb')); goi[lop] = 'goi/ngam-xa.tiles'; continue; }
+    if (!lopKhop(lop, { lop: lopGoi })) continue;
+    const ten = lop === 'cong-trinh' ? goiCt : tep.filter(f => O_THO.test(f)).sort();
+    goi[lop] = await ghi(`goi/${lop}.tiles`, dongGoi(await Promise.all(['tileset.json', ...ten].map(f => lay(lop, f)))));
+  }
+  if (xa.length) await ghi('goi/ngam-xa.tiles', dongGoi(xa));
+  return { goi, banDo, hong };
+}
+
+/**
+ * Lớp công trình: mỗi lá thêm một mức nhìn xa (khối gộp, không ảnh) ở trên mức chi tiết; ảnh giống nhau giữa các lá thành một tệp; bỏ các hộp
+ * trắng của ô cha. → tên các tệp cần cho toàn cảnh.
+ */
+async function mucXaCongTrinh(dir, { io, trenDuong, chinhMau }) {
+  const f = path.join(dir, 'tileset.json'), ts = JSON.parse(await fs.readFile(f, 'utf8'));
+  const giu = new Set(['tileset.json']), toanCanh = [];
+  const ghi = async (ten, data) => { if (!giu.has(ten)) { giu.add(ten); await fs.writeFile(path.join(dir, ten), data); } return ten; };
+  const ghiAnh = (data, ext) => ghi(`anh-${createHash('sha256').update(data).digest('hex').slice(0, 16)}.${ext}`, data);
+  await (async function di(tile) {
+    if (tile.children?.length) {
+      for (const child of tile.children) await di(child);
+      delete tile.content;
+      return;
+    }
+    const uri = tile.content?.uri;
+    if (!O_THO.test(uri) || tile.geometricError !== 0) throw new Error('cong-trinh: cấu trúc lá khác dự kiến');
+    const src = await fs.readFile(path.join(dir, uri)), bytes = chinhMau ? canXuongMau(src) : src;
+    const root = (await io.readBinary(bytes)).getRoot(), mid = await taoMucGiua(bytes, root);
+    await ghi(uri, await tachAnh(bytes, ghiAnh, trenDuong ? cayTrenDuong(root, trenDuong) : undefined));
+    if (!mid || mid.length >= bytes.length) return;
+    const ten = await ghi(`xa-${uri}`, mid);
+    tile.children = [{ boundingVolume: tile.boundingVolume, geometricError: 0, content: { uri } }];
+    tile.content = { uri: ten };
+    tile.geometricError = 1.8;
+    tile.refine = 'REPLACE';
+    toanCanh.push(ten);
+  })(ts.root);
+  await fs.writeFile(f, JSON.stringify(ts));
+  for (const ten of await fs.readdir(dir)) if (!giu.has(ten)) await fs.unlink(path.join(dir, ten));
+  return toanCanh;
 }
