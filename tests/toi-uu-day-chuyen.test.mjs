@@ -54,6 +54,24 @@ test('bản tự chứa: mọi tệp được trỏ tới đều nằm trong th�
   for (const f of [...co].filter(x => /\.json$/.test(x) && !x.startsWith('tai-san/'))) assert.ok(!(await fs.readFile(path.join(kq.dir, f), 'utf8')).includes('/assets/'), `${f} còn trỏ ra ngoài`);
 });
 
+test('không còn đồ mẫu: 20 công trình theo hiện trạng, cây khớp IFC, không hồ sơ tự sinh', { skip }, async () => {
+  const m = await doc(path.join(kq.dir, 'meta.json')), lop = (await doc(path.join(kq.dir, 'lop.json'))).lop;
+  assert.deepEqual([m.boMau.congTrinh, m.boMau.cay, m.cayDen.uocTinh], [{ bo: 80, giu: 20 }, 42, 0]);
+  const ct = (await doc(path.join(kq.dir, 'doi-tuong', 'cong-trinh.geojson'))).features.map(f => f.properties.ten);
+  assert.equal(ct.length, 20);
+  assert.ok(!ct.some(t => /Xưởng mẫu|Sân bóng|số 1/.test(t)), ct.join('; '));
+  for (const l of lop) assert.ok(!(l.cot ?? []).some(c => ['tinhTrang', 'ngayLapDat', 'hanBaoTri'].includes(c.ten)), l.ma);
+  const ts = (await doc(path.join(kq.dir, 'tai-san', 'danh-muc.json'))).taiSan;
+  assert.deepEqual(ts.filter(x => x.b === 'cong-trinh').map(x => x.k).sort(), ['lo:CC-01', 'lo:HT-01', 'lo:HT-02', 'lo:HT-06', 'lo:HT-07']);
+  assert.ok(ts.every(x => !('n' in x || 'h' in x || 'tt' in x)));
+  for (const f of (await fs.readdir(path.join(kq.dir, 'tai-san'))).filter(x => /^chi-tiet.*json$/.test(x))) assert.ok(!(await fs.readFile(path.join(kq.dir, 'tai-san', f), 'utf8')).includes('"hoSo"'), f);
+  const nhan = (await doc(path.join(kq.dir, 'nhan.json'))).nhan;
+  assert.deepEqual([nhan.length, nhan.filter(n => n.loai === 'cong-trinh').length, nhan.find(n => n.ma === 'HT-04').ten], [101, 5, 'HT-04']);
+  // bản cao độ lấy số từ nhãn: lô đổi nhãn vẫn giữ cao độ
+  const cao = (await doc(path.join(kq.dir, 'goi', 'cao-do.json'))).lo;
+  assert.ok(Number.isFinite(cao.find(l => l.ma === 'HT-04')?.cao));
+});
+
 test('ô thô không bị đụng tới; mở máy: chưa tối ưu thì dùng bản nháp sẵn có, công bố rồi thì thôi', { skip }, async () => {
   assert.deepEqual(await lietKe(path.join(dir, 'v53')), await lietKe(V53));
   assert.deepEqual(await canToiUu(root, 'songkhoai'), { nhap: 54 });

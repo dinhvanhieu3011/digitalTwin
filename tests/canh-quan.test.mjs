@@ -6,7 +6,6 @@ import {boVia} from '../server/tiles/bo-via.mjs';
 import {hinhBoVia,lapBoVia,capNhatBoVia} from '../src/scene/bo-via.js';
 import {duLieuVenKe} from '../server/tiles/ven-kenh.mjs';
 import {dangKyBo,capNhatVenKenh} from '../src/scene/ven-kenh.js';
-import {lapPhuKienXuong} from '../src/scene/phu-kien-xuong.js';
 
 test('Cây gần có đủ cành, bám gốc và giới hạn 200 tam giác cho cả thân lẫn tán',()=>{
   const g=new T.CylinderGeometry(.1,.3,4,5).translate(0,2,0);
@@ -57,35 +56,14 @@ test('Chỉ bố trí cửa xả D1000 đã thi công đúng bờ và ẩn cản
   const cap=bat=>capNhatVenKenh({scene,camera},bat);
   cap(true);
   const nhom=scene.getObjectByName('Cảnh quan ven kênh');
-  const [gan,xa,cong]=nhom.children;
-  assert.equal(gan.count,10);
+  const [cong,coBo]=nhom.children;
+  assert.equal(nhom.children.length,3); // cửa xả, cỏ bờ, cỏ nước: không có lan can, hồ sơ thiết kế không có
   assert.equal(cong.count,1);
+  assert.ok(coBo.count>0);
   cap(false); assert.equal(nhom.visible,false);
   cap(true); assert.equal(nhom.visible,true);
   camera.position.z=200; cap(true);
-  assert.equal(gan.count,0);
-  assert.equal(xa.count,10);
-  assert.ok(xa.geometry.index.count<=gan.geometry.index.count/5);
+  assert.deepEqual([cong.count,coBo.count],[1,0]);
   mesh.geometry.dispose(); cap(true);
   assert.equal(nhom.visible,false);
-});
-
-test('Phụ kiện chỉ dùng một mesh cho cả ô xưởng, không lặp hoặc che đối tượng chọn',()=>{
-  const scene=new T.Group(), mats={};
-  function mai(x,ten) {
-    const o=new T.Mesh(new T.PlaneGeometry(125,110).rotateX(-Math.PI/2),new T.MeshStandardMaterial({name:ten}));
-    o.position.set(x,14,0);
-    scene.add(o);
-  }
-  mai(-300,'roof_far');
-  assert.equal(lapPhuKienXuong(scene,mats),0);
-  mai(0,'roof_white'); mai(150,'roof_white_m3');
-  assert.equal(lapPhuKienXuong(scene,mats),1);
-  assert.equal(lapPhuKienXuong(scene,mats),0);
-  const phu=scene.children.at(-1);
-  assert.ok(phu.userData.xemOwned && phu.geometry.index.count>0);
-  phu.geometry.computeBoundingBox();
-  assert.ok(phu.geometry.boundingBox.min.x> -65 && phu.geometry.boundingBox.max.x>150);
-  const hits=[]; phu.raycast(null,hits);
-  assert.equal(hits.length,0);
 });

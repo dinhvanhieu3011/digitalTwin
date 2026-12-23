@@ -7,7 +7,7 @@ export function LichSu({ l, t, goc, chung, chay, dangLam }) {
   const [r, setR] = useState(null), [hoi, setHoi] = useState(null), [xoa, setXoa] = useState(false);
   useEffect(() => { goi(`${goc}/ban`).then(setR, () => {}); }, [goc, t.moi, t.dangDung, t.luc]);
   if (!r) return null;
-  const pa = m => chung.phuongAn.find(p => p.ma === m)?.ten ?? m;
+  const pa = m => (m === 'mo-hinh' ? 'Mô hình nhiều mức' : chung.phuongAn.find(p => p.ma === m)?.ten ?? m);
   return (
     <>
       <div className="cuon"><table>

@@ -381,3 +381,76 @@ khoản hay bản nháp. Mọi người đăng nhập có quyền như nhau.
 
 Hai trang chung một tên miền nên về lý thuyết, lỗi JS ở trang công khai có thể mượn phiên của người đang đăng nhập. Đã giảm bằng cách: cookie chỉ gửi cho `/quan-tri/`, trang
 công khai không nhận dữ liệu từ người xem, mọi chữ từ tệp tải lên đều hiện dưới dạng chữ thường. Tách tên miền riêng thì hết hẳn.
+
+## 19. Đợt 3a: độ cao, lớp ngầm, mô hình 3D (duyệt 2026-12-23)
+
+Chủ dự án hỏi "dữ liệu 3D mà sao toàn shapefile", "độ cao", "nạp OBJ vào một vị trí", "còn ngầm thì sao" và đồng ý làm bước này trước PostGIS. Tham khảo: Cesium ion (đặt mô hình bằng
+trình chỉnh vị trí), ArcGIS Pro (chọn tệp, bấm vào cảnh, ba kiểu độ cao, công tắc trục đứng cho OBJ), Google Maps 3D (bốn kiểu độ cao).
+
+### 19.1. Mặt đất
+
+Mặt đất trong cảnh không phẳng: đường cao hơn mốc chung tới 3,06 m, 52 trên 245 lô cao hơn 0,5 m. Trước đợt này vật thêm từ tệp đều đặt ở cao độ 0 của cảnh nên phía Đông bị chìm.
+`server/kho/mat-dat.mjs` đọc bản đồ cao độ của bản dựng đang dùng (`goi/cao-do.json`): đường, rồi lô, không có thì chỗ gần nhất trong 40 m, không có nữa thì 0. Dự án không có lớp nền: luôn 0.
+
+### 19.2. Ba kiểu độ cao
+
+| Kiểu | Cao độ trong cảnh |
+|---|---|
+| `dat` nằm trên mặt đất | mặt đất tại chỗ đó |
+| `cach-dat` cách mặt đất một khoảng | mặt đất + số (âm: xuống dưới) |
+| `moc` cao độ theo mốc quốc gia | số − `caoDoGoc` của dự án (Sông Khoai: 2,1 m) |
+
+Số lấy từ: một số chung, một cột, hoặc Z trong tệp. Đường lấy hai cột (đầu, cuối) thì nội suy theo chiều dài. Đường phải nói số đo ở **đáy, tim hay đỉnh** ống. Hình gốc trong kho giữ cả Z nên
+đổi kiểu sau này không cần tệp.
+
+### 19.3. Lớp ngầm
+
+Lớp thêm có công tắc `ngam`: vào nhóm Mạng ngầm, chỉ tải ở chế độ Ngầm và Mặt cắt, bấm được qua mặt đất mờ. Điểm có thêm kiểu vẽ **hố ga** (`gieng`): từ cao độ nắp xuống tới đáy theo cột cao độ
+đáy hoặc độ sâu. Mặt cắt, trắc dọc, Ngập vẫn tính từ bản dựng, chưa đổi theo kho.
+
+### 19.4. Mô hình 3D
+
+- **Nhận:** GLB; OBJ; `.zip` chứa OBJ + MTL + ảnh hoặc glTF + bin + ảnh. Định dạng khác (FBX, SKP, 3DS, IFC) thì báo hãy xuất ra GLB.
+- **Lớp mô hình:** mỗi vật một dòng trong kho, `kieu = 'mo-hinh'`, `dang` = { mô hình nào, chỗ đặt, hướng, cỡ, lật, kiểu độ cao }. Mô tả mô hình nằm ở bảng `ghi_chu` nên theo bản, quay lại được.
+- **Ba mức:** gần (tới 800 nghìn tam giác; ảnh tới 4.096 điểm, tổng 16,7 triệu điểm), vừa (rút gọn, ảnh 512, dùng khi vật chiếm dưới 280 điểm màn hình), xa (khoảng 1.500 tam giác,
+  màu nướng vào đỉnh, không ảnh, một lần vẽ, dùng khi dưới 45 điểm). Mỗi mức một tệp GLB theo mã băm. Mô hình nhỏ thì ít mức hơn. Vật liệu không ảnh chỉ khác màu thì gộp thành một lần vẽ;
+  toàn mặt phẳng thì không ghi pháp tuyến. Rút gọn xong so bóng ba hướng với bản đủ: mất dáng (lá cây, lan can, hàng nghìn mảnh rời) thì giữ một phần các mảnh và phóng to bù diện tích.
+- **Tệp trong kho luôn là mét, Y hướng lên, gốc ở tâm đáy:** đơn vị và trục đứng của tệp gốc được đổi hẳn lúc nhập, nên tệp dùng được ở phần mềm khác.
+- **Đặt chỗ nằm ở mục lục, không nằm trong tệp hình:** mỗi vật là một nhánh tile có `transform`, trỏ tới tệp của mô hình. Dời, xoay, đổi cỡ thì chỉ mục lục đổi (vài KB); nhiều vật dùng chung một tệp.
+- **Bấm chọn:** `extras.khoa` của tile.
+- **`geometricError` ghi theo mét của mô hình, chưa nhân cỡ:** chuẩn 3D Tiles nói `transform` nhân luôn sai số. Bộ nạp 3d-tiles-renderer 0.5.4 chưa làm, nên `src/lop/kho-lop.js` tự nhân.
+- **Thêm vật mới không bao giờ tự công bố,** kể cả lớp bật "tự công bố": còn phải kéo vào đúng chỗ. Lưu chỗ đặt rồi mới theo công tắc.
+- **Trục đứng, đơn vị:** GLB luôn là mét, Y hướng lên. OBJ không ghi: máy đoán theo cỡ và diện tích mặt nằm ngang, người dùng đổi được bằng nút Lật và ô Cỡ, không phải tải lại.
+- **OBJ có sẵn toạ độ lớn** (xuất từ Civil 3D, Revit, quét ảnh): nhận ra VN-2000 hoặc UTM và đặt luôn đúng chỗ.
+- **Giới hạn:** 2 triệu tam giác (đỉnh 0,8–1,1 GB RAM, vừa trần 1,5 GB của dịch vụ trên server 105); hơn thì từ chối và nêu số.
+
+Chưa làm: vẽ hàng nghìn điểm bằng cùng một mô hình (lặp mẫu; hiện mỗi vật một bản trong bộ nhớ hình), bỏ phần khuất bên trong nhà, giữ lại tệp gốc người dùng tải lên, IFC, PostGIS, quét laser.
+
+### 19.5. Xong khi
+
+Thả một OBJ có ảnh vào, đặt lên một lô, công bố, trang chính thấy đúng chỗ, bấm vào đọc được thông tin; dời vật thì người xem chỉ tải lại mục lục; tệp ống có cao độ hai đầu ra ống dốc đúng; hố ga đúng
+nắp và đáy; điểm "trên mặt đất" ở phía Đông không chìm.
+
+### 19.6. Kết quả (2026-12-23)
+
+| Đo | Kết quả |
+|---|---|
+| Nhà xưởng mẫu 693 KB, 5.838 tam giác, 6 ảnh | ba mức 5 / 31 / 96 KB gửi đi, dựng 0,5 giây |
+| Cả khu 11 MB, 219 nghìn tam giác, 43 ảnh | ba mức 26 / 373 / 1.511 KB trên đĩa, 4 giây |
+| OBJ 2 triệu tam giác, ảnh 8.192 điểm | đọc và dựng 15–25 giây, đỉnh 0,8 GB RAM (hàng trăm nghìn mảnh rời: 1,1 GB) |
+| Dời một vật | 0,1 giây; người xem tải lại 7 KB (mục lục, gói mở đầu, danh mục) |
+| 2.002 vật dùng chung một mô hình | nhân bản 4 giây; mục lục 18 tệp; dời một vật 0,15 giây |
+| 3d-tiles-validator | 0 lỗi, 0 cảnh báo (cảnh phẳng, mặt đất cong, có ảnh, 2.002 vật) |
+
+Lỗi cũ tìm thấy và đã sửa trong đợt này:
+
+- Tên cột tiếng Việt có dấu bị cắt vụn khi đoán cột ("Đường kính" thành "d", "uong", "k", "inh"), nên cột đường kính, số tầng có dấu chưa bao giờ tự nhận được.
+- Lớp phủ tô sáng gắn vào ô đã tải nằm sai chỗ: bấm vào vật của lớp thêm trên trang công khai mà không thấy sáng lên.
+- Thay dữ liệu của lớp mà tệp mới thiếu một cột thì cả cách vẽ cũ bị bỏ, thay vì chỉ bỏ phần dựa vào cột đó.
+
+Đưa lên server 105 ngày 2026-12-23, 11:20 UTC:
+
+- Trước khi thay: 38 test chạy ngay trên server; cả vòng trình duyệt qua SSH trên một bản sao của kho (33 mục); mô hình gần 2 triệu tam giác xong trong 15 giây, đỉnh 788 MB, dưới trần 1,5 GB.
+- Lần thay đầu tự quay về bản cũ: bước kiểm chỉ chờ 2 giây, trang quản lý lúc đó chưa sẵn sàng (thường 0,5–1,5 giây; vì sao lần đó lâu hơn thì chưa rõ, máy có Kaspersky quét tệp). Bước kiểm nay chờ
+  tới 40 giây và ghi rõ từng mục; lần thay thứ hai sẵn sàng sau 1,2 giây.
+- Kho và tài khoản trên server không đổi tệp nào. Triển khai chỉ thay mã: kho ở đó là bản gốc, không bao giờ chép đè từ máy dev.

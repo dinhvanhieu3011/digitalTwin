@@ -57,13 +57,15 @@ export function taoApi({ dataRoot, tk, hang, congKhai, tepMB = 500 }) {
     }
     return ra;
   };
+  /** Các mô hình của bản `b`, kèm số vật dùng mỗi mô hình. */
+  const cacMoHinh = async (da, ma, b) => { const dem = new Map(await voiKho(da, ma, k => k.cau("SELECT json_extract(CAST(dang AS TEXT), '$.mh') mh, count(*) n FROM dt WHERE phan=0 GROUP BY 1").all().map(r => [r.mh, r.n]))); return Object.entries(b.phan[0].moHinh).map(([mh, k]) => ({ ma: mh, ten: k.ten, kichThuoc: [k.hop[3] - k.hop[0], k.hop[5] - k.hop[2], k.hop[4] - k.hop[1]].map(v => Math.round(v * 100) / 100), hop: k.hop, tamGiac: k.tamGiac, so: dem.get(mh) ?? 0, muc: k.muc.map(m => lay(m, 'ten', 'tamGiac', 'br', 'saiSo')), nguon: k.nguon, anhThieu: k.anhThieu })); };
   /** Một lớp, đủ cho sáu mục của trang. */
   const chiTiet = async (da, ma) => {
     const l = await lop(da, ma), H = await docHienHanh(da), b = l.moi ? await docBan(da, ma, l.moi) : null, t = (await tinhTrang(da, [ma])).lop[0];
     const o = (b?.phan ?? []).flatMap(p => p.nut.filter(n => n.ten).map(n => ({ phan: p.ma, hop: n.hop.slice(0, 4).map(Math.round), so: n.so, br: n.br })));
     return {
-      ...lay(l, 'ma', 'ten', 'nhom', 'batSan', 'mau', 'loaiHinh', 'cachVe', 'cot', 'cotTen', 'nguon', 'tuDong', 'phuongAn', 'thamSo'), tile: l.phan.map(p => p.ma), tinhTrang: t,
-      ban: b && { ...lay(b, 'ban', 'luc', 'nguoi', 'viec', 'phuongAn', 'tuDong', 'cham'), o, xa: b.phan.flatMap(p => (p.xa?.net ? [{ phan: p.ma, loai: 'net', br: p.xa.net.br }] : (p.xa?.anh ?? []).map(a => ({ phan: p.ma, loai: 'anh', br: a.br })))) },
+      ...lay(l, 'ma', 'ten', 'nhom', 'batSan', 'ngam', 'moHinh', 'mau', 'loaiHinh', 'cachVe', 'cot', 'cotTen', 'nguon', 'tuDong', 'phuongAn', 'thamSo'), tile: l.phan.map(p => p.ma), tinhTrang: t,
+      ban: b && { ...lay(b, 'ban', 'luc', 'nguoi', 'viec', 'phuongAn', 'tuDong', 'cham'), o, xa: b.phan.flatMap(p => (p.xa?.net ? [{ phan: p.ma, loai: 'net', br: p.xa.net.br }] : (p.xa?.anh ?? []).map(a => ({ phan: p.ma, loai: 'anh', br: a.br })))), ...(l.moHinh ? { moHinh: await cacMoHinh(da, ma, b) } : {}) },
       phanh: t.nhap && !t.canXuLy ? await phanhCongBo(da, ma) : [], congBoLanNao: H?.lop[ma] != null,
     };
   };
@@ -99,6 +101,11 @@ export function taoApi({ dataRoot, tk, hang, congKhai, tepMB = 500 }) {
         dau = false;
       }
       res.end('\n]}\n');
+    },
+    '/api/du-an/:da/mat-dat': async ({ p, q }) => { // cao: mét so với mốc 0 của cảnh; caoDo: cao độ quốc gia
+      const da = await duAn(p.da), ll = ['lon', 'lat'].map(k => (q.get(k) ? Number(q.get(k)) : NaN));
+      if (!ll.every(Number.isFinite)) throw new Loi(400, 'cần kinh độ, vĩ độ');
+      const cao = da.he.matDat(...da.he.toXY(...ll)); return { cao, caoDo: Math.round((cao + da.he.caoDoGoc) * 100) / 100 };
     },
     '/api/viec': () => hang.ds().filter(v => v.loai !== 'doc-thu').slice(0, 60).map(gon),
     '/api/viec/:id': ({ p }) => { const v = hang.lay(p.id); if (!v) throw new Loi(404, 'không có việc này'); return { ...gon(v), ketQua: v.ketQua ?? null, chiTiet: v.chiTiet }; },
@@ -143,14 +150,23 @@ export function taoApi({ dataRoot, tk, hang, congKhai, tepMB = 500 }) {
       const da = await duAn(p.da), cu = than.thay != null ? await lop(da, than.thay) : null, ten = cu?.ten ?? String(than.ten ?? '').trim();
       if (!ten || ten.length > 120) throw new Loi(400, 'tên lớp phải có từ 1 đến 120 ký tự');
       const ma = cu?.ma ?? maTuTen(ten, await maDaDung(da, await nen(da.ma)));
-      return { ...xep({ loai: 'nap-tep', moTa: cu ? `Thay dữ liệu lớp ${ten}` : `Thêm lớp ${ten}`, duAn: da.ma, lop: ma, nguoi, thamSo: { tep: await tepCo(than.tep), thay: !!cu, ten, ...(cu ? {} : { tuDong: { congBo: (await macDinh()).congBo } }), ...lay(than, 'tenTep', 'mau', 'cachVe', 'cotKhoa', 'cotTen', 'boLoi', 'he', 'daoTruc', 'trong', 'cotX', 'cotY', 'cotHinh', 'tuDong') } }), ma };
+      return { ...xep({ loai: 'nap-tep', moTa: cu ? `Thay dữ liệu lớp ${ten}` : `Thêm lớp ${ten}`, duAn: da.ma, lop: ma, nguoi, thamSo: { tep: await tepCo(than.tep), thay: !!cu, ten, ...(cu ? {} : { tuDong: { congBo: (await macDinh()).congBo } }), ...lay(than, 'tenTep', 'mau', 'cachVe', 'ngam', 'cotKhoa', 'cotTen', 'boLoi', 'he', 'daoTruc', 'trong', 'cotX', 'cotY', 'cotHinh', 'tuDong') } }), ma };
+    },
+    '/api/du-an/:da/nap-mo-hinh': async ({ p, than, nguoi }) => {
+      const da = await duAn(p.da), l = than.lop != null ? await lop(da, String(than.lop)) : null, tenLop = l?.ten ?? String(than.tenLop ?? '').trim(), ten = String(than.ten ?? '').trim();
+      if (l && !l.moHinh) throw new Loi(400, `lớp ${l.ten} chứa dữ liệu từ tệp bản đồ, không thêm mô hình vào được`);
+      if (!tenLop || tenLop.length > 120) throw new Loi(400, 'tên lớp phải có từ 1 đến 120 ký tự');
+      if (than.thay == null ? !ten || ten.length > 200 : !l) throw new Loi(400, than.thay == null ? 'tên mô hình phải có từ 1 đến 200 ký tự' : 'thiếu lớp chứa vật cần thay');
+      const ma = l?.ma ?? maTuTen(tenLop, await maDaDung(da, await nen(da.ma))), cu = than.thay != null ? await motDong(da, ma, String(than.thay)) : null;
+      if (than.thay != null && !cu) throw new Loi(404, `lớp ${l.ten} không có vật ${than.thay}`);
+      return { ...xep({ loai: 'nap-mo-hinh', moTa: cu ? `Thay mô hình của ${cu.tt.ten}` : `Thêm mô hình ${ten}`, duAn: da.ma, lop: ma, nguoi, thamSo: { tep: await tepCo(than.tep), ten, ...(l ? {} : { tenLop, tuDong: { congBo: (await macDinh()).congBo } }), ...lay(than, 'tenTep', 'trong', 'tiLe', 'lat', 'dat', 'thay', 'mau', 'ngam') } }), ma };
     },
     '/api/du-an/:da/cong-bo': async ({ p, than, nguoi }) => { const da = await duAn(p.da), ds = (Array.isArray(than.lop) ? than.lop : []).map(String); for (const m of ds) await lop(da, m); return xep({ loai: 'cong-bo', moTa: ds.length === 1 ? `Công bố lớp ${(await lop(da, ds[0])).ten}` : 'Công bố mọi bản nháp', duAn: da.ma, lop: ds.length === 1 ? ds[0] : null, nguoi, nhe: true, thamSo: { lop: ds, lyDo: than.lyDo } }); },
     '/api/du-an/:da/don': async ({ p, nguoi }) => { const da = await duAn(p.da); return xep({ loai: 'don', moTa: `Dọn tệp cũ của ${da.cauHinh.ten}`, duAn: da.ma, nguoi }); },
     '/api/du-an/:da/lop/:lop/:viec': async ({ p, than, nguoi }) => {
       const da = await duAn(p.da), l = await lop(da, p.lop), chung = { duAn: da.ma, lop: l.ma, nguoi };
-      if (p.viec === 'sua') { if (!Array.isArray(than.ds) || !than.ds.length || than.ds.length > 1000) throw new Loi(400, 'mỗi lần sửa từ 1 đến 1.000 đối tượng'); return xep({ ...chung, loai: 'sua', moTa: than.ds.length === 1 ? `${than.ds[0].xoa ? 'Xoá' : 'Sửa'} ${than.ds[0].khoa}` : `Sửa ${than.ds.length} đối tượng`, nhe: true, thamSo: { ds: than.ds.map(d => lay(d, 'khoa', 'thuocTinh', 'dich', 'xoa', 'cu', 'dichCu')) } }); }
-      if (p.viec === 'dat') { const thamSo = lay(than, 'ten', 'batSan', 'mau', 'cachVe', 'phuongAn', 'thamSo', 'tuDong'); return xep({ ...chung, loai: 'dat', moTa: `Đổi cài đặt lớp ${l.ten}`, nhe: !['mau', 'cachVe', 'phuongAn', 'thamSo'].some(k => k in thamSo), thamSo }); }
+      if (p.viec === 'sua') { if (!Array.isArray(than.ds) || !than.ds.length || than.ds.length > 1000) throw new Loi(400, 'mỗi lần sửa từ 1 đến 1.000 đối tượng'); return xep({ ...chung, loai: 'sua', moTa: than.ds.length === 1 ? `${than.ds[0].banSaoCua ? 'Nhân bản' : than.ds[0].xoa ? 'Xoá' : 'Sửa'} ${than.ds[0].banSaoCua ?? than.ds[0].khoa}` : `Sửa ${than.ds.length} đối tượng`, nhe: true, thamSo: { ds: than.ds.map(d => lay(d, 'khoa', 'thuocTinh', 'dich', 'xoa', 'cu', 'dichCu', 'dat', 'datCu', 'banSaoCua')) } }); }
+      if (p.viec === 'dat') { const thamSo = lay(than, 'ten', 'batSan', 'ngam', 'mau', 'cachVe', 'phuongAn', 'thamSo', 'tuDong'); return xep({ ...chung, loai: 'dat', moTa: `Đổi cài đặt lớp ${l.ten}`, nhe: !['mau', 'cachVe', 'phuongAn', 'thamSo'].some(k => k in thamSo), thamSo }); }
       if (p.viec === 'xu-ly') return xep({ ...chung, loai: 'xu-ly', moTa: `Xử lý lại lớp ${l.ten}` });
       if (p.viec === 'quay-lai') { if (!Number.isInteger(than.ban)) throw new Loi(400, 'thiếu số bản'); return xep({ ...chung, loai: 'quay-lai', moTa: `Lớp ${l.ten} quay lại bản ${than.ban}`, nhe: true, thamSo: lay(than, 'ban', 'boNhap') }); }
       if (p.viec === 'go') return xep({ ...chung, loai: 'go', moTa: than.xoa ? `Xoá lớp ${l.ten}` : `Gỡ lớp ${l.ten} khỏi trang`, nhe: true, thamSo: { xoa: than.xoa === true } });

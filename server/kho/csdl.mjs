@@ -80,12 +80,22 @@ export class Kho {
   /** Ghi nút của từng đối tượng: id[i] thuộc nút gan[i]. */
   ganO(id, gan) { const c = this.cau('UPDATE dt SET o=? WHERE id=?'); this.trongMotLuot(() => { for (let i = 0; i < id.length; i++) c.run(gan[i], id[i]); }); }
 
-  /** Thay một đối tượng, ghi nhật ký. `moi`: đủ cột như `ghi`, thêm `o`. */
+  /** Ghi đè một đối tượng, không ghi nhật ký (việc của máy, không phải của người). `moi`: đủ cột như `ghi`, thêm `o`. */
+  ghiLai(khoa, moi) { const cot = [...COT.filter(k => k !== 'khoa'), 'o']; this.cau(`UPDATE dt SET ${cot.map(k => `${k}=?`).join(',')} WHERE khoa=?`).run(...cot.map(k => vaoO(k, moi[k])), khoa); }
+  /** Thêm một đối tượng vào lớp đang có, ghi nhật ký. */
+  them(moi, { nguoi = null } = {}) {
+    this.trongMotLuot(() => {
+      this.ghi([moi]);
+      this.cau('UPDATE dt SET o=? WHERE khoa=?').run(moi.o ?? null, moi.khoa);
+      this.cau('INSERT INTO sua VALUES(?,?,?,NULL,?,0)').run(new Date().toISOString(), nguoi, moi.khoa, JSON.stringify(moi.tt));
+    });
+  }
+  /** Thay một đối tượng, ghi nhật ký. */
   thay(khoa, moi, { nguoi = null } = {}) {
-    const cu = this.lay(khoa), cot = [...COT.filter(k => k !== 'khoa'), 'o'];
+    const cu = this.lay(khoa);
     if (!cu) throw new Error(`không có đối tượng ${khoa}`);
     this.trongMotLuot(() => {
-      this.cau(`UPDATE dt SET ${cot.map(k => `${k}=?`).join(',')} WHERE khoa=?`).run(...cot.map(k => vaoO(k, moi[k])), khoa);
+      this.ghiLai(khoa, moi);
       this.cau('INSERT INTO sua VALUES(?,?,?,?,?,0)').run(new Date().toISOString(), nguoi, khoa, JSON.stringify({ ...cu.tt, dich: cu.dich ?? undefined }), JSON.stringify({ ...moi.tt, dich: moi.dich ?? undefined }));
     });
     return cu;

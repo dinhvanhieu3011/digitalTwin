@@ -14,22 +14,18 @@ import TamThe, { useTabTheoChon } from '../components/TamThe.jsx';
 import { tomTatTracDoc } from '../components/trac-doc.js';
 import { KHUNG } from '../khung.js';
 import { khoaCua } from '../../tai-san.js';
-import { layDuLieu } from '../du-lieu.js';
-import { bangMauLo, locLoTrong } from '../logic.js';
-import { LOC_MAC_DINH, locReducer, thamSoLoc, sapLoTrong } from '../dat-dai.js';
+import { LOC_MAC_DINH, bangMauLo, dsChuaXay, kpiDatDai, locLo, locReducer, quyDat as tinhQuyDat } from '../dat-dai.js';
 import { boTri, hopDaiDuoi, kieuHop } from '../bo-tri.js';
 
 // Dữ liệu tĩnh: tính một lần ở mức module (tham chiếu ổn định cho useMemo của con).
-const KPI = layDuLieu('dat-dai-kpi');
-const QUY_DAT = layDuLieu('quy-dat');
-const LO_TRONG = sapLoTrong(layDuLieu('lo-trong'));
-const BANG_MAU = bangMauLo(layDuLieu('thong-tin-lo'));
+const QUY_DAT = tinhQuyDat();
+const BANG_MAU = bangMauLo();
 
 /**
- * Màn Đất đai & Quy hoạch (toạ độ theo khung ở bo-tri.js; k2520 theo mẫu 02-DatDai, đã bỏ cột công cụ trái). Gắn → tô màu lô theo trạng
- * thái; gỡ → trả màu gốc. Khung bảng ngang (k1180): Quỹ đất + Mạng ngầm → ngăn kéo trái; Thông tin lô / thẻ tài sản → ngăn kéo phải
- * (tự mở khi chọn); Lô trống / Trắc dọc → dải dưới gập. Khung bảng dọc (k820): tấm thẻ có tab — Chỉ số / Danh sách (Mạng ngầm +
- * Quỹ đất) / Thông tin (lô hoặc thẻ tài sản; tự chuyển khi chọn) / Dưới (Lô trống hoặc Trắc dọc).
+ * Màn Đất đai & Quy hoạch (toạ độ theo khung ở bo-tri.js; k2520 theo mẫu 02-DatDai, đã bỏ cột công cụ trái). Gắn → tô màu lô theo loại
+ * đất; gỡ → trả màu gốc. Khung bảng ngang (k1180): Quỹ đất + Mạng ngầm → ngăn kéo trái; Thông tin lô / thẻ tài sản → ngăn kéo phải
+ * (tự mở khi chọn); Lô chưa xây / Trắc dọc → dải dưới gập. Khung bảng dọc (k820): tấm thẻ có tab — Chỉ số / Danh sách (Mạng ngầm +
+ * Quỹ đất) / Thông tin (lô hoặc thẻ tài sản; tự chuyển khi chọn) / Dưới (Lô chưa xây hoặc Trắc dọc).
  */
 export default function DatDai({ cauNoi, khung }) {
   const tt = useSyncExternalStore(cauNoi.subscribe, cauNoi.get);
@@ -48,7 +44,8 @@ export default function DatDai({ cauNoi, khung }) {
     return () => { cauNoi.lenh.toMauLo(null); };
   }, [cauNoi]);
 
-  const ds = useMemo(() => locLoTrong(LO_TRONG, thamSoLoc(loc)), [loc]);
+  const chuaXay = useMemo(() => dsChuaXay(tt.hienTrangLo), [tt.hienTrangLo]), kpiDs = useMemo(() => kpiDatDai(tt.hienTrangLo), [tt.hienTrangLo]);
+  const ds = useMemo(() => locLo(chuaXay, loc), [chuaXay, loc]);
 
   const chon = (ma) => {
     cauNoi.lenh.chonLo(ma);
@@ -57,14 +54,14 @@ export default function DatDai({ cauNoi, khung }) {
   };
 
   const matCat = tt.cheDoNhin === 'mat-cat';
-  const kpi = <KpiBar icon="dat-dai" tieuDe="Đất đai & Quy hoạch" phu="Khu công nghiệp" items={KPI} style={kieuHop(B.kpi)} />;
+  const kpi = <KpiBar icon="dat-dai" tieuDe="Đất đai & Quy hoạch" phu="Theo quy hoạch" items={kpiDs} style={kieuHop(B.kpi)} />;
   const quyDat = (st, lop) => (
-    <Panel tieuDe="Quỹ đất" phu="theo trạng thái" className={lop} style={st}>
+    <Panel tieuDe="Quỹ đất" phu="theo quy hoạch" className={lop} style={st}>
       <LandMix quyDat={QUY_DAT} />
       <LandFilters loc={loc} dispatch={dispatch} />
     </Panel>
   );
-  const lopNgam = (st) => <LopNgam kieu="panel" lopNgam={tt.lopNgam} quyHoach={tt.quyHoach} haTang={tt.haTang} onBatLop={(ma, b) => cauNoi.lenh.batLopNgam(ma, b)} onBatQuyHoach={(b) => cauNoi.lenh.batQuyHoach(b)} style={st} />;
+  const lopNgam = (st) => <LopNgam kieu="panel" lopNgam={tt.lopNgam} quyHoach={tt.quyHoach} haTang={tt.haTang} lopThem={tt.lopThem} lopBat={tt.lopBat} onBat={(ma, b) => cauNoi.lenh.batLop(ma, b)} onBatLop={(ma, b) => cauNoi.lenh.batLopNgam(ma, b)} onBatQuyHoach={(b) => cauNoi.lenh.batQuyHoach(b)} style={st} />;
   const loGrid = (st) => <LotGrid ds={ds} maChon={tt.loChon?.ma ?? null} onChon={chon} style={st} />;
 
   if (KHUNG[khung]?.kieu === 'bang-doc') {
@@ -76,7 +73,7 @@ export default function DatDai({ cauNoi, khung }) {
         { ma: 'thong-tin', nhan: 'Thông tin', noiDung: coThe
           ? <TheTaiSan cauNoi={cauNoi} doiTuongChon={tt.doiTuongChon} cheDoNhin={tt.cheDoNhin} kieu="panel" />
           : <LotInfo loChon={tt.loChon} lopLo={tt.lopLo} hienTrangLo={tt.hienTrangLo} /> },
-        { ma: 'duoi', nhan: 'Dưới', title: matCat ? 'Trắc dọc' : 'Lô trống sẵn sàng cho thuê',
+        { ma: 'duoi', nhan: 'Dưới', title: matCat ? 'Trắc dọc' : 'Lô chưa xây',
           noiDung: matCat ? <TracDoc matCat={tt.matCat} /> : loGrid() },
       ]} />
     );
@@ -96,7 +93,7 @@ export default function DatDai({ cauNoi, khung }) {
             ? <TheTaiSan cauNoi={cauNoi} doiTuongChon={tt.doiTuongChon} cheDoNhin={tt.cheDoNhin} kieu="panel" />
             : <LotInfo loChon={tt.loChon} lopLo={tt.lopLo} hienTrangLo={tt.hienTrangLo} />}
         </NganKeo>
-        <DaiDuoi tieuDe={matCat ? 'Trắc dọc' : 'Lô trống sẵn sàng cho thuê'} phu={matCat ? tomTatTracDoc(tt.matCat) : `${ds.length} lô · sắp theo mức sẵn sàng hạ tầng`}
+        <DaiDuoi tieuDe={matCat ? 'Trắc dọc' : 'Lô chưa xây'} phu={matCat ? tomTatTracDoc(tt.matCat) : `${ds.length} lô · xem trên ảnh vệ tinh`}
           mo={moDuoi} onDoi={setMoDuoi} style={kieuHop(hopDaiDuoi(B, { mo: moDuoi, trai: moTrai, phai: moPhai }))}>
           {matCat ? <TracDoc matCat={tt.matCat} /> : loGrid()}
         </DaiDuoi>

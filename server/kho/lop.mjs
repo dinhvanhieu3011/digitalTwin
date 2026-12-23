@@ -4,6 +4,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { saiSoXa } from '../tiles/muc-xa.mjs';
 import { dongGoi } from '../tiles/goi.mjs';
 import { acquireLock } from '../tiles/khoa.mjs';
@@ -12,8 +13,10 @@ import { ID_RE, renameWithRetry } from '../store.mjs';
 import { Kho } from './csdl.mjs';
 import { chia, nutCho } from './chia.mjs';
 import { cacTruc, caoAnh, chonPhuongAn, khungAnh } from './chon-phuong-an.mjs';
-import { apSua, hoSoDe, phanCua } from './doi-tuong.mjs';
+import { apSua, hoSoDe, kiemGiaTri, phanCua } from './doi-tuong.mjs';
 import { cayTile, ghiMucLuc, ghiTheoBam, hopCay } from './dung.mjs';
+import { cauHinhMoHinh, cayMoHinh, docDat, dongVat, khoaMoi, tenBanSao, tinhDat } from './lop-mo-hinh.mjs';
+import { matDatCua } from './mat-dat.mjs';
 import { layPhuongAn, thamSoCua } from './phuong-an.mjs';
 import { LOC_NHANH } from './phuc-vu.mjs';
 import { ghiAnh, moDoi } from './tho.mjs';
@@ -30,7 +33,7 @@ export const thuMucKho = (dataRoot, duAn) => path.join(dataRoot, 'kho', maHopLe(
 export async function moDuAn(dataRoot, duAn) {
   const dir = thuMucKho(dataRoot, duAn), cauHinh = await docNeuCo(path.join(dir, 'du-an.json'));
   if (!cauHinh) throw new Error(`chưa có dự án ${duAn} trong kho`);
-  return { ma: duAn, dir, cauHinh, he: heToaDo(cauHinh), lopDir: ma => path.join(dir, 'lop', maHopLe(ma, 'lớp')) };
+  return { ma: duAn, dir, cauHinh, he: { ...heToaDo(cauHinh), caoDoGoc: cauHinh.caoDoGoc ?? 0, matDat: matDatCua(dataRoot, duAn) }, lopDir: ma => path.join(dir, 'lop', maHopLe(ma, 'lớp')) };
 }
 /** `cauHinh`: { ten, goc: { lon, lat }, doCao, phang, khu?: [x0, y0, x1, y1], caoDoGoc?, vung? }. */
 export async function taoDuAn(dataRoot, duAn, cauHinh) {
@@ -83,15 +86,17 @@ export function napLop(da, cauHinh, ds, { nhatKy = [] } = {}) {
 
 /**
  * Đặt các mục của lớp: tên, nhóm, màu, cách vẽ, phương án (mã | 'tu-dong'), tham số, công tắc tự động. Sai một mục thì không mục nào được ghi.
- * Tên, nhóm và `batSan` (lớp thêm: hiện sẵn khi mở trang công khai) chỉ là nhãn: lớp đang dùng thì người xem thấy ngay, không qua bản nháp.
+ * Tên, nhóm, `batSan` (lớp thêm: hiện sẵn khi mở trang công khai) và `ngam` (lớp thêm: thuộc nhóm Mạng ngầm) chỉ là nhãn: lớp đang dùng thì người xem thấy ngay, không qua bản nháp.
  * → { lop, can: 've-lai' (hình đổi) | 'xu-ly' (hình cũ, ô phải dựng lại) | null }
  */
-export function datLop(da, ma, { ten, nhom, batSan, mau, cachVe, phuongAn, thamSo, tuDong }) {
+export function datLop(da, ma, { ten, nhom, batSan, ngam, mau, cachVe, phuongAn, thamSo, tuDong }) {
   return giuKhoa(da, async () => {
-    const l = await docLop(da, ma), truoc = JSON.stringify([l.mau, l.phuongAn, l.tuDong.phuongAn, l.thamSo]), cachVeCu = JSON.stringify(l.cachVe), nhan = JSON.stringify([l.ten, l.nhom, l.batSan]);
+    const l = await docLop(da, ma), cach = () => JSON.stringify([l.moHinh ? null : l.mau, l.phuongAn, l.tuDong.phuongAn, l.thamSo]), truoc = cach(), cachVeCu = JSON.stringify(l.cachVe), nhan = JSON.stringify([l.ten, l.nhom, l.batSan, l.ngam]);
+    if (l.moHinh && (cachVe !== undefined || phuongAn || thamSo)) throw new Error('lớp mô hình chỉ có một cách hiển thị, không đổi được');
     if (ten !== undefined) { if (typeof ten !== 'string' || !ten.trim() || ten.length > 120) throw new Error('tên lớp phải có từ 1 đến 120 ký tự'); l.ten = ten.trim(); }
     if (nhom !== undefined) { if (nhom !== null && !ID_RE.test(nhom)) throw new Error(`nhóm không hợp lệ: ${nhom}`); l.nhom = nhom; }
     if (batSan !== undefined) l.batSan = batSan === true;
+    if (ngam !== undefined) l.ngam = ngam === true;
     if (mau !== undefined) { if (!/^#[0-9a-f]{6}$/i.test(mau)) throw new Error('màu phải có dạng #rrggbb'); l.mau = mau; }
     if (cachVe !== undefined) { if (!l.cachVe) throw new Error(`lớp ${ma} chỉ có hình sẵn, chưa đổi cách vẽ được`); l.cachVe = kiemCachVe(cachVe, l.cot.map(c => c.ten)); l.cot = danhDauCot(l.cot, l.cachVe, l.loaiHinh); l.phan = l.phan.map(p => ({ ...p, vatLieu: vatLieuCua(l.cachVe, l.loaiHinh) })); }
     if (phuongAn === 'tu-dong') l.tuDong.phuongAn = true;
@@ -103,8 +108,8 @@ export function datLop(da, ma, { ten, nhom, batSan, mau, cachVe, phuongAn, thamS
     if (thamSo) { l.thamSo = { ...l.thamSo, ...thamSo }; thamSoCua(l.thamSo); }
     for (const [k, v] of Object.entries(tuDong ?? {})) { if (!Object.hasOwn(l.tuDong, k) || typeof v !== 'boolean') throw new Error(`không có công tắc "${k}"`); l.tuDong[k] = v; }
     await ghiLop(da, l);
-    if (l.moi && JSON.stringify([l.ten, l.nhom, l.batSan]) !== nhan) { const H = await docHienHanh(da); if (H?.lop[ma]) await doiConTro(da, H.lop, { viec: 'doi-ten', lop: { [ma]: H.lop[ma] }, ten: l.ten }); else await ghiNhap(da); }
-    return { lop: l, can: JSON.stringify(l.cachVe) !== cachVeCu ? 've-lai' : JSON.stringify([l.mau, l.phuongAn, l.tuDong.phuongAn, l.thamSo]) !== truoc ? 'xu-ly' : null };
+    if (l.moi && JSON.stringify([l.ten, l.nhom, l.batSan, l.ngam]) !== nhan) { const H = await docHienHanh(da); if (H?.lop[ma]) await doiConTro(da, H.lop, { viec: 'doi-ten', lop: { [ma]: H.lop[ma] }, ten: l.ten }); else await ghiNhap(da); }
+    return { lop: l, can: JSON.stringify(l.cachVe) !== cachVeCu ? 've-lai' : cach() !== truoc ? 'xu-ly' : null };
   });
 }
 
@@ -114,8 +119,22 @@ export async function veLai(da, ma) {
   if (!l.cachVe) throw new Error(`lớp ${ma} chỉ có hình sẵn, chưa đổi cách vẽ được`);
   const cu = new Kho(path.join(da.lopDir(ma), 'kho.db'), { chiDoc: true }), nhatKy = cu.nhatKy();
   return napLop(da, l, (function* () {
-    try { for (const d of cu.tatCa()) yield { ...d, ...veHinh(d.hinh, d.tt, l.cachVe, da.he.toXY, d.dich?.[2] ?? 0), phan: phanCua(l, d.tt) }; } finally { cu.dong(); } // đóng trước khi napLop đổi tên tệp
+    try { for (const d of cu.tatCa()) yield { ...d, ...veHinh(d.hinh, d.tt, l.cachVe, da.he, d.dich?.[2] ?? 0), phan: phanCua(l, d.tt) }; } finally { cu.dong(); } // đóng trước khi napLop đổi tên tệp
   })(), { nhatKy });
+}
+
+/**
+ * Bỏ các cột minh hoạ (số tự sinh của bản dựng cũ, đánh dấu `minhHoa`) khỏi lớp và khỏi mọi đối tượng. Hình, chỗ đã dời, các sửa đổi khác và nhật ký giữ nguyên;
+ * phải xử lý lại lớp sau đó. → tên các cột đã bỏ
+ */
+export async function boCotMinhHoa(da, ma) {
+  const l = await docLop(da, ma), bo = l.cot.filter(c => c.minhHoa).map(c => c.ten);
+  if (!bo.length) return bo;
+  const cu = new Kho(path.join(da.lopDir(ma), 'kho.db'), { chiDoc: true }), nhatKy = cu.nhatKy();
+  await napLop(da, { ...l, cot: l.cot.filter(c => !c.minhHoa) }, (function* () {
+    try { for (const d of cu.tatCa()) yield { ...d, tt: d.tt && Object.fromEntries(Object.entries(d.tt).filter(([k]) => !bo.includes(k))) }; } finally { cu.dong(); }
+  })(), { nhatKy });
+  return bo;
 }
 
 // ---------------- dựng ----------------
@@ -192,7 +211,9 @@ async function luuBan(da, l, kho, ban) {
 /** Xử lý cả lớp: chọn phương án (hoặc dùng phương án người dùng đã chọn), dựng mọi ô, ra một bản nháp. → nội dung ban/<n>.json. */
 export function xuLy(da, ma, { nguoi, luong = LUONG, log = () => {} } = {}) {
   return giuKhoa(da, async () => {
-    const l = await docLop(da, ma), dir = da.lopDir(ma), thamSo = thamSoCua(l.thamSo), t0 = Date.now(), buoc = s => log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(5)} s  ${s}`);
+    const l = await docLop(da, ma);
+    if (l.moHinh) return xuLyMoHinh(da, l, { nguoi, log });
+    const dir = da.lopDir(ma), thamSo = thamSoCua(l.thamSo), t0 = Date.now(), buoc = s => log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(5)} s  ${s}`);
     const kho = new Kho(path.join(dir, 'kho.db'));
     let doi = null;
     try {
@@ -223,10 +244,13 @@ export function xuLy(da, ma, { nguoi, luong = LUONG, log = () => {} } = {}) {
  * Sửa một hay nhiều đối tượng: chỉ dựng lại ô chứa chúng, ra một bản nháp mới. `ds`: [{ khoa, thuocTinh?: { cột: giá trị | null }, dich?: [x, y, cao], xoa?: true }].
  * Kèm `cu` { cột: giá trị người sửa đang nhìn thấy }, `dichCu` thì kiểm trước khi ghi: người khác vừa đổi thì từ chối để xem lại.
  * Một mục sai thì không mục nào được ghi. → { ban, soO: số ô dựng lại, nhac: [lời nhắc] }
+ * Lớp mô hình: thêm `dat` { ll, huong, tiLe, lat, kieuCao, soCao } (chỗ đặt, xem tinhDat), `datCu` để kiểm, `banSaoCua`: khoá của vật đem nhân bản. → kèm khoa: [khoá của từng mục]
  */
 export function sua(da, ma, ds, { nguoi } = {}) {
   return giuKhoa(da, async () => {
-    const l = await docLop(da, ma), dir = da.lopDir(ma), tep = path.join(dir, 'kho.db'), kho = new Kho(tep);
+    const l = await docLop(da, ma);
+    if (l.moHinh) return suaMoHinh(da, l, ds, { nguoi });
+    const dir = da.lopDir(ma), tep = path.join(dir, 'kho.db'), kho = new Kho(tep);
     let doi = null;
     try {
       const truoc = l.moi ? await docBan(da, ma, l.moi) : null;
@@ -273,12 +297,90 @@ export function sua(da, ma, ds, { nguoi } = {}) {
   });
 }
 
+// ---------------- lớp mô hình 3D ----------------
+/** Bản nháp của lớp mô hình: chỉ mục lục phải ghi lại, tệp hình dùng chung. Mô hình không vật nào dùng nữa thì bỏ khỏi kho. */
+async function banMoHinh(da, l, kho, them) {
+  const ds = kho.cau('SELECT khoa, dang FROM dt WHERE phan=0 ORDER BY id').all().map(r => ({ khoa: r.khoa, ...docDat(r) })), co = new Set(ds.map(d => d.mh));
+  const kieu = Object.fromEntries(Object.entries(kho.ghiChu('mo-hinh') ?? {}).filter(([m]) => co.has(m))), tep = [...new Map(Object.values(kieu).flatMap(k => k.muc.map(x => [x.ten, x]))).values()], tong = k => tep.reduce((s, x) => s + x[k], 0);
+  kho.ghiChu('mo-hinh', kieu);
+  const { goc, hop } = ds.length ? cayMoHinh(ds, kieu, da.he) : { goc: null, hop: null }, m = goc && await ghiMucLuc(path.join(da.lopDir(l.ma), 'muc-luc'), goc);
+  const phan = [{ ma: l.phan[0].ma, so: ds.length, nut: [], xa: null, moHinh: kieu, hop, mucLuc: m?.ten ?? null, tepMucLuc: m?.tep ?? [], soO: tep.length, bytes: tong('bytes'), br: tong('br'), oLonNhat: Math.max(0, ...tep.map(x => x.br)) }];
+  return luuBan(da, l, kho, { ...them, phuongAn: 'mo-hinh', tuDong: true, thamSo: {}, cham: null, phan, tra: traCuu(kho, l, da.he) });
+}
+/** Xử lý lại: vật đặt theo mặt đất thì hỏi lại mặt đất (bản dựng nền có thể vừa đổi). */
+async function xuLyMoHinh(da, l, { nguoi, log }) {
+  const kho = new Kho(path.join(da.lopDir(l.ma), 'kho.db'));
+  try {
+    const kieu = kho.ghiChu('mo-hinh') ?? {}; let doi = 0;
+    kho.trongMotLuot(() => { kho.ghiChu('cay', null); for (const d of [...kho.tatCa()]) { const cu = docDat(d), dat = tinhDat(cu, {}, da.he); if (dat.vt[2] !== cu.vt[2]) { kho.ghiLai(d.khoa, dongVat(d.khoa, d.tt, dat, kieu[dat.mh], da.he)); doi++; } } });
+    log(`${kho.so()} vật, ${Object.keys(kieu).length} mô hình${doi ? `, ${doi} vật đứng lại theo mặt đất mới` : ''}`);
+    return await banMoHinh(da, l, kho, { viec: 'xu-ly', nguoi });
+  } finally { kho.dong(); }
+}
+async function suaMoHinh(da, l, ds, { nguoi }) {
+  const kho = new Kho(path.join(da.lopDir(l.ma), 'kho.db')), khoaRa = [];
+  try {
+    if (!l.moi || kho.ghiChu('cay') !== l.moi) throw new Error(`lớp ${l.ma} cần được xử lý lại trước khi sửa từng đối tượng`);
+    const kieu = kho.ghiChu('mo-hinh') ?? {}, coRoi = k => !!kho.cau('SELECT 1 FROM dt WHERE khoa=?').get(k), moTa = d => (kieu[d.mh] ?? (() => { throw new Error(`kho thiếu mô hình ${d.mh}`); })());
+    kho.trongMotLuot(() => {
+      kho.ghiChu('cay', null);
+      for (const { khoa, banSaoCua, xoa, cu, datCu, dat, dich, thuocTinh = {} } of ds) {
+        const goc = kho.lay(banSaoCua ?? khoa);
+        if (!goc) throw new Error(`lớp ${l.ma} không có đối tượng ${banSaoCua ?? khoa}`);
+        const datDang = docDat(goc), lech = Object.entries(cu ?? {}).filter(([k, v]) => (goc.tt[k] ?? null) !== (v ?? null)).map(([k, v]) => `${k}: ${v ?? 'trống'} → ${goc.tt[k] ?? 'trống'}`);
+        if (Object.entries(datCu ?? {}).some(([k, v]) => JSON.stringify(datDang[k]) !== JSON.stringify(v))) lech.push('đã đổi chỗ đặt');
+        if (lech.length) throw new Error(`${khoa} vừa được người khác đổi (${lech.join('; ')}). Xem lại rồi lưu lần nữa`);
+        if (xoa) { kho.xoa(khoa, { nguoi }); khoaRa.push(khoa); continue; }
+        const tt = { ...goc.tt }, moi = dat || dich ? tinhDat(datDang, dat ?? {}, da.he, dich) : datDang;
+        for (const [ten, tho] of Object.entries(thuocTinh)) { const [, v] = kiemGiaTri(l, ten, tho); if (v === null) delete tt[ten]; else tt[ten] = v; }
+        if (banSaoCua) {
+          const k = khoaMoi(banSaoCua, coRoi);
+          if (!thuocTinh.ten) tt.ten = tenBanSao(tt.ten, k);
+          kho.them(dongVat(k, tt, moi, moTa(moi), da.he), { nguoi }); khoaRa.push(k);
+        } else { kho.thay(khoa, dongVat(khoa, tt, moi, moTa(moi), da.he), { nguoi }); khoaRa.push(khoa); }
+      }
+    });
+    return { ban: await banMoHinh(da, l, kho, { viec: 'sua', nguoi, sua: khoaRa.slice(0, 100) }), soO: 0, nhac: [], khoa: khoaRa };
+  } finally { kho.dong(); }
+}
+/**
+ * Thêm một vật dùng mô hình `kieu` (mô tả; tệp hình đã nằm trong o/ của lớp), hoặc thay mô hình của vật `vat.thay` mà giữ nguyên chỗ đặt. Lớp chưa có thì tạo: `lop` = { ma, ten, mau?, ngam?, tuDong? }.
+ * `vat`: { ten, khoa?, thay?, dat }. → { ban, khoa }
+ */
+export function themMoHinh(da, lop, { kieu, vat }, { nguoi } = {}) {
+  return giuKhoa(da, async () => {
+    const dir = da.lopDir(lop.ma), tep = path.join(dir, 'kho.db'), cu = await docNeuCo(path.join(dir, 'lop.json')), l = cu ?? { ...LOP_MAC_DINH, ...cauHinhMoHinh(lop), ...(lop.ngam ? { ngam: true } : {}), tuDong: { ...LOP_MAC_DINH.tuDong, ...lop.tuDong } };
+    if (!l.moHinh) throw new Error(`lớp "${l.ten}" chứa dữ liệu từ tệp bản đồ, không thêm mô hình vào được`);
+    if (vat.dat || !vat.thay) tinhDat(null, vat.dat, da.he); // sai thì báo trước khi đụng tới đĩa
+    await fs.mkdir(path.join(dir, 'ban'), { recursive: true });
+    if (!cu) await fs.rm(tep, { force: true });
+    const mh = createHash('sha256').update(kieu.muc.map(m => m.ten).join()).digest('hex').slice(0, 12), kho = new Kho(tep);
+    let khoa = vat.thay ?? null;
+    try {
+      const coRoi = k => !!kho.cau('SELECT 1 FROM dt WHERE khoa=?').get(k), ten = String(vat.ten ?? '').trim();
+      kho.trongMotLuot(() => {
+        kho.ghiChu('cay', null);
+        kho.ghiChu('mo-hinh', { ...kho.ghiChu('mo-hinh'), [mh]: kieu });
+        if (khoa) { const d = kho.lay(khoa); if (!d) throw new Error(`lớp ${l.ma} không có đối tượng ${khoa}`); kho.thay(khoa, dongVat(khoa, d.tt, { ...tinhDat(docDat(d), vat.dat, da.he), mh }, kieu, da.he), { nguoi }); return; }
+        if (!ten || ten.length > 200) throw new Error('tên mô hình phải có từ 1 đến 200 ký tự');
+        khoa = khoaMoi(vat.khoa ?? 'mo-hinh', coRoi);
+        kho.them(dongVat(khoa, { ten }, { mh, ...tinhDat(null, vat.dat, da.he) }, kieu, da.he), { nguoi });
+      });
+      if (!cu) await ghiLop(da, l);
+      return { ban: await banMoHinh(da, l, kho, { viec: vat.thay ? 'sua' : 'them', nguoi, sua: [khoa] }), khoa };
+    } finally { kho.dong(); }
+  });
+}
+
 // ---------------- công bố ----------------
 const GOI_MOT_TEP = 256 * 1024; // lớp một tệp nhẹ hơn mức này: gói mục lục và ô thành một lượt tải
+const GOI_MO_HINH = 1024 * 1024;
 
 /** Mọi thứ trang web cần để mở các lớp ở đúng bản `lop` ({ mã: số bản }): mục lục, gói tải một lượt, danh mục lớp, hồ sơ đã sửa. */
 async function ghep(da, lop) {
   const tile = {}, layers = {}, goi = {}, thayDoi = {}, danhMuc = [], them = [], chungXa = [], phan = [];
+  /** Mức xa của mọi mô hình trong phần: vài KB mỗi cái, gói chung; nhiều quá thì để tải dần. */
+  const mucXa = p => { const x = [...new Map(Object.values(p.moHinh).map(k => [k.muc[0].ten, k.muc[0].br])).entries()]; return x.reduce((s, [, b]) => s + b, 0) <= GOI_MO_HINH ? x.map(([t]) => t) : []; };
   const lay = async f => [f, await fs.readFile(path.join(da.dir, f))], dirGoi = path.join(da.dir, 'goi');
   for (const [ma, n] of Object.entries(lop)) {
     const b = await docBan(da, ma, n), l = cuaBan(await docLop(da, ma), b), goc = `lop/${ma}`;
@@ -288,18 +390,18 @@ async function ghep(da, lop) {
       phan.push(p.ma);
       if (!p.mucLuc) continue;
       tile[p.ma] = `${goc}/muc-luc/${p.mucLuc}`;
-      const h = hopCay(p.nut);
+      const h = p.hop ?? hopCay(p.nut);
       layers[p.ma] = { files: p.soO, bytes: p.bytes, box: { min: [h[0], h[4], -h[3]], max: [h[2], h[5], -h[1]] } }; // hệ cảnh như meta.json của bộ dựng cũ
       // các tệp cần cho cái nhìn đầu tiên: mục lục, mức nhìn xa, ô gốc
-      const dau = [p.xa?.net?.ten ?? p.xa?.anh?.[0].ten, oGocNgay(p) ? p.nut[0].ten : null].filter(Boolean);
+      const dau = p.moHinh ? mucXa(p) : [p.xa?.net?.ten ?? p.xa?.anh?.[0].ten, oGocNgay(p) ? p.nut[0].ten : null].filter(Boolean);
       if (!dau.length) continue;
       const tep = await Promise.all([tile[p.ma], ...dau.map(t => `${goc}/o/${t}`)].map(lay));
       if (p.xa?.net && l.nhom === 'ngam') chungXa.push([p.ma, tep]); else goi[p.ma] = `goi/${(await ghiTheoBam(dirGoi, dongGoi(tep), 'tiles')).ten}`;
     }
     if (b.thayDoi) thayDoi[ma] = `${goc}/thay-doi/${b.thayDoi}`;
     const { soDoiTuong, hop, hinh, cot } = b.tra;
-    danhMuc.push({ ma, ten: l.ten, nhom: l.nhom ?? undefined, mau: l.mau ?? undefined, tile: l.phan.filter(p => tile[p.ma]).map(p => ({ ma: p.ma, trangThai: p.trangThai ?? 'da-lam' })), soDoiTuong, ...(soDoiTuong ? { hop, hinh, cot } : {}), ...(l.bang.khoa ? { khoaO: l.bang.khoa } : {}), ...(l.cotTen ? { cotTen: l.cotTen } : {}), ...(l.hoSo ? { hoSo: l.hoSo } : {}) });
-    if (l.nhom === 'them') { const { nhom, hop, hinh, cot, ...gon } = danhMuc.at(-1); them.push({ ...gon, batSan: l.batSan !== false }); } // trang công khai liệt kê lớp thêm ngay từ meta.json, không phải tải danh mục
+    danhMuc.push({ ma, ten: l.ten, nhom: l.nhom ?? undefined, mau: l.mau ?? undefined, tile: l.phan.filter(p => tile[p.ma]).map(p => ({ ma: p.ma, trangThai: p.trangThai ?? 'da-lam' })), soDoiTuong, ...(soDoiTuong ? { hop, hinh, cot } : {}), ...(l.bang.khoa ? { khoaO: l.bang.khoa } : {}), ...(l.cotTen ? { cotTen: l.cotTen } : {}), ...(l.hoSo ? { hoSo: l.hoSo } : {}), ...(l.moHinh ? { moHinh: true } : {}) });
+    if (l.nhom === 'them') { const { nhom, hop, hinh, cot, ...gon } = danhMuc.at(-1); them.push({ ...gon, batSan: l.batSan !== false, ...(l.ngam ? { ngam: true } : {}) }); } // trang công khai liệt kê lớp thêm ngay từ meta.json, không phải tải danh mục
   }
   if (chungXa.length) { // nét nhìn xa của các mạng ngầm chỉ vài KB và hay bật cùng nhau: bật bao nhiêu mạng cũng một lượt tải
     const f = `goi/${(await ghiTheoBam(dirGoi, dongGoi(chungXa.flatMap(([, t]) => t)), 'tiles')).ten}`;
@@ -391,15 +493,15 @@ export function goLop(da, ma, { nguoi, lyDo, xoa = false } = {}) {
   });
 }
 
-const O_TOI_DA = 1024 * 1024; // byte gửi đi của một ô
+const O_TOI_DA = 1024 * 1024, MO_HINH_TOI_DA = 8 * 1024 * 1024; // byte gửi đi của một ô, của mức gần một mô hình
 /** Lý do phải chờ người xem lại thay vì tự công bố bản nháp của lớp; rỗng: cứ công bố. Lớp chưa công bố lần nào thì chỉ kiểm dung lượng và độ thấy. */
 export async function phanhCongBo(da, ma) {
   const l = await docLop(da, ma), moi = await docBan(da, ma, l.moi), so = (await docHienHanh(da))?.lop[ma], cu = so && await docBan(da, ma, so), dem = b => b.phan.reduce((s, p) => s + p.so, 0), y = [];
   if (cu && dem(moi) < 0.9 * dem(cu)) y.push(`mất ${dem(cu) - dem(moi)} trên ${dem(cu)} đối tượng`);
   if (cu && cu.phuongAn !== moi.phuongAn) y.push(`đổi phương án từ ${layPhuongAn(cu.phuongAn).ten} sang ${layPhuongAn(moi.phuongAn).ten}`);
   const nang = Math.max(0, ...moi.phan.map(p => p.oLonNhat));
-  if (nang > O_TOI_DA) y.push(`có ô nặng ${(nang / 1048576).toFixed(1)} MB, trần 1 MB`);
-  if (moi.viec === 'xu-ly' && moi.cham.canhBao) y.push('không phương án nào hiện đủ rõ ở cả ba tầm nhìn');
+  if (nang > (l.moHinh ? MO_HINH_TOI_DA : O_TOI_DA)) y.push(`có ${l.moHinh ? 'mô hình' : 'ô'} nặng ${(nang / 1048576).toFixed(1).replace('.', ',')} MB, trần ${l.moHinh ? 8 : 1} MB`);
+  if (moi.viec === 'xu-ly' && moi.cham?.canhBao) y.push('không phương án nào hiện đủ rõ ở cả ba tầm nhìn');
   return y;
 }
 /** Sau khi có bản nháp: lớp bật "tự công bố" và không vướng phanh thì công bố luôn. → { so } đã công bố | { cho: [lý do] } | null (lớp không bật) */
@@ -430,7 +532,7 @@ export function don(da, { giu = 5, homNay = Date.now() } = {}) {
       const o = new Set(), mucLuc = new Set(), thayDoi = new Set();
       for (const n of giuBan) {
         const b = await docBan(da, ma, n);
-        for (const p of b?.phan ?? []) { p.nut.forEach(x => o.add(x.ten)); if (p.xa?.net) o.add(p.xa.net.ten); for (const a of p.xa?.anh ?? []) o.add(a.ten); p.tepMucLuc.forEach(t => mucLuc.add(t)); }
+        for (const p of b?.phan ?? []) { p.nut.forEach(x => o.add(x.ten)); for (const k of Object.values(p.moHinh ?? {})) k.muc.forEach(x => o.add(x.ten)); if (p.xa?.net) o.add(p.xa.net.ten); for (const a of p.xa?.anh ?? []) o.add(a.ten); p.tepMucLuc.forEach(t => mucLuc.add(t)); }
         if (b?.thayDoi) thayDoi.add(b.thayDoi);
       }
       await quet(path.join(dir, 'o'), o); await quet(path.join(dir, 'muc-luc'), mucLuc); await quet(path.join(dir, 'thay-doi'), thayDoi);
@@ -451,7 +553,7 @@ export async function tinhTrang(da, cacMa = null) {
   for (const ma of cacMa ?? await cacLop(da)) {
     const l = await docLop(da, ma), b = l.moi ? await docBan(da, ma, l.moi) : null, kho = new Kho(path.join(da.lopDir(ma), 'kho.db'), { chiDoc: true });
     let cay; try { cay = kho.ghiChu('cay'); } finally { kho.dong(); }
-    ra.push({ ma, ten: l.ten, nhom: l.nhom, mau: l.mau, loaiHinh: l.loaiHinh ?? null, canXuLy: !l.moi || cay !== l.moi, dangDung: H?.lop[ma] ?? null, moi: l.moi || null, nhap: !!l.moi && H?.lop[ma] !== l.moi, phuongAn: b?.phuongAn ?? null, tuDong: l.tuDong, soDoiTuong: b ? soTra(b) : 0, soO: b?.phan.reduce((s, p) => s + p.soO, 0) ?? 0, br: b?.phan.reduce((s, p) => s + p.br, 0) ?? 0, cham: b?.cham ?? null, luc: b?.luc ?? null });
+    ra.push({ ma, ten: l.ten, nhom: l.nhom, mau: l.mau, loaiHinh: l.loaiHinh ?? null, ...(l.moHinh ? { moHinh: true } : {}), ...(l.ngam ? { ngam: true } : {}), canXuLy: !l.moi || cay !== l.moi, dangDung: H?.lop[ma] ?? null, moi: l.moi || null, nhap: !!l.moi && H?.lop[ma] !== l.moi, phuongAn: b?.phuongAn ?? null, tuDong: l.tuDong, soDoiTuong: b ? soTra(b) : 0, soO: b?.phan.reduce((s, p) => s + p.soO, 0) ?? 0, br: b?.phan.reduce((s, p) => s + p.br, 0) ?? 0, cham: b?.cham ?? null, luc: b?.luc ?? null });
   }
   return { so: H?.so ?? 0, lop: ra };
 }

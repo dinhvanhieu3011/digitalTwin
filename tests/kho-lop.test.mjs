@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Kho } from '../server/kho/csdl.mjs';
-import { congBo, datLop, docBan, docHienHanh, docLop, don, napLop, quayLai, sua, tinhTrang, xuLy } from '../server/kho/lop.mjs';
+import { boCotMinhHoa, congBo, datLop, docBan, docHienHanh, docLop, don, napLop, quayLai, sua, tinhTrang, xuLy } from '../server/kho/lop.mjs';
 import { defaultValidate } from '../server/tiles/publish.mjs';
 import { getIO } from '../server/tiles/gltf-out.mjs';
 import { duAnMau, khuNha, LOP_NHA, LOP_ONG, mangOng } from './helpers/kho-mau.mjs';
@@ -182,4 +182,19 @@ test('nạp lớp mới hỏng giữa chừng: không để lại lớp dở dan
   await assert.rejects(napLop(da, LOP_ONG, hai), /trùng khoá/);
   assert.equal((await docLop(da, 'cap-nuoc')).ma, 'cap-nuoc', 'nạp lại hỏng thì lớp cũ còn nguyên');
   for (const [thamSo, loi] of [[{ anhPx: 65536 }, /anhPx.*128 đến 4096/], [{ anhPx: 1001 }, /chia hết cho 4/], [{ la: 1 }, /không hợp lệ/]]) await assert.rejects(datLop(da, 'cap-nuoc', { thamSo }), loi);
+});
+
+test('bỏ cột minh hoạ: cột và giá trị mất, hình giữ nguyên, sửa đổi tay và nhật ký còn', async t => {
+  const cot = [...LOP_ONG.cot, { ten: 'tinhTrang', kieu: 'chu', hoSo: ['muc.tt'], minhHoa: true }], ds = mangOng(4).map(d => (d.tt ? { ...d, tt: { ...d.tt, tinhTrang: 'tot' } } : d));
+  const { da } = await duAnMau(t, { lop: [[{ ...LOP_ONG, cot }, ds]] });
+  const truoc = await xuLy(da, 'cap-nuoc');
+  assert.ok(truoc.tra.cot.some(c => c.ten === 'tinhTrang'));
+  const daSua = await sua(da, 'cap-nuoc', [{ khoa: 'ong-1', thuocTinh: { ten: 'Ống chính' } }], { nguoi: 'lan' });
+  assert.deepEqual(await boCotMinhHoa(da, 'cap-nuoc'), ['tinhTrang']);
+  const sau = await xuLy(da, 'cap-nuoc');
+  assert.ok(!sau.tra.cot.some(c => c.ten === 'tinhTrang'));
+  assert.deepEqual(o(sau).sort(), o(daSua.ban).sort(), 'ô không đổi');
+  const kho = new Kho(path.join(da.lopDir('cap-nuoc'), 'kho.db'), { chiDoc: true });
+  try { assert.deepEqual([kho.lay('ong-1').tt.ten, kho.daSua(), [...kho.tatCa()].some(d => d.tt && 'tinhTrang' in d.tt)], ['Ống chính', ['ong-1'], false]); } finally { kho.dong(); }
+  assert.deepEqual(await boCotMinhHoa(da, 'cap-nuoc'), [], 'chạy lại không làm gì');
 });

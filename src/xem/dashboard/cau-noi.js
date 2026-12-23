@@ -29,7 +29,7 @@ const MAC_DINH = () => ({
   doiTuongChon: null,
   haTang: null,     // meta.json.haTang khi bản dựng có lớp hạ tầng
   matCat: null,     // mặt cắt (task sau)
-  taiSan: null,     // { homNay, soMuc } khi bản dựng có tai-san/danh-muc.json; null = bản dựng cũ
+  taiSan: null,     // { soMuc } khi bản dựng có tai-san/danh-muc.json; null = bản dựng cũ
   bimMo: null,      // { k } — khung BIM 360° đang mở cho tài sản k
 });
 

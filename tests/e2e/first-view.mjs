@@ -110,7 +110,7 @@ try {
   assert.ok(overflow < 2, 'Thanh trên vừa màn 1440');
   await page.locator('.db-kp__anh').click();
   await page.waitForFunction(() => window.xem.cauNoi.get().trinhDien === 'truc' && !window.xem.stage._fly);
-  for (const [name, id] of [['Ven kênh', 'kenh'], ['Bờ kè', 'ke'], ['Nút giao', 'nut'], ['Xử lý nước', 'nuoc'], ['Toàn cảnh', 'toan-canh']]) {
+  for (const [name, id] of [['Ven kênh', 'kenh'], ['Xử lý nước', 'nuoc'], ['Toàn cảnh', 'toan-canh']]) {
     await page.getByRole('button', { name, exact: true }).click();
     await page.waitForFunction(k => window.xem.cauNoi.get().trinhDien === k && !window.xem.stage._fly, id);
     if (id === 'kenh') {

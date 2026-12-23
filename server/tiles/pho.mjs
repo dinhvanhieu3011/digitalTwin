@@ -1,7 +1,6 @@
 // Dẫn xuất hiển thị của Sông Khoai v53. Tọa độ GLB theo mét [Đông, cao, −Bắc].
 // Đọc toàn bộ một lần khi build để nối mép nước và kiểm tra cả ô láng giềng.
 import pc from 'polygon-clipping';
-import { prune } from '@gltf-transform/functions';
 import { ShapeUtils, Vector2 } from 'three';
 import { getIO, ghiLaiMat } from './gltf-out.mjs';
 import { boVia } from './bo-via.mjs';
@@ -115,7 +114,7 @@ export function kheNuoc(nuoc, goc, oNuoc) {
 export async function goiDuong(files,pho,ke,va,ven) {
   const io=await getIO(), out=[], via=boVia(pho);
   for (const [ten,buf] of files) {
-    const doc=await io.readBinary(buf), root=doc.getRoot(), tin=pho.tinHieu.get(ten);
+    const doc=await io.readBinary(buf), root=doc.getRoot();
     for (const n of root.listNodes()) {
       const p=n.getMesh()?.listPrimitives()[0], name=p?.getMaterial()?.getName();
       if (name==='nuoc') {
@@ -136,12 +135,7 @@ export async function goiDuong(files,pho,ke,va,ven) {
           xyz[1]=pho.muc(...xyz);
           pos.setElement(i,xyz);
         }
-      } else if (name==='tin-hieu' && tin) n.dispose();
-    }
-    if (tin) {
-      // Không tải/giải mã lại 6 mesh mẫu cũ khi đã có vị trí trụ mới.
-      root.listScenes()[0].setExtras({truTinHieu:tin.viTri});
-      await doc.transform(prune({keepAttributes:true}));
+      }
     }
     out.push([ten,await ghiLaiMat(doc)]);
   }
@@ -189,7 +183,7 @@ export function lapBo(nuoc, oNuoc, cao, ghi) {
 
 export function taoPho() {
   const nhua=luoi(), he=luoi(), mat=luoi(), xanh=luoi();
-  const tg=[], tinHieu=new Map(), cay=[], den=[], mepDuong=[];
+  const tg=[], cay=[], den=[], mepDuong=[];
   // Các ô mặt đường 20 m có cao độ trung bình riêng. Đồng nhất đỉnh
   // chung để hết khe hở sát chân cột, không nối qua tầng cầu khác mức.
   const caoDo=new Map(), khoa=(x,z)=>cm(x)*1e6+cm(z);
@@ -201,9 +195,7 @@ export function taoPho() {
   function docO(ten,root) {
     for (const [id,node] of root.listNodes().entries()) {
       const p=node.getMesh()?.listPrimitives()[0], matName=p?.getMaterial()?.getName();
-      if (matName==='tin-hieu' && !tinHieu.has(ten)) {
-        tinHieu.set(ten,{ds:docTru(node,p)});
-      } else if (matName==='den') {
+      if (matName==='den') {
         den.push({ten,id,ds:docTru(node,p)});
       } else if (matName==='cay' && node.getExtension('EXT_mesh_gpu_instancing')?.getAttribute('_COLOR')) {
         const ins=node.getExtension('EXT_mesh_gpu_instancing');
@@ -239,19 +231,18 @@ export function taoPho() {
     const io=await getIO();
     for (const [ten,buf] of files) docO(ten,(await io.readBinary(buf)).getRoot());
   }
-  return {docO,docLop,cao,muc,mat,nhua,he,den,cay,tinHieu,mepDuong,hop:()=>pc.union(...tg)};
+  return {docO,docLop,cao,muc,mat,nhua,he,den,cay,mepDuong,hop:()=>pc.union(...tg)};
 }
 
 // Các vị trí ở đây chỉ dùng cho cảnh trình diễn. Không ghi đè tâm hộp
 // của IFC trong danh mục. Kiểm tra cả bốn góc đế và khoảng lùi sát mép.
 export function datTru(pho, thietBi=[]) {
-  const {nhua,mat,he,cao,den,cay,tinHieu}=pho;
+  const {nhua,mat,he,cao,den,cay}=pho;
   const trong=(x,z)=>!nhua.tai(x,z) && !mat.tai(x,z);
   const le=(x,z)=>trong(x,z) && trong(x-.46,z-.46) && trong(x+.46,z+.46)
     && trong(x+.46,z-.46) && trong(x-.46,z+.46);
   const xa=(list,x,z,d)=>list.every(p=>(x-p.x)**2+(z-p.z)**2>=d*d);
   const che=(gan,x,z)=>gan.reduce((s,c)=>Math.max(s,c.r-Math.hypot(x-c.x,z-c.z)),0);
-  const cot=[];
   for (const o of den) {
     o.doi=o.ds.map(p=>{
       const {x,z,yaw}=p, a=Math.cos(yaw), b=-Math.sin(yaw);
@@ -273,51 +264,10 @@ export function datTru(pho, thietBi=[]) {
         dao=!Number.isFinite(best) && !!nhua.tai(x,z);
       }
       const X=x+dx/100, Z=z+dz/100, y=cao(X,Z);
-      cot.push({x:X,z:Z});
       const delta=[dx,cm(y-p.h+(dao ? .22 : 0)),dz];
       // Trụ giữa hai chiều đường lớn có đảo bảo vệ theo trục vuông góc cần.
       if (dao) delta.push(cm(X),cm(y),cm(Z),Math.round(yaw*10000));
       return delta;
     });
-  }
-  const daDat=[];
-  for (const o of tinHieu.values()) {
-    o.viTri=[];
-    for (const {x,z,yaw} of o.ds) {
-      const a=Math.cos(yaw), b=-Math.sin(yaw);
-      const gan=[...cay,...cot,...daDat,...thietBi].filter(p=>Math.abs(p.x-x)<44 && Math.abs(p.z-z)<44);
-      let best=Infinity, chon;
-      // Yaw của trụ cũ bị trừ π/2 khi dựng GLB. Xét hai phía của nút,
-      // chỉ nhận khi đèn và đoạn xe tiếp cận đều nằm trên làn nhựa.
-      for (let j=-22;j<=22;j++) for (let i=-24;i<=24;i++) {
-        const d=j*j+i*i;
-        if (d>25**2 || d>=best) continue;
-        const X=cm(x+i*a-j*b)/100, Z=cm(z+i*b+j*a)/100;
-        if (!le(X,Z) || !xa(gan,X,Z,2.5) || !xa(daDat,X,Z,10)) continue;
-        for (const side of [1,-1]) {
-          const duong=(u,v)=>nhua.tai(X-side*(u*a+v*b),Z-side*(u*b-v*a));
-          if (!duong(1.85,0) || !duong(3.78,0) || !duong(3.78,4) || !duong(3.78,8)) continue;
-          const score=d+(side===1?0:60)+(he.tai(X,Z)?0:45)+(xa(gan,X,Z,4.7)?0:25);
-          if (score<best) {
-            const theta=yaw+side*Math.PI/2;
-            best=score;
-            chon=[X,cm(cao(X,Z))/100,Z,Math.round(theta*1e5)/1e5];
-          }
-        }
-      }
-      if (chon) {
-        daDat.push({x:chon[0],z:chon[2],chon,best,o});
-      }
-    }
-  }
-  // Hai trụ mô phỏng nằm hai bên đường cũ có thể cùng dồn về một lề
-  // sau khi khoét hào. Chỉ giữ một trụ cho cùng làn và cùng hướng tới.
-  const giu=[];
-  for (const p of daDat.sort((a,b)=>a.best-b.best)) {
-    const theta=p.chon[3];
-    if (giu.some(q=>Math.cos(q.chon[3]-theta)>.985 && Math.hypot(q.x-p.x,q.z-p.z)<32 &&
-      Math.abs((q.x-p.x)*Math.sin(theta)+(q.z-p.z)*Math.cos(theta))<6)) continue;
-    p.o.viTri.push(p.chon);
-    giu.push(p);
   }
 }

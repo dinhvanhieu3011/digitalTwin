@@ -28,28 +28,6 @@ function mau() {
   return {them,hop,xong};
 }
 
-function lanCan() {
-  const {them,hop,xong}=mau();
-  hop(-.487,.036,0,.056,.072,.185,0x535e61);
-  hop(-.487,.54,0,.026,1.04,.073,0x566871);
-  hop(-.487,.901,.04,.027,.139,.018,0xf5bb51);
-  hop(0,.52,0,1,.047,.048,0x869499);
-  them(new T.CylinderGeometry(.045,.045,1,6,1,true).rotateZ(Math.PI/2),0xb0bdc1,0,1.06,0);
-  return xong();
-}
-
-// Ngoài 135 m chỉ cần bóng dáng hai thanh ngang và cột. Dùng hai mặt
-// phẳng giao nhau để vẫn đọc được tay vịn khi nhìn từ trên cao.
-function lanCanXa() {
-  const {them,xong}=mau();
-  them(new T.PlaneGeometry(1,.09),0xb0bdc1,0,1.06,0);
-  them(new T.PlaneGeometry(1,.09).rotateX(-Math.PI/2),0xb0bdc1,0,1.06,0);
-  them(new T.PlaneGeometry(1,.05),0x869499,0,.52,0);
-  them(new T.PlaneGeometry(.026,1.06),0x566871,-.487,.53,0);
-  them(new T.PlaneGeometry(.073,1.06).rotateY(Math.PI/2),0x566871,-.487,.53,0);
-  return xong();
-}
-
 function cuaXa() {
   const {them,hop,xong}=mau();
   // Đầu cống D1000, hai tường cánh, cổ ống, song chắn và bóng trong lòng.
@@ -129,7 +107,7 @@ function taoNhom(scene) {
     return o;
   }
   scene.add(g);
-  return {g,rao:lo(lanCan(),kimLoai,384),raoXa:lo(lanCanXa(),cay,1024),xa:lo(cuaXa(),kimLoai,64),
+  return {g,xa:lo(cuaXa(),kimLoai,64),
     coBo:lo(co(true),cay,470),lac:lo(co(false),cay,240)};
 }
 
@@ -154,7 +132,7 @@ export function capNhatVenKenh(stage, hien) {
     for (let i=0;i<ds.length;i+=11) {
       const x=(ds[i]+ds[i+5])/200, z=(ds[i+1]+ds[i+6])/200;
       const d=(x-cam.x)**2+(z-cam.z)**2+cam.y**2;
-      if (d<520**2) gan.push({ds,ven,i,d});
+      if (d<265**2) gan.push({ds,ven,i,d});
     }
   }
   if (!gan.length) {
@@ -162,7 +140,7 @@ export function capNhatVenKenh(stage, hien) {
     return;
   }
   if (!nhom || nhom.g.parent!==scene) nhom=taoNhom(scene);
-  const {g,rao,raoXa,xa,coBo,lac}=nhom;
+  const {g,xa,coBo,lac}=nhom;
   g.visible=true;
   for (const o of g.children) o.count=0;
   gan.sort((a,b)=>a.d-b.d);
@@ -175,21 +153,9 @@ export function capNhatVenKenh(stage, hien) {
     const dat=(lo,t,r,y,w,sy,sz)=>{
       if (lo.count>=lo.instanceMatrix.count) return;
       const px=x+dx*t+r*(nx+(Nx-nx)*t), pz=z+dz*t+r*(nz+(Nz-nz)*t);
-      const rail=lo===rao || lo===raoXa;
-      // Tính cả độ xiên của mối nối và thay đổi cao độ để tay vịn liền nhau.
-      m.set((rail ? (dx+r*(Nx-nx))/dai : u)*w,0,-v*sz,px,
-        rail ? (H-h)*w/dai : 0,sy,0,y,
-        (rail ? (dz+r*(Nz-nz))/dai : v)*w,0,u*sz,pz,0,0,0,1);
+      m.set(u*w,0,-v*sz,px, 0,sy,0,y, v*w,0,u*sz,pz, 0,0,0,1);
       lo.setMatrixAt(lo.count++,m);
     };
-    if (le>0) {
-      const panels=Math.max(1,Math.round(dai/3));
-      for (let j=0;j<panels;j++) {
-        const t=(j+.5)/panels;
-        dat(d<135**2 && rao.count<rao.instanceMatrix.count ? rao : raoXa,t,.168,h+(H-h)*t+.309,dai/panels,1,1);
-      }
-    }
-    if (d>265**2) continue;
     const xaO=ven.xa.filter(a=>a[0]===k);
     for (const [,p] of xaO) dat(xa,p/10000,2.39,MUC_KENH-.12,1,1,1);
     if (d>157**2) continue;

@@ -10,3 +10,4 @@ __pycache__/
 .superpowers/
 .venv-ifc/
 du-lieu-*.tar.gz
+.gstack/

@@ -59,7 +59,7 @@ export function trungHinh(a, b, lech) {
   return true;
 }
 
-const chiDoc = true, minhHoa = true;
+const chiDoc = true;
 /** Cột tra cứu của một mạng: sửa ở kho thì đổi theo trong ô (`hang`) và hồ sơ trên trang (`hoSo`). `nhan`, `nhanChon`: chữ hiện trong trang quản lý. */
 const cotMang = coBoMon => [
   { ten: 'khoa', nhan: 'Mã', kieu: 'chu', chiDoc }, ...(coBoMon ? [{ ten: 'boMon', nhan: 'Bộ môn', kieu: 'chu', chiDoc }] : []), { ten: 'loai', nhan: 'Loại', kieu: 'chu', chiDoc, nhanChon: TEN_LOAI },
@@ -68,9 +68,6 @@ const cotMang = coBoMon => [
   { ten: 'dn', nhan: 'Đường kính (mm)', kieu: 'so', hang: 'dn', duongKinh: true, hoSo: ['chiTiet.dn'] },
   { ten: 'vatLieu', nhan: 'Vật liệu', kieu: 'chu', hang: 'vat_lieu', hoSo: ['chiTiet.vatLieu'] },
   { ten: 'daiM', nhan: 'Dài (m)', kieu: 'so', chiDoc },
-  { ten: 'tinhTrang', nhan: 'Tình trạng', kieu: 'chu', chon: ['tot', 'can-kiem-tra', 'qua-han', 'chua-lap'], nhanChon: { tot: 'Tốt', 'can-kiem-tra': 'Cần kiểm tra', 'qua-han': 'Quá hạn', 'chua-lap': 'Chưa lắp' }, hoSo: ['muc.tt', 'chiTiet.hoSo.tinhTrang'], minhHoa },
-  { ten: 'ngayLapDat', nhan: 'Ngày lắp', kieu: 'chu', hoSo: ['muc.n', 'chiTiet.hoSo.ngayLap'], minhHoa },
-  { ten: 'hanBaoTri', nhan: 'Hạn bảo trì', kieu: 'chu', hoSo: ['muc.h', 'chiTiet.hoSo.hanKeTiep'], minhHoa },
 ];
 const phanMang = ma => [
   { ma: `ngam-${ma}`, trangThai: 'da-lam', khi: { trangThai: ['da-lam'] }, vatLieu: { ten: 'ngam', haiMat: true } },

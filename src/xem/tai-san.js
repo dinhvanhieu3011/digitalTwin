@@ -3,7 +3,7 @@
 import { BO_MON, TEN_LOAI, hangDoiTuong } from './che-do-nhin.js';
 import { fmtSo } from './dashboard/logic.js';
 import { pointInRing } from '../geo.js';
-import { nhomQuanTrac } from './quan-trac-nuoc-thai.js';
+import { nhomNuocThai } from './nuoc-thai.js';
 
 /** Nhãn bộ môn của hồ sơ tài sản (7 bộ môn hạ tầng + chiếu sáng, cây xanh, kênh / hồ, công trình hạ tầng). */
 export const NHAN_BO_MON_TS = Object.freeze({
@@ -16,7 +16,6 @@ export const NHAN_CONG_NANG = {
   'dieu-hanh': 'Điều hành', 'dich-vu': 'Dịch vụ', 'the-thao': 'Thể thao', khac: 'Khác',
 };
 const TRANG_THAI_THI_CONG = { 'da-lam': 'Đã thi công', 'dang-lam': 'Đang thi công', 'chua-lam': 'Theo quy hoạch' };
-const TINH_TRANG = { tot: 'Tốt', 'can-kiem-tra': 'Cần kiểm tra', 'qua-han': 'Quá hạn', 'chua-lap': 'Chưa lắp' };
 const LOAI_TUYEN = new Set(['ong', 'co', 'cong', 'ong-luon']);
 const LOAI_CO_CHIEU_SAU = new Set(['ho-ga', 'cua-xa']);
 const O = 10; // cạnh ô lưới (m); bán kính tìm tối đa = O để chỉ cần duyệt 3×3 ô
@@ -40,12 +39,6 @@ function caoDo(v) {
 function toaDo(v) {
   const r = Math.round(v * 100) / 100;
   return `${r < 0 ? '−' : ''}${fmt2.format(Math.abs(r))}`;
-}
-
-/** 'YYYY-MM-DD' → 'dd/mm/yyyy'; không đúng dạng → null. */
-function ngayVN(s) {
-  const m = typeof s === 'string' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(s) : null;
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : null;
 }
 
 /** Các vành của mục mặt nước: `vanh` (phần lớn nhất) + `vanhPhu` (phần rời còn lại); vành < 3 đỉnh bị bỏ. */
@@ -255,7 +248,6 @@ export function taoKhoTaiSan(danhMuc, { layChiTiet } = {}) {
   const TIM_XA = 30; // m: bán kính quét lưới khi tìm đầu nối (trạm bơm lớn); từng mục còn kiểm bán kính riêng
 
   return {
-    homNay: danhMuc?.homNay ?? null,
     ds,
     theoKhoa: k => theoKhoa.get(k) ?? null,
     theoChoDat: id => theoCho.get(id) ?? null,
@@ -345,13 +337,13 @@ const them = (dong, nhan, gt) => { if (gt != null && gt !== '') dong.push([nhan,
 /**
  * Nội dung thẻ thông tin. `xy` (tuỳ chọn) = toạ độ cục bộ điểm bấm, dùng khi mục không phải điểm (tuyến, lô, mặt nước). `ketNoi`
  * (tuỳ chọn, Muc[] của ketNoi) → nhóm "Kết nối": dòng [tên loại, 'tên · mã ngắn'], `khoa` song song từng dòng (bấm → bay tới).
- * `quanTrac` (tuỳ chọn, nội dung quan-trac-nuoc-thai.json) → lô công năng xlnt có trạm trong đó: thêm hai nhóm quan trắc nước thải cuối thẻ.
- * → { tieuDe, phu, nhom: [{ ten, nguon, minhHoa, dong: [[nhãn, giá trị]], khoa? }] }; giá trị thiếu → bỏ dòng.
+ * `nuocThai` (tuỳ chọn, nội dung nuoc-thai.json) → lô công năng xlnt có trạm trong đó: thêm nhóm xử lý nước thải cuối thẻ.
+ * → { tieuDe, phu, nhom: [{ ten, nguon, dong: [[nhãn, giá trị]], khoa? }] }; giá trị thiếu → bỏ dòng.
  */
-export function noiDungThe({ muc, chiTiet, row, lonLat, nguonTep, xy, ketNoi: dsNoi, quanTrac } = {}) {
+export function noiDungThe({ muc, chiTiet, row, lonLat, nguonTep, xy, ketNoi: dsNoi, nuocThai } = {}) {
   if (!muc) {
     const h = hangDoiTuong(row);
-    return { tieuDe: h.tieuDe, phu: null, nhom: [{ ten: 'Thông số', nguon: null, minhHoa: false, dong: h.dong }] };
+    return { tieuDe: h.tieuDe, phu: null, nhom: [{ ten: 'Thông số', nguon: null, dong: h.dong }] };
   }
   const ct = chiTiet ?? {};
   const lo = muc.k.startsWith('lo:');
@@ -391,7 +383,7 @@ export function noiDungThe({ muc, chiTiet, row, lonLat, nguonTep, xy, ketNoi: ds
     if (cv != null && cv >= 0) them(ts, 'Chu vi', `${fmtSo(cv, 1)} m`);
     them(ts, 'Cao độ mặt nước', caoDo(ct.caoDo));
   }
-  them(ts, 'Trạng thái thi công', TRANG_THAI_THI_CONG[muc.s] ?? null);
+  them(ts, 'Trạng thái thi công', TRANG_THAI_THI_CONG[muc.s] && !lo && !matNuoc ? `${TRANG_THAI_THI_CONG[muc.s]} (ước tính)` : null); // suy từ tiến độ đường, IFC không ghi
 
   // Nhóm 2: vị trí & cao độ
   const vt = [];
@@ -413,38 +405,12 @@ export function noiDungThe({ muc, chiTiet, row, lonLat, nguonTep, xy, ketNoi: ds
     else if (dayOk && matOk && (tuyen || LOAI_CO_CHIEU_SAU.has(muc.l)) && mat >= day) them(vt, 'Chiều sâu', `${fmt2.format(mat - day)} m`);
   }
 
-  // Nhóm 3: lắp đặt & bảo trì (minh hoạ)
-  const bt = [];
-  const hs = ct.hoSo ?? {};
-  const tinhTrang = chu(hs.tinhTrang) ?? chu(muc.tt);
-  const ngayLap = ngayVN(hs.ngayLap ?? muc.n);
-  const chuaLap = tinhTrang === 'chua-lap' || muc.s === 'chua-lam';
-  them(bt, 'Ngày lắp', ngayLap ?? (chuaLap ? 'Chưa lắp' : null));
-  them(bt, 'Đơn vị lắp đặt', chu(hs.donViLap));
-  for (const v of Array.isArray(hs.viec) ? hs.viec : []) {
-    const t = so(v?.thang);
-    if (chu(v?.viec) && t != null) bt.push(['Chu kỳ', `${v.viec} · ${t} tháng`]);
-  }
-  them(bt, 'Lần bảo trì gần nhất', ngayVN(hs.lanGanNhat));
-  them(bt, 'Hạn kế tiếp', ngayVN(hs.hanKeTiep ?? muc.h));
-  them(bt, 'Tình trạng', TINH_TRANG[tinhTrang] ?? null);
-  const den = hs.den;
-  if (den) {
-    them(bt, 'Công suất', chu(den.congSuat));
-    if (so(den.gioChay) != null) them(bt, 'Giờ chạy', `${fmt0.format(den.gioChay)} giờ`);
-    them(bt, 'Lần thay bóng', ngayVN(den.lanThayBong));
-  }
-  for (const l of Array.isArray(hs.lichSu) ? hs.lichSu : []) {
-    const n = ngayVN(l?.ngay), v = chu(l?.viec);
-    if (n && v) bt.push([n, v]);
-  }
-
-  const nhom = [{ ten: lo ? 'Thông số' : 'Thông số (IFC)', nguon: nguonNhom, minhHoa: false, dong: ts }];
-  if (vt.length) nhom.push({ ten: 'Vị trí & cao độ', nguon: nguonNhom, minhHoa: false, dong: vt });
+  const nhom = [{ ten: lo ? 'Thông số' : 'Thông số (IFC)', nguon: nguonNhom, dong: ts }];
+  if (vt.length) nhom.push({ ten: 'Vị trí & cao độ', nguon: nguonNhom, dong: vt });
   const noi = Array.isArray(dsNoi) ? dsNoi.filter(m => typeof m?.k === 'string') : [];
   if (noi.length) {
     nhom.push({
-      ten: 'Kết nối', nguon: 'suy từ hình học IFC', minhHoa: false,
+      ten: 'Kết nối', nguon: 'suy từ hình học IFC',
       dong: noi.map(m => {
         const maN = m.k.slice(m.k.indexOf(':') + 1).slice(0, 8);
         return [TEN_LOAI[m.l] ?? m.l ?? 'Tài sản', [chu(m.b === 'mat-nuoc' ? m.ten ?? m.t : m.t), maN].filter(Boolean).join(' · ')];
@@ -452,7 +418,6 @@ export function noiDungThe({ muc, chiTiet, row, lonLat, nguonTep, xy, ketNoi: ds
       khoa: noi.map(m => m.k),
     });
   }
-  if (bt.length) nhom.push({ ten: 'Lắp đặt & bảo trì', nguon: 'minh hoạ', minhHoa: true, dong: bt });
-  if (quanTrac) nhom.push(...nhomQuanTrac(muc, quanTrac));
+  if (nuocThai) nhom.push(...nhomNuocThai(muc, nuocThai));
   return { tieuDe, phu, nhom };
 }

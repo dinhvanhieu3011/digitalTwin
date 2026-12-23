@@ -3,16 +3,16 @@ import Panel from './Panel.jsx';
 import Seg from './Seg.jsx';
 import Icon from './Icon.jsx';
 import LocBoMon from './LocBoMon.jsx';
-import { TINH_TRANG_CHIP, boMonChonHieuLuc, cayDanhMuc, nhanLoai } from '../tai-san.js';
+import { boMonChonHieuLuc, cayDanhMuc, nhanLoai } from '../tai-san.js';
 import { fmtSo } from '../logic.js';
 
 const TOI_DA = 200; // số đối tượng lá tối đa hiện trong một nhánh loại
 const TRANG_THAI = [
-  { gia: 'tat-ca', nhan: 'Tất cả' }, { gia: 'da-lam', nhan: 'Đã lắp' },
+  { gia: 'tat-ca', nhan: 'Tất cả' }, { gia: 'da-lam', nhan: 'Đã làm' },
   { gia: 'dang-lam', nhan: 'Đang làm' }, { gia: 'chua-lam', nhan: 'Chưa' },
 ];
 const CHAM_TRANG_THAI = { 'da-lam': '#7CC4A0', 'dang-lam': '#F2A93B', 'chua-lam': '#7D838B' };
-const NHAN_TRANG_THAI = { 'da-lam': 'Đã lắp (IFC)', 'dang-lam': 'Đang làm (IFC)', 'chua-lam': 'Chưa lắp (IFC)' };
+const NHAN_TRANG_THAI = { 'da-lam': 'Đã làm (ước tính)', 'dang-lam': 'Đang làm (ước tính)', 'chua-lam': 'Chưa làm (ước tính)' };
 
 /**
  * Cây tài sản: bộ môn → loại → đối tượng (số đếm thật từ IFC). Bấm đối tượng lá → `onBay(k)`. `ds` null = bản dựng chưa có danh mục.
@@ -67,11 +67,10 @@ export default function CayTaiSan({ ds, theoKhoa, khoaChon = null, onBay, cheDoN
                                   <span className="db-tn__cham" style={{ background: CHAM_TRANG_THAI[m.s] ?? '#7D838B' }} title={NHAN_TRANG_THAI[m.s] ?? undefined} />
                                   <span className="db-tn__ten">{m.ten ?? m.t ?? nhanLoai(m)}</span>
                                   <span className="db-tn__ma">{m.k.startsWith('lo:') ? m.k.slice(3) : m.k.slice(m.k.indexOf(':') + 1, m.k.indexOf(':') + 9)}</span>
-                                  {m.tt && m.tt !== 'tot' && TINH_TRANG_CHIP[m.tt] ? <span className="db-tn__tt" style={{ background: TINH_TRANG_CHIP[m.tt].mau }} title={`${TINH_TRANG_CHIP[m.tt].nhan} · minh hoạ`} /> : null}
                                 </button>
                               );
                             })}
-                            {lo.ma.length > TOI_DA ? <div className="db-tn__them">và {fmtSo(lo.ma.length - TOI_DA, 0)} nữa — dùng danh sách bảo trì</div> : null}
+                            {lo.ma.length > TOI_DA ? <div className="db-tn__them">và {fmtSo(lo.ma.length - TOI_DA, 0)} nữa</div> : null}
                           </>
                         ) : null}
                       </div>

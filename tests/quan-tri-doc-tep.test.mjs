@@ -6,10 +6,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import { docLop, sua, xuLy } from '../server/kho/lop.mjs';
-import { motDong } from '../server/kho/tra-dong.mjs';
-import { docThu, moZip, soCua } from '../server/quan-tri/doc-tep.mjs';
+import { motDong, voiKho } from '../server/kho/tra-dong.mjs';
+import { docThu, hinhGon, moZip, soCua, tu } from '../server/quan-tri/doc-tep.mjs';
 import { HE, hePrj, heTheoTen, layHe, tuNhan } from '../server/quan-tri/he-toa-do.mjs';
-import { maTuTen, napTep } from '../server/quan-tri/nap-tep.mjs';
+import { cachVeGoiY, maTuTen, napTep } from '../server/quan-tri/nap-tep.mjs';
 import { duAnMau } from './helpers/kho-mau.mjs';
 
 // [EPSG, x Đông, y Bắc, kinh độ, vĩ độ] tính bằng PROJ (pyproj 3.8.0)
@@ -70,7 +70,8 @@ test('CSV: tự nhận dấu ngăn cách, dấu phẩy thập phân, bảng mã,
   const a = docThu(await ghi(t, 'a.csv', '\uFEFFMã;Tên điểm;Kinh độ;Vĩ độ;Cao độ (m);SĐT\r\nC1;"Cổng ""chính""\r\nphía đông";106,8258;20,9804;1.234,5;0912345678\r\n\r\nC2;Trạm;;20,98;3;\r\nC3;Kho;abc;20,98;3;1\r\nC4;Bể;106,83;20,985;12;2\r\n'), { tam: TAM });
   assert.deepEqual([a.tong, a.toaDo, a.loi.ds], [2, { x: 'Kinh độ', y: 'Vĩ độ' }, [{ so: 5, loi: 'toạ độ không đọc được: "", "20,98"' }, { so: 6, loi: 'toạ độ không đọc được: "abc", "20,98"' }]]);
   assert.deepEqual(a.cot.map(c => [c.ten, c.kieu, c.mau[0]]), [['Mã', 'chu', 'C1'], ['Tên điểm', 'chu', 'Cổng "chính"\r\nphía đông'], ['Cao độ (m)', 'so', '1.234,5'], ['SĐT', 'chu', '0912345678']]);
-  assert.deepEqual([a.goiY, a.cot[2].lon], [{ khoa: 'Mã', ten: 'Tên điểm', cao: null, duongKinh: null }, 1234.5], 'cao độ không phải chiều cao');
+  assert.deepEqual([a.goiY.khoa, a.goiY.ten, a.goiY.cao, a.goiY.duongKinh, a.cot[2].lon], ['Mã', 'Tên điểm', null, null, 1234.5], 'cao độ không phải chiều cao');
+  assert.equal(a.goiY.doCao.cot, 'Cao độ (m)', 'nhưng là độ cao để đặt vật');
   const b = docThu(await ghi(t, 'b.txt', Buffer.from('sep=,\nname,lat,lon\nC\xe1ng,20°58\'49.3"N,106°49\'33"E\n', 'latin1')), { tam: TAM });
   assert.deepEqual([b.tong, b.cot[0].mau, b.mau[0].map(v => v.toFixed(4))], [1, ['Cáng'], ['106.8258', '20.9804']]);
   const c = docThu(await ghi(t, 'c.csv', 'id,geom,so_tang\n1,"POLYGON((106.82 20.98,106.83 20.98,106.83 20.99,106.82 20.98))",5\n2,"MULTIPOINT((106.82 20.98),(106.83 20.98))",3\n3,LINESTRING Z (106.82 20.98 1),2\n4,0101000020E6100000A4703D0AD7B35A40AE47E17A14FE3440,1\n'));
@@ -146,4 +147,71 @@ test('nạp tệp thành lớp: khoá theo cột mã, thuộc tính đúng kiể
   await assert.rejects(napTep(da, trung, { ma: 'nha-moi', cotKhoa: 'Mã nhà' }, { thay: true }), /trùng khoá A/);
   assert.equal((await motDong(da, 'nha-moi', 'N9')).khoa, 'N9', 'nạp hỏng thì dữ liệu đang có còn nguyên');
   assert.deepEqual([maTuTen('Camera an ninh — Đợt 1'), maTuTen('Lô đất', ['lo-dat']), maTuTen('???')], ['camera-an-ninh-dot-1', 'lo-dat-2', 'lop']);
+});
+
+// ---------------- độ cao (spec mục 19.2) ----------------
+/** Shapefile đường có Z (loại 13): [[[x, y, z], …], …]. */
+function shpDuongZ(ds) {
+  const than = ds.map((d, i) => {
+    const n = d.length, b = Buffer.alloc(8 + 44 + 4 + n * 16 + 16 + n * 8), X = d.map(p => p[0]), Y = d.map(p => p[1]), Z = d.map(p => p[2]);
+    b.writeInt32BE(i + 1, 0); b.writeInt32BE((b.length - 8) / 2, 4); b.writeInt32LE(13, 8);
+    [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)].forEach((v, k) => b.writeDoubleLE(v, 12 + k * 8));
+    b.writeInt32LE(1, 44); b.writeInt32LE(n, 48); b.writeInt32LE(0, 52);
+    d.forEach((p, k) => { b.writeDoubleLE(p[0], 56 + k * 16); b.writeDoubleLE(p[1], 64 + k * 16); b.writeDoubleLE(p[2], 56 + n * 16 + 16 + k * 8); });
+    b.writeDoubleLE(Math.min(...Z), 56 + n * 16); b.writeDoubleLE(Math.max(...Z), 64 + n * 16);
+    return b;
+  }), dau = Buffer.alloc(100);
+  dau.writeInt32BE(9994, 0); dau.writeInt32BE((100 + than.reduce((s, b) => s + b.length, 0)) / 2, 24); dau.writeInt32LE(1000, 28); dau.writeInt32LE(13, 32);
+  return Buffer.concat([dau, ...than]);
+}
+
+test('Z trong tệp được giữ và báo khoảng cao độ; tệp toàn Z = 0 thì coi như không có', async t => {
+  const fc = ds => JSON.stringify({ type: 'FeatureCollection', features: ds.map((c, i) => ({ type: 'Feature', properties: { ma: `t${i}` }, geometry: { type: 'LineString', coordinates: c } })) });
+  const r = docThu(await ghi(t, 'z.geojson', fc([[[106.81, 20.98, 1.5], [106.82, 20.98, -0.5]], [[106.81, 20.97], [106.82, 20.97]]])), { tam: TAM });
+  assert.deepEqual([r.coCao, r.cao, r.goiY.doCao], [true, { so: 1, thap: -0.5, cao: 1.5 }, { kieu: 'moc', nguon: 'z', so: 0, doi: 'tim' }]);
+  const k = docThu(await ghi(t, 'k.geojson', fc([[[106.81, 20.98, 0], [106.82, 20.98, 0]]])), { tam: TAM });
+  assert.deepEqual([k.coCao, k.cao, k.goiY.doCao], [false, null, null]);
+  assert.deepEqual(hinhGon({ type: 'Point', coordinates: [1, 2, 3] }, null, { z: true }).coordinates, [1, 2, 3]);
+  assert.deepEqual(hinhGon({ type: 'Point', coordinates: [1, 2, 3] }).coordinates, [1, 2]);
+  assert.deepEqual(hinhGon({ type: 'LineString', coordinates: [[1, 2, -1e39], [3, 4, 5]] }, null, { z: true }).coordinates, [[1, 2], [3, 4, 5]], 'Z "không có số" của Shapefile');
+  const w = docThu(await ghi(t, 'w.csv', 'ma;wkt\na;"LINESTRING Z (106.81 20.98 2, 106.82 20.98 1)"\n'), { tam: TAM });
+  assert.deepEqual([w.coCao, w.cao.thap, w.cao.cao], [true, 1, 2]);
+  const s = docThu(await ghi(t, 's.zip', goiZip([['o.shp', shpDuongZ([[[403900, 2320500, 3.25], [404000, 2320500, 1.75]]])], ['o.prj', Buffer.from(PRJ)]])), { tam: TAM });
+  assert.deepEqual([s.tong, s.loaiHinh.duong, s.cao], [1, 1, { so: 1, thap: 1.75, cao: 3.25 }]);
+});
+
+test('tên cột tiếng Việt có dấu cắt đúng từ: đường kính, số tầng nhận ra được', async t => {
+  assert.deepEqual(['Đường kính (mm)', 'caoDoDay', 'SO_TANG', 'Độ sâu chôn'].map(tu), [['duong', 'kinh', 'mm'], ['cao', 'do', 'day'], ['so', 'tang'], ['do', 'sau', 'chon']]);
+  const o = docThu(await ghi(t, 'v.csv', 'Mã;Đường kính;Số tầng;Kinh độ;Vĩ độ\nA;300;4;106.81;20.98\nB;400;5;106.82;20.98\n'), { tam: TAM }).goiY;
+  assert.deepEqual([o.duongKinh, o.cao], ['Đường kính', { cot: 'Số tầng', heSo: 3.3 }]);
+});
+
+test('gợi ý cột cao độ: ống hai đầu, đáy ống, độ sâu chôn, hố ga nắp và đáy; cột chiều cao công trình không bị nhầm', async t => {
+  const L = '"LINESTRING(106.81 20.98, 106.82 20.98)"', ong = async (cot, v) => docThu(await ghi(t, 'o.csv', `ma;${cot};wkt\na;${v};${L}\nb;${v};${L}\n`), { tam: TAM }).goiY;
+  assert.deepEqual((await ong('Cao độ đáy đầu;Cao độ đáy cuối;Đường kính', '1.2;0.8;600')).doCao, { kieu: 'moc', nguon: 'cot', cot: 'Cao độ đáy đầu', cotCuoi: 'Cao độ đáy cuối', so: 0, doi: 'day' });
+  assert.deepEqual((await ong('z_start;z_end', '1;2')).doCao, { kieu: 'moc', nguon: 'cot', cot: 'z_start', cotCuoi: 'z_end', so: 0, doi: 'tim' });
+  const sau = await ong('Độ sâu chôn', '1.1');
+  assert.deepEqual([sau.doCao, sau.ngam], [{ kieu: 'cach-dat', nguon: 'cot', cot: 'Độ sâu chôn', nguoc: true, so: 1, doi: 'dinh' }, true]);
+  const ga = docThu(await ghi(t, 'g.csv', 'Mã;Kinh độ;Vĩ độ;Cao độ nắp;Cao độ đáy\nG1;106.81;20.98;2.4;-0.6\nG2;106.82;20.98;2.5;-0.7\n'), { tam: TAM }).goiY;
+  assert.deepEqual([ga.doCao, ga.gieng, ga.ngam, ga.cao], [{ kieu: 'moc', nguon: 'cot', cot: 'Cao độ nắp', so: 0, doi: 'tim' }, { cotDay: 'Cao độ đáy' }, true, null]);
+  const nha = docThu(await ghi(t, 'n.csv', 'Mã;Kinh độ;Vĩ độ;Chiều cao;Số tầng\nN1;106.81;20.98;12;3\nN2;106.82;20.98;9;2\n'), { tam: TAM }).goiY;
+  assert.deepEqual([nha.doCao, nha.gieng, nha.ngam, nha.cao.cot], [null, null, false, 'Chiều cao']);
+  const cv = cachVeGoiY(docThu(await ghi(t, 'g2.csv', 'Mã;Kinh độ;Vĩ độ;Cao độ nắp;Cao độ đáy\nG1;106.81;20.98;2.4;-0.6\nG2;106.82;20.98;2.5;-0.7\n'), { tam: TAM }));
+  assert.deepEqual([cv.diem.kieu, cv.diem.cotDay, cv.doCao.cot], ['gieng', 'Cao độ đáy', 'Cao độ nắp']);
+});
+
+test('nạp tệp ống có cao độ hai đầu: ống dốc đúng, thay tệp giữ cách vẽ, cột mất thì bỏ phần dựa vào nó', async t => {
+  const { da } = await duAnMau(t, { lop: [], caoDoGoc: 2 }), dong = (a, b) => `T1;${a};${b};500;"LINESTRING(106.8258 20.9804, 106.8268 20.9804)"\n`, dau = 'Mã;Cao độ đáy đầu;Cao độ đáy cuối;Đường kính;wkt\n';
+  const tep = await ghi(t, 'ong.csv', dau + dong(1, 0.5)), chon = { ma: 'ong-moi', ten: 'Ống mới', mau: '#3366ff', ngam: true };
+  assert.equal((await napTep(da, tep, chon)).so, 1);
+  const l = await docLop(da, 'ong-moi');
+  assert.deepEqual([l.ngam, l.cachVe.doCao.doi, l.cachVe.duong.cotDuongKinh], [true, 'day', 'Đường kính']);
+  const doc = f => voiKho(da, 'ong-moi', k => f(k.lay('T1')));
+  assert.deepEqual(await doc(d => d.truc[0].map(p => p[2])), [-0.75, -1.25]);
+  await napTep(da, await ghi(t, 'ong2.csv', dau + dong(2, 1)), { ma: 'ong-moi' }, { thay: true });
+  assert.deepEqual(await doc(d => d.truc[0].map(p => p[2])), [0.25, -0.75]);
+  await napTep(da, await ghi(t, 'ong3.csv', 'Mã;Đường kính;wkt\nT1;500;"LINESTRING(106.8258 20.9804, 106.8268 20.9804)"\n'), { ma: 'ong-moi' }, { thay: true });
+  assert.deepEqual([(await docLop(da, 'ong-moi')).cachVe.doCao, (await docLop(da, 'ong-moi')).ngam], [undefined, true]);
+  await napTep(da, await ghi(t, 'z.geojson', JSON.stringify({ type: 'Feature', properties: { ten: 'a' }, geometry: { type: 'LineString', coordinates: [[106.8258, 20.9804, 3], [106.8268, 20.9804, 1]] } })), { ma: 'co-z', ten: 'Có Z', mau: '#3366ff' });
+  assert.deepEqual(await voiKho(da, 'co-z', k => { const [d] = [...k.tatCa()]; return [d.hinh.coordinates.map(p => p[2]), d.truc[0].map(p => p[2])]; }), [[3, 1], [1, -1]], 'Z còn trong hình gốc để đổi kiểu sau này');
 });

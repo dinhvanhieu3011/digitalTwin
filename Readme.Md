@@ -1,8 +1,8 @@
 # Digital Twin KCN Amata Sông Khoai
 
 Trang web digital twin của khu công nghiệp Amata Sông Khoai (Quảng Yên, Quảng Ninh): cảnh 3D dựng từ dữ liệu quy hoạch, ảnh vệ
-tinh và mô hình IFC hạ tầng, phủ bên trên là dashboard vận hành theo 11 phân hệ. Bản này dùng để demo cho doanh nghiệp hạ tầng;
-số liệu vận hành là minh hoạ, đối tượng trên 3D (lô, đường, công trình) là thật.
+tinh và mô hình IFC hạ tầng, phủ bên trên là dashboard theo 11 phân hệ. Mọi số trên trang đếm từ quy hoạch, IFC hoặc có ghi nguồn; chưa có số
+vận hành thật thì trang nói là chưa có (xem "Chỉ dùng số thật" ngay dưới).
 
 - Thiết kế tổng thể: [docs/superpowers/specs/2026-12-11-digital-twin-song-khoai-design.md](docs/superpowers/specs/2026-12-11-digital-twin-song-khoai-design.md)
 - Kế hoạch từng đợt: [docs/superpowers/plans/](docs/superpowers/plans/)
@@ -34,11 +34,28 @@ Mở `http://127.0.0.1:8080/`.
 
 Khi sửa mã: `npm run dev` (build lại mỗi lần tải trang, có sourcemap).
 
+### Chỉ dùng số thật (từ tile v55, 2026-12-23)
+
+Chủ dự án yêu cầu bỏ hết thứ tự đặt ra cho đẹp. Từ bản này:
+
+- **Dashboard** không còn số bịa (phụ tải điện, doanh thu, tỷ lệ lấp đầy, giá thuê, cảnh báo, lịch bảo trì, chỉ tiêu nước thải…). Số còn lại do
+  `node scripts/saban/dashboard-du-lieu.mjs` đếm từ bản dựng đang dùng, ghi vào `src/xem/dashboard/du-lieu/`. **Chạy lại lệnh này mỗi khi đổi bản dựng**;
+  một test so tệp trong mã với bản dựng đã đếm.
+- **Bảng "Nguồn số liệu"** ở Tổng quan nói rõ phần nào theo hồ sơ, phần nào ước tính, phần nào chưa có. Có thêm nguồn thì sửa `NGUON_SO_LIEU` trong
+  `src/xem/dashboard/tong-quan.js`.
+- **Cảnh 3D** bỏ 80 công trình mẫu (73 xưởng mẫu, sân bóng, trạm và khu dịch vụ đặt minh hoạ), 42 cây ước tính, đèn tín hiệu, vạch kẻ đường, lan can,
+  phụ kiện mái. Còn 20 công trình dựng theo ảnh vệ tinh. Bước này (`server/tiles/bo-mau.mjs`) nằm trong `npm run tiles:toi-uu`, nên dựng lại từ
+  nguồn cũng tự bỏ; kết quả ghi ở `meta.json` → `boMau`. Bản v54 trở về trước giữ nguyên.
+- **Kho lớp** nhập trước ngày này còn ba cột tự sinh (tình trạng, ngày lắp, hạn bảo trì): `npm run kho -- bo-minh-hoa --cong-bo`. Sửa đổi khác giữ nguyên.
+- Vẫn là hình dựng để nhìn, không phải số liệu: dáng bờ kè và độ trũng của kênh, đầu hào bo tròn, cỏ ven kè, chất liệu bề mặt.
+
+Các mục cũ bên dưới còn nhắc xưởng mẫu, hồ sơ bảo trì minh hoạ là để giải thích bộ dựng; trang không còn hiện các thứ đó.
+
 ### Trình diễn 3D tại Sông Khoai
 
 Từ màn 3D, mở **Tiện ích ▾** trên thanh trên và chọn **Trình diễn** để ẩn bảng điều khiển và nhãn. Chọn **Toàn cảnh**, **Trục chính**,
-**Nhà xưởng**, **Ven kênh**, **Bờ kè**, **Nút giao** hoặc **Xử lý nước**. Bấm giờ để chuyển giữa sáng, chiều và đêm. Bấm **Thoát** hoặc
-phím **Esc** để trở về góc nhìn và giờ trước đó. Ảnh chờ được chụp từ cảnh v53 ở chế độ Sơ đồ.
+**Nhà xưởng**, **Ven kênh** hoặc **Xử lý nước**. Bấm giờ để chuyển giữa sáng, chiều và đêm. Bấm **Thoát** hoặc
+phím **Esc** để trở về góc nhìn và giờ trước đó. Ảnh chờ được chụp từ cảnh v55 ở chế độ Sơ đồ.
 Ở màn Tài sản trên máy tính, khi chưa chọn đối tượng, bảng bên phải cho phép mở trình diễn
 và đến thẳng hồ sơ các công trình nổi bật có trong danh mục.
 
@@ -47,17 +64,8 @@ Bấm **Dừng bay**, kéo cảnh hoặc chọn góc khác để ngắt. Khi thi
 máy quay đi thẳng tới điểm cuối. Đèn và tán cây phản chiếu trên kênh được ước lượng từ vị trí
 cây và đèn đang hiển thị, dùng chung dữ liệu chiếu sáng mặt đường.
 
-Trình duyệt tạo chi tiết mái, vách xưởng, tán cây, bóng cây, ánh đèn và gợn nước từ dữ liệu sẵn có.
-Vạch kẻ minh hoạ chỉ xuất hiện trên các đoạn suy được hai mép đường. Các chi tiết này không dùng để đo đạc.
-Riêng mẫu xưởng CN-XL-08, bước tối ưu tile thu chiều dài và chiều rộng của xưởng
-và sân bê tông xuống 86,5% để tránh chồng lên đường và cây. Phép chỉnh chỉ chạy khi mã SHA-256
-của mẫu khớp bản gốc. Chiều cao, ranh lô và tệp nguồn GLB, IFC được giữ nguyên.
-Bước đó cũng đánh dấu các cặp thân và tán trang trí của mẫu xưởng có tâm thân cây
-nằm trên làn xe để trình duyệt ẩn khi đến gần. Lớp cây và đèn hạ tầng được giữ nguyên.
-
-Khi đến gần, cảnh hiển thị thân phân nhánh, gờ vát bó vỉa, lan can, cỏ và cửa xả dọc kè.
-Mái thông gió, máng xối, ống đứng và mái đón được gộp theo ô xưởng. Các chi tiết này
-minh họa hiện trường và không thay đổi hồ sơ tài sản.
+Trình duyệt tạo chất liệu mái, vách xưởng, tán cây, bóng cây, ánh đèn và gợn nước từ dữ liệu sẵn có. Khi đến gần, cảnh hiển thị thân phân nhánh,
+gờ vát bó vỉa, cỏ và cửa xả dọc kè. Các chi tiết này không dùng để đo đạc và không thay đổi hồ sơ tài sản.
 
 ### Tra cao độ và so mực nước tại Sông Khoai v53
 
@@ -177,6 +185,7 @@ npm run test:toc-do              # đo tốc độ người xem cảm nhận đ�
 node tests/e2e/lop-mau.mjs       # trang mẫu dùng lớp
 node tests/e2e/kho-lop.mjs       # sửa một ống trong kho: người xem chỉ tải lại ô đã đổi
 node tests/e2e/quan-tri.mjs      # trang quản lý: đăng nhập, sửa, công bố, quay lại, thả tệp thành lớp mới, trang công khai tự có lớp đó
+node tests/e2e/mo-hinh.mjs       # mô hình 3D: thả vào, đặt chỗ, nhân bản, thay; ống dốc, hố ga; trang công khai hiện đúng chỗ
 ```
 
 `npm run test:e2e` có nhiều nhóm. A–G (đợt 0): hai màn hiện có và các tình huống dễ gặp lúc demo (mất mạng, thiếu bản tile, tham số địa chỉ
@@ -223,6 +232,7 @@ npm run kho -- sua cap-nuoc "ifc:00xLFs…" dn=315 trangThai=da-lam    # sửa m
 TWIN_NHAP=1 node server/index.mjs                         # xem thử mọi bản nháp (PowerShell: $env:TWIN_NHAP=1; …)
 npm run kho -- cong-bo cap-nuoc --ly-do "đổi ống"         # người xem thấy ngay, không khởi động lại máy chủ
 npm run kho -- quay-lai cap-nuoc 1                        # dùng lại bản 1 của riêng lớp này
+npm run kho -- bo-minh-hoa --cong-bo                      # bỏ ba cột số tự sinh của kho nhập trước 2026-12-23
 npm run kho -- nhap-ban-dung --cong-bo                    # nhập lại từ bản dựng đang dùng (sau khi dựng lại dữ liệu IFC)
 ```
 
@@ -240,7 +250,7 @@ nhất, rồi lấy cách nhanh nhất; nhanh ngang nhau thì lấy cách đơn 
 Cùng mã này đã thử với thành phố giả một triệu nhà trên 36 × 36 km (máy dev, mạng giả lập 30 ms, 50 Mbps): mở 0,9 giây, bay tới một quận 0,9 giây, tới một khu
 phố 0,2 giây; xử lý cả lớp 49 giây với 0,9 GB RAM; sửa một nhà 0,3–0,4 giây; tra cứu 1–90 ms.
 
-Chưa làm được trong kho: nối PostGIS, mô hình GLB và IFC, quét laser, lặp mẫu (cây, đèn). Bản đồ Cao độ, Ngập và trắc dọc vẫn tính từ bản dựng nên không đổi
+Chưa làm được trong kho: nối PostGIS, IFC, quét laser, lặp mẫu (hàng nghìn cây, đèn dùng chung một hình). Bản đồ Cao độ, Ngập và trắc dọc vẫn tính từ bản dựng nên không đổi
 theo khi sửa đối tượng trong kho.
 
 ## Trang quản lý
@@ -257,6 +267,12 @@ Chạy song song với `npm start`: hai máy chủ dùng chung `data/`, công b�
 - **Thêm lớp:** thả tệp GeoJSON, CSV có cột toạ độ hoặc Shapefile nén `.zip`. Máy tự nhận dấu ngăn cách, bảng mã, cột toạ độ, hệ toạ độ (kinh vĩ độ, VN-2000 mọi kinh
   tuyến trục, UTM, Web Mercator), nêu từng dòng hỏng, cho xem trước vị trí trên bản đồ. Công bố xong thì lớp tự có trong "Lớp hiển thị" của trang chính, bấm vào vật thì
   đọc được các cột của tệp.
+- **Thêm mô hình 3D:** thả tệp GLB, OBJ, hoặc `.zip` gồm mô hình và ảnh. Máy đoán đơn vị (mét, mm…) và trục đứng, nêu ảnh thiếu, dựng ba mức chi tiết (xa vài KB, lại gần mới đủ nét).
+  Sau đó đặt vào chỗ: kéo mũi tên, xoay vòng tròn, bấm một điểm trên hình, hoặc gõ kinh vĩ độ. Mô hình có sẵn toạ độ VN-2000 thì tự nằm đúng chỗ. Nhân bản, thay mô hình khác được;
+  dời một vật chỉ mất 0,1 giây và người xem chỉ tải lại vài KB. FBX, SKP, 3DS, IFC: xuất ra GLB trước.
+- **Độ cao:** vật nằm trên mặt đất, cách mặt đất một khoảng, hoặc theo cao độ quốc gia; số lấy từ một số chung, một cột, hai cột (đầu và cuối ống, ra ống dốc) hoặc cao độ có sẵn trong
+  tệp. Ống phải nói số đo ở đáy, giữa hay đỉnh. Điểm vẽ được thành hố ga, từ nắp xuống đáy.
+- **Lớp ngầm:** bật công tắc này thì trên trang chính lớp nằm trong nhóm Mạng ngầm, chỉ tải ở chế độ Ngầm và Mặt cắt, bấm được qua mặt đất.
 - **Sửa:** bấm vào vật trên hình 3D hoặc trong bảng; sửa thuộc tính, dời, xoá. Ra bản nháp, xem thử ngay trong trang, công bố khi vừa ý. Hai người cùng sửa một vật thì
   người lưu sau phải xem lại.
 - **Mỗi lớp** có bảng dữ liệu, phương án (máy chọn hoặc tự chọn), cách hiển thị, bản đồ ô, lịch sử và quay lại, địa chỉ để dùng ở nơi khác.
@@ -297,7 +313,7 @@ Theo chuẩn **OGC API – Features** nên QGIS (Add WFS / OGC API – Features 
 | `/ogc/songkhoai/collections/cap-nuoc/items/<khoá>` | Một đối tượng kèm hồ sơ |
 | `/3d/songkhoai/<lớp>/tileset.json` | Hình 3D (3D Tiles 1.1) cho Cesium, QGIS. Địa chỉ cố định: công bố bản mới thì nơi đang nối tự thấy |
 
-Cột `tinhTrang`, `ngayLapDat`, `hanBaoTri` là số liệu minh hoạ; danh mục có ghi rõ. Lớp trong kho đọc từ bản chụp SQLite của bản đang dùng; lớp nền đọc
+Lớp trong kho đọc từ bản chụp SQLite của bản đang dùng; lớp nền đọc
 `lop.json`, `doi-tuong/<lớp>.geojson` của bản dựng. Lớp trên 20.000 đối tượng chỉ lọc được theo cột ít giá trị khác nhau, hoặc phải kèm `bbox`.
 
 ## Dùng lớp trong trang web
@@ -327,12 +343,12 @@ chạy được: `src/vi-du/lop.js`, mở tại `/vi-du/lop.html` (dự án khá
 |---|---|
 | `index.html`, `vi-du/lop.html`, `quan-tri.html`, `build.mjs` | Mẫu trang và bộ đóng gói (esbuild → `dist/`; `--quan-tri` → `dist-quan-tri/`). Không đọc dữ liệu |
 | `server/index.mjs` | Máy chủ chỉ đọc: `dist/`, `/3d/<dự án>/…`, `/ogc/<dự án>/…` (`lop-ogc.mjs`), `/mo-hinh/…`. Chỉ dùng built-in của Node |
-| `server/kho/` | Kho lớp: `csdl` (SQLite), `hinh`, `chia` (chia ô), `xa` (mức nhìn xa), `dung`, `tho` (dựng ô), `cham` (chấm phương án), `lop` (vòng đời của lớp), `lenh` (dòng lệnh), `phuc-vu` (phần máy chủ công khai dùng) |
-| `server/quan-tri/` | Máy chủ quản lý: `index`, `api`, `tai-khoan`, `hang-doi` + `tho-viec` (hàng đợi và tiến trình xử lý), `tho-tra` (tra bảng), `doc-tep`, `he-toa-do`, `nap-tep` (tệp → lớp) |
+| `server/kho/` | Kho lớp: `csdl` (SQLite), `hinh`, `chia` (chia ô), `xa` (mức nhìn xa), `dung`, `tho` (dựng ô), `cham` (chấm phương án), `lop` (vòng đời của lớp), `ve-hinh` + `mat-dat` (tệp bản đồ → hình 3D, độ cao), `doc-obj`, `mo-hinh`, `dat-mo-hinh`, `lop-mo-hinh` (mô hình 3D: đọc, ba mức, phép đặt, mục lục), `lenh` (dòng lệnh), `phuc-vu` (phần máy chủ công khai dùng) |
+| `server/quan-tri/` | Máy chủ quản lý: `index`, `api`, `tai-khoan`, `hang-doi` + `tho-viec` (hàng đợi và tiến trình xử lý), `tho-tra` (tra bảng), `doc-tep`, `he-toa-do`, `nap-tep` (tệp bản đồ → lớp), `doc-mo-hinh`, `nap-mo-hinh` (mô hình 3D → vật trong lớp) |
 | `src/quan-tri/` | Giao diện trang quản lý (React); hình 3D trong trang dùng đúng `src/lop/` |
 | `src/lop/` | Bộ dùng lớp cho trang web (xem "Dùng lớp trong trang web") |
 | `src/xem/main.js` | Điểm vào của trang: cảnh 3D, nạp tile, chọn lô, cầu nối sang dashboard |
-| `src/xem/dashboard/` | Dashboard React: `logic.js` (danh sách phân hệ), `man/` (mỗi phân hệ một màn), `components/`, `du-lieu/` (JSON minh hoạ) |
+| `src/xem/dashboard/` | Dashboard React: `logic.js` (danh sách phân hệ), `man/` (mỗi phân hệ một màn), `components/`, `du-lieu/` (số đếm từ bản dựng) |
 | `src/scene/`, `src/saban/` | Ánh sáng, vật liệu, ảnh vệ tinh, phép chiếu |
 | `server/tiles/` | Bộ dựng 3D Tiles từ `data/du-an/` (xem "Dựng lại tile" bên dưới) |
 | `scripts/ifc/` | Chuyển IFC sang dữ liệu trung gian (Python, chạy tay ở máy dev) |
@@ -375,7 +391,7 @@ Bốn nút **2D | 3D | Ngầm | Mặt cắt** ở cuối phải thanh chỉ số
 - **Quy hoạch:** công tắc "Hiện phần theo quy hoạch" thêm phần *đang làm* và *chưa làm* của mỗi mạng, vẽ mờ (lớp `qh-*`). **Mặc định bật ở mọi chế độ**
   (ở 3D cũng tải `qh-thiet-bi`); tắt thì chỉ còn phần *đã làm*. Trạng thái thi công của từng đối tượng suy theo mảnh đường gần nhất trong 30 m (xem Giới hạn).
 - **Chọn đối tượng:** bấm vào ống, hố ga, van, tủ, trạm… (ở Ngầm hoặc Mặt cắt, hoặc thiết bị nổi ở mọi chế độ). Từ tile v49 mở **thẻ tài sản**
-  (thông số IFC + hồ sơ minh hoạ, xem "Hồ sơ tài sản và trình xem BIM"); bản dựng cũ không có hồ sơ thì thẻ chỉ hiện bộ môn, DN, vật liệu, cao độ đáy,
+  (thông số IFC, xem "Hồ sơ tài sản và trình xem BIM"); bản dựng cũ không có hồ sơ thì thẻ chỉ hiện bộ môn, DN, vật liệu, cao độ đáy,
   chiều dài, trạng thái, mã IFC. Nút ✕ (hoặc phím Esc) bỏ chọn.
 - **Mặt cắt + trắc dọc:** bấm hai điểm trên mặt đất (lần ba bắt đầu lại). Phía gần camera bị cắt bỏ. Bảng Trắc dọc vẽ **một tuyến**: trong các bộ môn
   đang bật, chọn mạng có tuyến ống đi liền dọc mặt cắt dài nhất (cách mặt cắt ≤ 15 m, lệch hướng ≤ 30°); trục ngang là lý trình, trục dọc là cao độ,
@@ -604,10 +620,10 @@ node scripts/so-anh/chup.mjs     # → tests/out/so-anh.html + 12 ảnh tests/ou
 ## Hồ sơ tài sản và trình xem BIM
 
 Từ tile **v49** (kênh nhiều phần rời đủ số đo từ **v50**) mọi thiết bị, tuyến ống / cáp, cây, kênh / hồ và 12 công trình hạ tầng có hồ sơ: bấm trên cảnh (cột đèn, cây, kênh / hồ, công trình lớn,
-ống / thiết bị như trước) mở **thẻ tài sản** — nhóm "Thông số (IFC)" và "Vị trí & cao độ" đọc từ IFC, nhóm "Lắp đặt & bảo trì" là **minh hoạ**. Nút
+ống / thiết bị như trước) mở **thẻ tài sản** — nhóm "Thông số (IFC)" và "Vị trí & cao độ" đọc từ IFC. Nút
 **Xem mô hình BIM** mở khung 360° (xoay, khung dây, cắt lớp ngang, thước kích thước theo IFC, danh sách bộ phận); cảnh 3D tạm dừng khi khung mở,
-✕ / Esc đóng khung (Esc lần nữa bỏ chọn). Màn **Tài sản & Bảo trì** (`?phan-he=tai-san`): KPI, cây Bộ môn → Loại → Đối tượng đếm thật từ IFC, danh sách
-"Sắp đến hạn bảo trì" / "Mới lắp" — bấm dòng thì bay tới đối tượng (tuyến: điểm giữa theo chiều dài) và chọn nó. Bản dựng cũ (≤ v47) không có hồ sơ:
+✕ / Esc đóng khung (Esc lần nữa bỏ chọn). Màn **Tài sản & Bảo trì** (`?phan-he=tai-san`): KPI, cây Bộ môn → Loại → Đối tượng đếm thật từ IFC;
+bấm một đối tượng thì bay tới (tuyến: điểm giữa theo chiều dài) và chọn nó. Bản dựng cũ (≤ v47) không có hồ sơ:
 thẻ như trước, nút BIM mờ, màn Tài sản báo "Bản dựng chưa có danh mục tài sản — dựng lại tile".
 
 **Đối tượng ngầm** (tile **v53**): chọn ống / cống / ống luồn hoặc hố ga chìm thì thẻ hiện ngay (camera bay sau) và dấu chọn **nhìn xuyên** đất,
@@ -687,8 +703,11 @@ Số đo (tile v49, 2026-12-15; v50 2026-12-16 chỉ đổi mặt nước — c�
 | Hồ sơ tài sản | Danh mục tài sản từ IFC, hồ sơ bảo trì minh hoạ, thẻ tài sản, khung BIM 360°, màn 11 Tài sản & Bảo trì; nhìn xuyên đối tượng ngầm, cống theo hình IFC (cả lớp ngầm, tối giản), kết nối hai đầu tuyến | **Xong** (tile v53, e2e P; 6 ảnh khung BIM chờ duyệt) |
 | Nhiều khung | Dashboard xem được trên laptop, màn trình chiếu, máy tính bảng ngang / dọc (cảm ứng): 5 khung thiết kế, ngăn kéo, dải dưới, tấm thẻ có tab; bỏ ngưỡng 1600 px | **Xong** (e2e Q; 15 ảnh `tests/out/khung.html` chờ duyệt) |
 | FE nhanh, máy chủ lớp | Phiên bản tile tự chứa, nháp / công bố / quay lại; mức nhìn xa cho lớp ngầm; biên dịch shader trước; máy chủ lớp OGC; bộ dùng lớp cho trang web ([spec](docs/superpowers/specs/2026-12-22-quan-tri-du-lieu-design.md), đợt A) | **Xong** (tile v54, đang chạy ở bansaoso.c2tech.vn) |
-| Máy chủ 3D, đợt 1 | Kho đối tượng, phương án tự chọn hoặc chọn tay, phiên bản từng lớp, sửa từng đối tượng; thử với thành phố một triệu nhà ([spec](docs/superpowers/specs/2026-12-23-may-chu-3d-design.md)) | **Xong ở máy dev**, chưa đưa lên máy chủ |
-| Máy chủ 3D, đợt 2–4 | Trang quản lý trên web; tải tệp lên và nối PostGIS; địa hình, ảnh vệ tinh cỡ thành phố | Chưa làm |
+| Máy chủ 3D, đợt 1 | Kho đối tượng, phương án tự chọn hoặc chọn tay, phiên bản từng lớp, sửa từng đối tượng; thử với thành phố một triệu nhà ([spec](docs/superpowers/specs/2026-12-23-may-chu-3d-design.md)) | **Xong**, đang chạy ở bansaoso.c2tech.vn |
+| Máy chủ 3D, đợt 2 | Trang quản lý trên web: tải tệp lên, sửa, công bố, quay lại | **Xong**, đang chạy ở bansaoso.c2tech.vn/quan-tri |
+| Máy chủ 3D, đợt 3a | Độ cao thật, lớp ngầm, mô hình GLB và OBJ đặt vào một chỗ | **Xong**, đang chạy ở bansaoso.c2tech.vn từ 2026-12-23 |
+| Chỉ dùng số thật | Bỏ số bịa trên dashboard, 80 công trình mẫu, hồ sơ bảo trì tự sinh; bảng nguồn số liệu | **Xong** (tile v55), đang chạy ở bansaoso.c2tech.vn từ 2026-12-23 |
+| Máy chủ 3D, phần còn lại | Nối PostGIS; IFC; địa hình, ảnh vệ tinh cỡ thành phố | Chưa làm |
 | 3 | Cấp điện, Cấp nước, Thoát nước, Xử lý nước thải | Chưa làm |
 | 4 | Khách hàng, Môi trường, An ninh, Giao thông | Chưa làm |
 | 5 | Kịch bản demo, số liệu "trực tiếp", hiệu năng | Chưa làm |
@@ -723,8 +742,7 @@ Số đo (tile v49, 2026-12-15; v50 2026-12-16 chỉ đổi mặt nước — c�
 
 ## Giới hạn đã biết của hồ sơ tài sản (tile v53)
 
-- **Hồ sơ lắp đặt & bảo trì là minh hoạ** (ngày lắp, đơn vị, hạn, tình trạng, lịch sử, giờ chạy đèn): sinh theo quy tắc, ghi nhãn "minh hoạ";
-  chưa có thêm / sửa / xoá, lệnh bảo trì thật hay đồng bộ CMMS. Tài sản đang làm thường chỉ có 2 dòng lịch sử.
+- **Chưa có hồ sơ lắp đặt & bảo trì thật.** Hồ sơ tự sinh của bộ dựng bị bỏ ở bước tối ưu tile, không hiện trên trang.
 - **"Kết nối" suy từ hình học**, không phải quan hệ nối trong IFC (file không ghi): hố ga / thiết bị gần đầu mút tuyến ≤ nửa cạnh + 1 m.
 - **Độ sâu tuyến** đo tại trung điểm trục so với mặt đất `zMat` (mặt đường IFC, không thì cao độ lô) — tuyến dài qua địa hình dốc có thể sâu
   khác nhau theo đoạn.
@@ -740,5 +758,5 @@ Số đo (tile v49, 2026-12-15; v50 2026-12-16 chỉ đổi mặt nước — c�
 - **Điện thoại** dùng khung bảng dọc `k820` thu nhỏ (chữ dưới 85 %), chưa tối ưu.
 - **k1440:** thanh chỉ số thấy ~4–5 ô, còn lại vuốt / cuộn ngang; dòng chi tiết thứ hai của "Trạng thái hệ thống" và chú thích dài của dòng thời gian bị ẩn.
   Ở 1366×768 chữ còn ~85 % cỡ thiết kế.
-- **k1180:** mở cả hai ngăn thì dải dưới hẹp lại (tên trong lịch bảo trì bị cắt "…"); Quỹ đất + bộ lọc cần cuộn trong ngăn trái.
+- **k1180:** mở cả hai ngăn thì dải dưới hẹp lại; Quỹ đất + bộ lọc cần cuộn trong ngăn trái.
 - **Trạng thái ngăn / tab** riêng mỗi màn: đổi phân hệ thì ngăn đóng, tấm thẻ về tab "Chỉ số" (trừ khi đang chọn: tab "Thông tin").

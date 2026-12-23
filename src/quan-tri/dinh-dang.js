@@ -30,10 +30,11 @@ export function trangThaiLop(t, viec = null) {
   return ['Đang dùng', 'xong'];
 }
 /** Việc của một bản trong lịch sử, viết cho người đọc. */
-export const tenBan = b => (b.viec === 'sua' ? (b.sua === 1 ? 'Sửa 1 đối tượng' : `Sửa ${vn(b.sua)} đối tượng`) : 'Xử lý cả lớp');
+export const tenBan = b => (b.viec === 'them' ? 'Thêm mô hình' : b.viec === 'sua' ? (b.sua === 1 ? 'Sửa 1 đối tượng' : `Sửa ${vn(b.sua)} đối tượng`) : 'Xử lý cả lớp');
 /** Một dòng nhật ký sửa → chữ. `cot`: bảng cột của lớp. */
 export function tenSua(s, cot) {
   if (s.xoa) return 'Xoá';
+  if (s.them) return 'Thêm vào lớp';
   const c = new Map(cot.map(x => [x.ten, x]));
   return s.doi.map(([k, a, b]) => (k === 'dich' ? `dời tới (${(b ?? [0, 0, 0]).map(v => vn(v)).join(', ')}) m` : `${c.has(k) ? nhanCot(c.get(k)) : k}: ${giaTriHien(c.get(k) ?? {}, a)} → ${giaTriHien(c.get(k) ?? {}, b)}`)).join('; ') || 'Không đổi gì';
 }

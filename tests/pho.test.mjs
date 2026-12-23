@@ -9,7 +9,6 @@ import { truBim } from '../server/tiles/tru-bim.mjs';
 import { getIO } from '../server/tiles/gltf-out.mjs';
 import { lapKe, MUC_KENH } from '../src/scene/ke-kenh.js';
 import { canTru, dangKyTru, capNhatTru, chanTru } from '../src/scene/tru-den.js';
-import { lapTinHieu } from '../src/scene/tru-tin-hieu.js';
 
 test('Không xây bờ giữa hai tile chồng nhau, mái kè chìm qua mặt nước', () => {
   const nuoc=pc.union([[[0,0],[14,0],[14,12],[0,12]]],[[[10,0],[24,0],[24,12],[10,12]]]);
@@ -78,24 +77,6 @@ test('Trụ đèn giữ tâm tra cứu, dùng chung mẫu gần và trả về h
   assert.equal(freed,1);
 });
 
-test('Đèn tín hiệu chỉ thêm một nhóm bản sao và giữ cảnh nguồn khi không có chỉ dẫn', () => {
-  const sc=new T.Group(), mats={};
-  assert.equal(lapTinHieu(sc,mats),undefined);
-  sc.userData.truTinHieu=[[1,.15,3,0],[4,.2,5,Math.PI/2]];
-  const den=lapTinHieu(sc,mats);
-  lapTinHieu(sc,mats);
-  assert.equal(sc.children.length,1);
-  assert.equal(den.count,2);
-  const {aLed,position}=den.geometry.attributes;
-  let sang=0;
-  for (let i=0;i<aLed.count;i++) if (aLed.getX(i)) {
-    assert.ok(position.getX(i)<0);
-    sang++;
-  }
-  assert.ok(sang);
-  den.dispose();
-});
-
 const dir=fileURLToPath(new URL('../data/tiles/songkhoai/v53/',import.meta.url));
 const files=layer=>readdirSync(dir+layer).filter(n=>n.endsWith('.glb')).sort().map(n=>[n,readFileSync(dir+layer+'/'+n)]);
 const taiSan=()=>JSON.parse(readFileSync(dir+'tai-san/danh-muc.json','utf8')).taiSan;
@@ -117,13 +98,6 @@ test('Sông Khoai v53: chân trụ trên đất hoặc đảo, cần đèn vươ
     }
     assert.equal(den,1074);
     assert.equal(dao,21);
-    const tin=[...pho.tinHieu.values()].flatMap(o=>o.viTri);
-    assert.equal(tin.length,23);
-    for (const [x,h,z,t] of tin) {
-      assert.ok(!pho.mat.tai(x,z) && !pho.nhua.tai(x,z));
-      assert.ok(Math.abs(h-pho.cao(x,z))<.006);
-      for (const d of [0,4,8]) assert.ok(pho.nhua.tai(x-3.78*Math.sin(t)-d*Math.cos(t),z-3.78*Math.cos(t)+d*Math.sin(t)));
-    }
   });
 
 test('Sông Khoai v53: chi tiết BIM chỉ tải khi đến gần và giữ bảng thuộc tính GLB', {skip:!existsSync(dir)},async()=>{

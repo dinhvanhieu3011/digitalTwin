@@ -4,6 +4,7 @@ import path from 'node:path';
 import { Kho } from './csdl.mjs';
 import { hinhDoiTuong } from './phuc-vu.mjs';
 import { docBan, docHienHanh, docLop, soTra } from './lop.mjs';
+import { docDat } from './lop-mo-hinh.mjs';
 
 export const khongDau = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 // Ký tự → chữ thường không dấu; 0: dấu thanh đứng rời, bỏ qua. Tìm trên một triệu dòng thì tra bảng nhanh hơn chuẩn hoá từng chuỗi cả chục lần.
@@ -54,13 +55,13 @@ export async function docDong(da, lop, { tim = '', loc = {}, sap = null, giam = 
   });
 }
 const nhoId = new Map();
-export const motDong = (da, ma, khoa) => voiKho(da, ma, kho => { const d = kho.lay(khoa); return d ? { ...dongRa(d), phuKien: !d.tt, hinh: hinhDoiTuong(kho.cau('SELECT hinh, kieu, dang, x, y FROM dt WHERE khoa=?').get(khoa), ([x, y]) => da.he.toLL(x, y)) } : null; });
+export const motDong = (da, ma, khoa) => voiKho(da, ma, kho => { const d = kho.lay(khoa); return d ? { ...dongRa(d), ...(d.kieu === 'mo-hinh' ? { dat: docDat(d) } : {}), phuKien: !d.tt, hinh: hinhDoiTuong(kho.cau('SELECT hinh, kieu, dang, x, y FROM dt WHERE khoa=?').get(khoa), ([x, y]) => da.he.toLL(x, y)) } : null; });
 
-/** Nhật ký sửa, mới nhất trước: [{ luc, nguoi, khoa, xoa?, bo?: đã bỏ vì quay lại bản cũ, doi: [[cột, giá trị cũ, giá trị mới]] }] */
+/** Nhật ký sửa, mới nhất trước: [{ luc, nguoi, khoa, them?, xoa?, bo?: đã bỏ vì quay lại bản cũ, doi: [[cột, giá trị cũ, giá trị mới]] }] */
 export function nhatKySua(da, ma, { so = 50 } = {}) {
   return voiKho(da, ma, kho => kho.cau('SELECT * FROM sua ORDER BY rowid DESC LIMIT ?').all(so).map(s => {
     const a = JSON.parse(s.truoc ?? 'null') ?? {}, b = JSON.parse(s.sau ?? 'null');
-    return { luc: s.luc, nguoi: s.nguoi, khoa: s.khoa, ...(b ? {} : { xoa: true }), ...(s.bo ? { bo: true } : {}), doi: b ? [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k])).map(k => [k, a[k] ?? null, b[k] ?? null]) : [] };
+    return { luc: s.luc, nguoi: s.nguoi, khoa: s.khoa, ...(b ? {} : { xoa: true }), ...(s.truoc == null ? { them: true } : {}), ...(s.bo ? { bo: true } : {}), doi: b ? [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k])).map(k => [k, a[k] ?? null, b[k] ?? null]) : [] };
   }));
 }
 

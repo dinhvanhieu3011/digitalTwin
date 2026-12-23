@@ -21,8 +21,10 @@ export const THAM_SO = Object.freeze({
   anhPx: 2048,   // ảnh từ trên: cạnh ảnh (điểm)
 });
 
+/** Lớp mô hình 3D chỉ có một cách hiển thị (lop-mo-hinh.mjs), nên không nằm trong danh sách để chọn. */
+const MO_HINH = Object.freeze({ ma: 'mo-hinh', ten: 'Mô hình nhiều mức', chia: 'mo-hinh', xa: null, moTa: 'Mỗi mô hình có mức xa, mức vừa, mức gần; máy người xem chỉ tải mức vừa đủ cho tầm nhìn.' });
 export function layPhuongAn(ma) {
-  const p = PHUONG_AN.find(x => x.ma === ma);
+  const p = ma === 'mo-hinh' ? MO_HINH : PHUONG_AN.find(x => x.ma === ma);
   if (!p) throw new Error(`không có phương án "${ma}" (có: ${PHUONG_AN.map(x => x.ma).join(', ')})`);
   return p;
 }

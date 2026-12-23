@@ -45,6 +45,6 @@ test('v53: mỗi tài sản đúng một lần, 293 lô khép kín, kinh vĩ n�
   const cn = dm.lop.find(l => l.ma === 'cap-nuoc');
   assert.deepEqual(cn.tile, [{ ma: 'ngam-cap-nuoc', trangThai: 'da-lam' }, { ma: 'qh-cap-nuoc', trangThai: 'quy-hoach' }]);
   assert.deepEqual(cn.cot.find(c => c.ten === 'loai').giaTri, ['ong', 'tram-bom', 'tru-cuu-hoa', 'van']);
-  assert.equal(cn.cot.find(c => c.ten === 'tinhTrang').minhHoa, true);
+  assert.deepEqual(cn.cot.map(c => c.ten).filter(t => /tinhTrang|ngayLapDat|hanBaoTri/.test(t)), [], 'không có cột số tự sinh');
   assert.equal(cn.soDoiTuong, 830);
 });

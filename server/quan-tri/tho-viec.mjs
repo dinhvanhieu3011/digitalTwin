@@ -13,7 +13,9 @@ const ket = async (da, ma, ban, nguoi, them = {}) => ({ ban: ban.ban, ...them, c
 export const VIEC = {
   async 'tao-du-an'({ duAn, thamSo }) { await taoDuAn(DATA, duAn, thamSo); return { ma: duAn }; },
   async 'doc-thu'({ duAn, thamSo: { tep, ...chon } }) {
-    const da = duAn && await moDuAn(DATA, duAn), r = docThu(TEP(tep), { tam: da ? [da.cauHinh.goc.lon, da.cauHinh.goc.lat] : null, ...chon });
+    const da = duAn && await moDuAn(DATA, duAn), { docMoHinh, laMoHinh } = await import('./doc-mo-hinh.mjs');
+    if (laMoHinh(TEP(tep))) { const { kieu, hinh, ...r } = await docMoHinh(TEP(tep), { tam: da ? [da.cauHinh.goc.lon, da.cauHinh.goc.lat] : null, trong: chon.trong ?? null }); return { ...r, kieu: 'mo-hinh', dinhDang: kieu }; }
+    const r = docThu(TEP(tep), { tam: da ? [da.cauHinh.goc.lon, da.cauHinh.goc.lat] : null, ...chon });
     return r.tong ? { ...r, cachVe: cachVeGoiY(r) } : r;
   },
   async 'nap-tep'({ duAn, lop, nguoi, thamSo: { tep, thay, tenTep, tuDong, ...chon } }, { log }) {
@@ -23,8 +25,14 @@ export const VIEC = {
     await fs.rm(TEP(tep), { force: true });
     return ket(da, lop, ban, nguoi, { so: r.so, boQua: r.boQua });
   },
+  /** Mô hình 3D → một vật trong lớp mô hình, hoặc thay mô hình của vật `thay`. */
+  async 'nap-mo-hinh'({ duAn, lop, nguoi, thamSo: { tep, tenTep, ...chon } }, { log }) {
+    const da = await moDuAn(DATA, duAn), { napMoHinh } = await import('./nap-mo-hinh.mjs'), { ban, khoa, anhThieu } = await napMoHinh(da, TEP(tep), { ...chon, ma: lop }, { tenTep, nguoi, log });
+    await fs.rm(TEP(tep), { force: true });
+    return chon.thay ? ket(da, lop, ban, nguoi, { khoa, anhThieu }) : { ban: ban.ban, khoa, anhThieu, congBo: null }; // vật mới còn phải kéo vào đúng chỗ: để người dùng tự công bố
+  },
   async 'xu-ly'({ duAn, lop, nguoi }, { log }) { const da = await moDuAn(DATA, duAn); return ket(da, lop, await xuLy(da, lop, { nguoi, log }), nguoi); },
-  async sua({ duAn, lop, nguoi, thamSo: { ds } }) { const da = await moDuAn(DATA, duAn), { ban, soO, nhac } = await sua(da, lop, ds, { nguoi }); return ket(da, lop, ban, nguoi, { soO, nhac }); },
+  async sua({ duAn, lop, nguoi, thamSo: { ds } }) { const da = await moDuAn(DATA, duAn), { ban, soO, nhac, khoa } = await sua(da, lop, ds, { nguoi }); return ket(da, lop, ban, nguoi, { soO, nhac, ...(khoa ? { khoa } : {}) }); },
   /** Đổi cài đặt; hình hoặc phương án đổi thì dựng lại ngay thành bản nháp. */
   async dat({ duAn, lop, nguoi, thamSo }, { log }) {
     const da = await moDuAn(DATA, duAn), { can } = await datLop(da, lop, thamSo);

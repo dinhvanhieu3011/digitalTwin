@@ -24,9 +24,7 @@ import { makeMats, adoptScene, boDangKyCay, ganMoiTruong, openMask } from './ado
 import { lapKe, MUC_KENH } from '../scene/ke-kenh.js';
 import { dangKyBo, capNhatVenKenh, doiVenKenh } from '../scene/ven-kenh.js';
 import { lapBoVia, capNhatBoVia } from '../scene/bo-via.js';
-import { lapPhuKienXuong } from '../scene/phu-kien-xuong.js';
 import { dangKyTru, capNhatTru, canTru, chanTru } from '../scene/tru-den.js';
-import { lapTinHieu } from '../scene/tru-tin-hieu.js';
 import { featureOf, boundaryEdges, featureTriangles } from './features.js';
 import { taoLo3d, bayToi } from './lo-3d.js';
 import { chonNhanHien, nhanTaiDiem, taoLopNhan, uocRongNhan } from './nhan.js';
@@ -149,8 +147,8 @@ function datVungCanh() {
   const B = (BO_TRI[cauNoi.get().phanHe] ?? BO_TRI['tong-quan'])[ma];
   if (K?.kieu === 'rong') {
     const { s } = kichThuocKhung(ma, innerWidth, innerHeight);
-    host.style.setProperty('--xm-che-trai', `${Math.round(B.duoi.left * s)}px`);
-    host.style.setProperty('--xm-che-duoi', `${Math.round((B.duoi.bottom + B.duoi.height) * s)}px`);
+    host.style.setProperty('--xm-che-trai', `${Math.round((B.trai.left + B.trai.width + 16) * s)}px`);
+    host.style.setProperty('--xm-che-duoi', `${Math.round((B.duoi ? B.duoi.bottom + B.duoi.height : 0) * s)}px`);
     vungCanh = null;
     stage?.setLechTam(0);
     return;
@@ -248,22 +246,18 @@ function makeTiles(lop, { metadata = true } = {}) {
     if (lop === 'tat-ca') {
       // Chỉ thêm mesh sau khi duyệt xong cây đối tượng glTF.
       const cot = [], via = [];
-      let nuoc, tinHieu, mai;
+      let nuoc;
       scene.traverse(o => {
         if (o.userData.boVia && o.material?.name === 'duong-ht') via.push(o);
-        if (o.material?.name?.startsWith('roof_white')) mai = true;
         if (o.isInstancedMesh && o.material?.name === 'den') cot.push(o);
         if (o.userData.ke && o.material?.name === 'nuoc') nuoc = o;
-        if (o.userData.truTinHieu) tinHieu = o;
       });
       for (const o of cot) { canTru(o, mats); dangKyTru(o); }
-      if (tinHieu) lapTinHieu(tinHieu, mats);
       if (!nenGoc && nuoc) {
         dangKyBo(lapKe(nuoc, mats), nuoc.userData.ke, nuoc.userData.ven);
         haKenh = true;
       }
       for (const o of via) lapBoVia(o, mats);
-      if (mai) lapPhuKienXuong(scene, mats);
     }
     ngam?.nhanTile(scene); // mặt đất nạp khi đang ở chế độ Ngầm: nhận độ mờ hiện hành
     if (lop === 'tat-ca' && !lopHieuLuc().nha) apDungNha(scene, false); // tile nạp sau khi đã tắt Nhà xưởng (hoặc đang ở Ngầm)
@@ -383,8 +377,12 @@ function apDungLop() {
     xem.tiles['tat-ca'].forEachLoadedModel(sc => apDungNha(sc, w.nha));
   }
   if (lopNhan) { lopNhan.hien(w.nhan); nhanKhoa = null; if (!w.nhan) nhanHienCuoi = []; }
+  const k = cauHinhCanh(cauNoi.get().cheDoNhin);
   if (afterDone) for (const l of lopThem) for (const { ma } of l.tile) { // lớp thêm từ trang quản lý: tải sau khung hình đầu, tắt thì gỡ hẳn khỏi bộ nhớ
-    if (w[l.ma] === true) { if (!xem.tiles[ma] && layerOk(ma)) xem.tiles[ma] = makeTiles(ma); } else if (xem.tiles[ma]) { kho.go(ma); stage.sun.shadow.needsUpdate = true; }
+    if (w[l.ma] === true && (!l.ngam || k.hienNgam)) { // lớp ngầm: chỉ có ở chế độ nhìn thấy dưới đất, như bảy mạng của bản dựng
+      if (!xem.tiles[ma] && layerOk(ma)) xem.tiles[ma] = makeTiles(ma);
+      if (xem.tiles[ma] && l.moHinh && !l.ngam) xem.tiles[ma].group.visible = k.hienNha; // công trình thêm vào ẩn cùng nhà xưởng để không che ống
+    } else if (xem.tiles[ma]) { kho.go(ma); stage.sun.shadow.needsUpdate = true; }
   }
 }
 // Lớp thêm (server/quan-tri): công bố ở trang quản lý là có mặt trong "Lớp hiển thị", không phải sửa trang này. meta.kho.them: [{ ma, ten, mau, tile, batSan, … }]
@@ -417,6 +415,7 @@ function apDungCheDoNhin() {
   cheDoDaAp = khoa;
   const k = cauHinhCanh(cd);
   ngam.dongBo(t, meta.haTang);
+  apDungLop(); // lớp thêm thuộc nhóm Mạng ngầm vào, ra theo chế độ nhìn
   matCat?.dongBo(cd, t); // rời Mặt cắt: bỏ mặt phẳng cắt, vạch, matCat; bộ môn / Quy hoạch đổi: tính lại trắc dọc
   // vào 2D: đổi camera trước (nhớ hướng, độ nghiêng); ra: đặt giới hạn nghiêng trước để camera phối cảnh trả về đã kẹp
   if (k.trucGiao) { stage.setTopDown(true); stage.setTiltLimit(k.gocNghiengToiDa); } else { stage.setTiltLimit(k.gocNghiengToiDa); stage.setTopDown(false); }
@@ -426,6 +425,8 @@ function apDungCheDoNhin() {
   if (doi) stage.giuKhungCu(); // đổi chế độ làm đổi shader của cả cảnh: giữ khung cũ tới khi biên dịch xong, trang không đứng
   // lớp của đối tượng hạ tầng đang chọn vừa bị gỡ → bỏ chọn nó (theo doiTuongChon của cầu nối, không đụng lô đang chọn)
   if (phaiBoChon(cauNoi.get().doiTuongChon, ngam.lopDangCo())) boChonDoiTuong();
+  const chon = cauNoi.get().doiTuongChon;
+  if (chon?.cls === 'lop-them' && lopThem.some(l => l.ma === chon.lop && !l.tile.some(t => xem.tiles[t.ma]?.group.visible))) boChonDoiTuong();
 }
 cauNoi.dangKyLenh({
   datCheDoNhin(ma) { if (CHE_DO_NHIN.includes(ma)) cauNoi.set({ cheDoNhin: ma }); },
@@ -633,10 +634,8 @@ cauNoi.dangKyLenh({
 // Góc máy cục bộ của Sông Khoai; không áp các toạ độ mẫu cho dự án khác.
 const GOC = {
   truc: { x: -480, y: -565, dist: 890, pitch: 65, azimuth: -68 },
-  xuong: { x: -609, y: -810, dist: 520, pitch: 62, azimuth: -49 },
+  xuong: { x: -1700, y: -300, dist: 760, pitch: 58, azimuth: -28 },
   kenh: { x: -480, y: -498, dist: 180, pitch: 68, azimuth: -87 },
-  ke: { x: -483, y: -475, dist: 44, pitch: 77, azimuth: -81 },
-  nut: { x: -785.8, y: -333.5, dist: 30, pitch: 76, azimuth: 69 },
   nuoc: { x: -1638, y: -747, dist: 238, pitch: 54, azimuth: 12 },
 };
 let truocKhiChieu = null;
@@ -1083,8 +1082,8 @@ cauNoi.dangKyLenh({
   async xemLopThem(ma, khoa) {
     const l = lopThem.find(x => x.ma === ma), d = l && await kho.xem(ma, khoa);
     if (!d) return null;
-    const { khoa: k, hinh, ...tt } = d;
-    return { lop: l.ten, mau: l.mau, ten: String(tt[l.cotTen] ?? k), dong: Object.entries(tt).filter(([c, v]) => c !== l.cotTen && v != null).map(([c, v]) => [c, typeof v === 'number' ? v.toLocaleString('vi-VN', { maximumFractionDigits: 3 }) : String(v)]) };
+    const { khoa: k, hinh, ...tt } = d, NHAN = { loai: 'Loại', ghiChu: 'Ghi chú', viTri: 'Vị trí', caoDo: 'Cao độ chân (m)' }; // lớp mô hình: tên cột do máy đặt; tên tệp, hướng, cỡ là việc của người quản lý
+    return { lop: l.ten, mau: l.mau, ten: String(tt[l.cotTen] ?? k), dong: (l.moHinh ? Object.keys(NHAN).map(c => [c, tt[c]]) : Object.entries(tt)).filter(([c, v]) => c !== l.cotTen && v != null).map(([c, v]) => [l.moHinh ? NHAN[c] : c, typeof v === 'number' ? v.toLocaleString('vi-VN', { maximumFractionDigits: 3 }) : String(v)]) };
   },
 });
 function pick(clientX, clientY) {
@@ -1099,6 +1098,11 @@ function pick(clientX, clientY) {
   const h1 = all ? ray.intersectObject(all.group, true).find(h => h.object.visible !== false && conLai(h)) : null; // Raycaster không xét visible: bỏ nhà đang ẩn
   const f1 = featureOf(h1);
   const lo = xem.tiles.lo;
+  // màn Đất đai & Quy hoạch: chỉ bấm chọn được LÔ (nhà → lô của nó, công trình / cột đèn / cây / đường... → lô nằm dưới điểm bấm); hạ tầng, tài sản bỏ qua
+  const chiLo = cauNoi.get().phanHe === 'dat-dai', hienNgam = cauHinhCanh(cauNoi.get().cheDoNhin).hienNgam;
+  // lớp thêm thuộc nhóm Mạng ngầm: bấm được qua mặt đất như mạng của bản dựng; hai bên cùng trúng thì lấy cái gần
+  const nt = hienNgam && !chiLo && lopThem.some(l => l.ngam) ? chonTai(kho, ray, l => l.ngam) : null;
+  if (nt && (!n || nt.xa < n.hit.distance) && conLai({ point: nt.diem })) { chonLopThem(nt); return; }
   if (cat) { // Mặt cắt: chọn hạ tầng / bỏ qua nhà / đặt điểm mặt cắt (cả trên sân, cỏ của mô hình công trình); không chọn lô
     const h2 = lo ? ray.intersectObject(lo.group, true).find(conLai) : null;
     const nha = !!h1 && laNha(h1.object) && (!h2 || h1.distance <= h2.distance + 1);
@@ -1106,12 +1110,10 @@ function pick(clientX, clientY) {
     if (viec === 'chon') { if (n) chonHaTang(n.hit, n.f, n.lop); else chonHaTang(h1, f1, 'tat-ca'); } else if (viec === 'diem') datDiemCat(ray, h1, h2);
     return;
   }
-  // màn Đất đai & Quy hoạch: chỉ bấm chọn được LÔ (nhà → lô của nó, công trình / cột đèn / cây / đường... → lô nằm dưới điểm bấm); hạ tầng, tài sản bỏ qua
-  const chiLo = cauNoi.get().phanHe === 'dat-dai';
-  if (n && !chiLo && cauHinhCanh(cauNoi.get().cheDoNhin).hienNgam) { chonHaTang(n.hit, n.f, n.lop); return; }
+  if (n && !chiLo && hienNgam) { chonHaTang(n.hit, n.f, n.lop); return; }
   // thiết bị nổi (lớp thiet-bi trong tat-ca): mọi chế độ; cột đèn, cây, kênh / hồ, công trình lớn của lô có hồ sơ tài sản
   const diem = h1?.object.userData.tamGoc?.[h1.instanceId] ?? xyCua(h1);
-  const them = !chiLo && lopThem.length ? chonTai(kho, ray) : null;
+  const them = !chiLo && lopThem.length ? chonTai(kho, ray, l => !l.ngam) : null;
   if (them && (!h1 || them.xa <= h1.distance + 0.5)) { chonLopThem(them); return; }
   const viec = viecChon({ f1, h1: h1 ? { vatLieu: h1.object.material?.name, diem } : null, kho: khoTaiSan, chiChonLo: chiLo });
   if (viec.kieu === 'ha-tang') { chonHaTang(h1, f1, 'tat-ca'); return; }
@@ -1280,7 +1282,7 @@ function doChuNhan() {
     return w > 0 ? t => ctx.measureText(t).width : null;
   } catch { return null; }
 }
-// hien-trang-lo.json (v43+): hiện trạng mặt bằng các lô được lấp công trình minh hoạ; bản cũ không có → im lặng
+// hien-trang-lo.json (v43+): mặt bằng các lô chưa xây, xem trên ảnh vệ tinh; bản cũ không có → im lặng
 async function napHienTrangLo() {
   try {
     const j = await getJson(`${base}/hien-trang-lo.json`);
@@ -1336,7 +1338,7 @@ function napTaiSan() {
     const layChiTiet = async b => { const o = await getJson(`${base}/tai-san/chi-tiet-${encodeURIComponent(b)}.json`); for (const k of Object.keys(de)) if (Object.hasOwn(o, k)) o[k] = apChiTiet(o[k], de[k]); return o; };
     khoTaiSan = taoKhoTaiSan({ ...dm, taiSan: apDanhMuc(dm.taiSan, de) }, { layChiTiet });
     xem.taiSan = khoTaiSan;
-    cauNoi.set({ taiSan: { homNay: khoTaiSan.homNay, soMuc: khoTaiSan.ds.length } });
+    cauNoi.set({ taiSan: { soMuc: khoTaiSan.ds.length } });
   }).catch(() => {}).finally(() => { taiSanXong = true; }));
 }
 function henNapTaiSan() {

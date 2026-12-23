@@ -66,7 +66,7 @@ button { cursor: pointer; }
 .xm-status:not(.is-error) { pointer-events: none; }
 .xm-status.is-songkhoai:not(.is-error) {
   place-items: end start; padding: 8vmin;
-  background: linear-gradient(32deg,#05121ef5,rgba(8,26,41,.35) 53%,rgba(4,17,25,.05)), url('./songkhoai-v53.jpg') center / cover #0d1a28;
+  background: linear-gradient(32deg,#05121ef5,rgba(8,26,41,.35) 53%,rgba(4,17,25,.05)), url('./songkhoai.jpg') center / cover #0d1a28;
 }
 .xm-status__card { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; max-width: 90vw; }
 .xm-status__brand { width: 100%; font-size: clamp(24px,4.3vw,62px); font-weight: 720; letter-spacing: -.03em; }

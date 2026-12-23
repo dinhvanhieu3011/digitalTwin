@@ -5,7 +5,7 @@ import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const THO = fileURLToPath(new URL('./tho-viec.mjs', import.meta.url));
-const GIU = 200, RAM_DOI = 700; // giữ chừng này việc gần nhất; tiến trình con phình quá RAM_DOI MB thì thay sau khi xong việc
+const GIU = 200, RAM_DOI = 400; // giữ chừng này việc gần nhất; tiến trình con phình quá RAM_DOI MB thì thay sau khi xong việc
 
 /** Phát 'viec' (việc vừa đổi trạng thái hoặc có dòng nhật ký mới). */
 export class HangDoi extends EventEmitter {

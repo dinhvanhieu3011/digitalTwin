@@ -8,7 +8,6 @@ const MAU_BO_MON = {
   ...Object.fromEntries(BO_MON.map((b) => [b.ma, b.mau])),
   'chieu-sang': '#F59E0B', 'cay-xanh': '#4CAF6A', 'mat-nuoc': '#2BB3B1', 'cong-trinh': '#5BA3F5',
 };
-const NGAY_RE = /^\d{2}\/\d{2}\/\d{4}$/; // dòng lịch sử bảo trì của noiDungThe: [ngày, việc]
 
 /**
  * Thẻ tài sản của đối tượng đang chọn (cột đèn, cây, kênh / hồ, công trình lớn, thiết bị / ống hạ tầng). `kieu 'noi'`: panel nổi cạnh
@@ -59,7 +58,7 @@ function The({ cauNoi, doiTuongChon, cheDoNhin = '3d', kieu = 'noi', style }) {
   const dangTai = !!k && kq?.k !== k;
   const hs = !dangTai && k ? kq.hs : null;
   const the = hs
-    ? noiDungThe({ muc: hs.muc, chiTiet: hs.chiTiet, row: doiTuongChon.row, lonLat: hs.lonLat, nguonTep: hs.nguonTep, xy, ketNoi: hs.ketNoi, quanTrac: layDuLieu('quan-trac-nuoc-thai') })
+    ? noiDungThe({ muc: hs.muc, chiTiet: hs.chiTiet, row: doiTuongChon.row, lonLat: hs.lonLat, nguonTep: hs.nguonTep, xy, ketNoi: hs.ketNoi, nuocThai: layDuLieu('nuoc-thai') })
     : noiDungThe({ muc: null, row: doiTuongChon.row });
   const bim = hs ? hs.bim : bimCua(null);
   const mau = MAU_BO_MON[hs?.muc?.b ?? doiTuongChon.row?.bo_mon] ?? '#8E949C';
@@ -79,14 +78,11 @@ function The({ cauNoi, doiTuongChon, cheDoNhin = '3d', kieu = 'noi', style }) {
         <div className="db-ts__tai">Đang tải…</div>
       ) : (
         <div className="db-ts__than">
-          {the.nhom.map((g) => {
-            const thuong = g.dong.filter(([nhan]) => !NGAY_RE.test(nhan));
-            const lichSu = g.dong.filter(([nhan]) => NGAY_RE.test(nhan));
-            return (
+          {the.nhom.map((g) => (
               <div className="db-ts__nhom" key={g.ten}>
                 <div className="db-ts__nt">
                   <span className="db-ts__ntt">{g.ten}</span>
-                  {g.nguon ? <span className={`db-ts__nguon${g.minhHoa ? ' db-ts__nguon--mh' : ''}`}>{g.nguon}</span> : null}
+                  {g.nguon ? <span className="db-ts__nguon">{g.nguon}</span> : null}
                 </div>
                 {g.khoa ? g.dong.map(([nhan, gia], i) => (
                   <button type="button" className="db-ts__noi" key={g.khoa[i]} title="Bay tới tài sản này"
@@ -94,26 +90,14 @@ function The({ cauNoi, doiTuongChon, cheDoNhin = '3d', kieu = 'noi', style }) {
                     <span className="db-li__nhan">{nhan}</span>
                     <span className="db-li__gt db-ts__gt">{gia}</span>
                   </button>
-                )) : thuong.map(([nhan, gia], i) => (
+                )) : g.dong.map(([nhan, gia], i) => (
                   <div className="db-li__d" key={i}>
                     <span className="db-li__nhan">{nhan}</span>
                     <span className="db-li__gt db-ts__gt">{gia}</span>
                   </div>
                 ))}
-                {lichSu.length ? (
-                  <div className="db-ts__ls">
-                    <div className="db-ts__lst">Lịch sử</div>
-                    {lichSu.map(([ngay, viec], i) => (
-                      <div className="db-ts__lsd" key={i}>
-                        <span className="db-ts__lsn">{ngay}</span>
-                        <span className="db-ts__lsv">{viec}</span>
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
               </div>
-            );
-          })}
+          ))}
         </div>
       )}
       <div className="db-ts__nut">

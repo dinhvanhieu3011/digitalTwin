@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { renameWithRetry } from '../store.mjs';
 import { acquireLock, defaultValidate, DANG_DUNG } from './publish.mjs';
 import { docCongThuc, lopKhop } from './cong-thuc.mjs';
+import { boMau } from './bo-mau.mjs';
 import { gopLop } from './gop-o.mjs';
 import { doanTheoLop, themMucXa } from './muc-xa.mjs';
 import { lamDanXuat } from './toan-canh.mjs';
@@ -53,6 +54,8 @@ export async function toiUu({ dataRoot, duAn, tu, congThuc, log = () => {}, kiem
     tmp = path.join(dir, `.tmp-${rev}`);
     await fs.rm(tmp, { recursive: true, force: true });
     await fs.cp(path.join(dir, tho), tmp, { recursive: true, filter: f => !f.endsWith('.br') });
+    buoc('bỏ công trình mẫu, cây ước tính, hồ sơ tự sinh');
+    await boMau(tmp);
     const fMeta = path.join(tmp, 'meta.json'), meta = await docJson(fMeta);
     Object.assign(meta, { rev, dang: 2, tho, toiUuLuc: new Date().toISOString() });
     const ghiMeta = () => fs.writeFile(fMeta, JSON.stringify(meta));

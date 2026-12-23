@@ -1,12 +1,5 @@
 // Hàm thuần của Dashboard trang xem — không DOM, không React.
 
-export const TRANG_THAI = {
-  'da-thue': { ten: 'Đã cho thuê', mau: '#5BA3F5' },
-  trong: { ten: 'Còn trống', mau: '#7CC4A0' },
-  'giu-cho': { ten: 'Giữ chỗ', mau: '#F2A93B' },
-  'ha-tang': { ten: 'Hạ tầng kỹ thuật', mau: '#7D838B' },
-};
-
 export const MUC_DO = { tot: '#7CC4A0', 'canh-bao': '#F2A93B', 'theo-doi': '#5BA3F5', khan: '#E5675A' };
 
 /** 11 phân hệ theo thứ tự bộ mẫu sample_html (01…11). `coMan`: đã có màn hình; các đợt sau bật từng mục ở đây. `ngan`: tên ngắn trên thanh khung nhỏ (thiếu = nhan). */
@@ -42,36 +35,6 @@ export function doiLanNgang(dai, e) {
   if (!dy || Math.abs(dy) <= Math.abs(e.deltaX ?? 0)) return null;
   const moi = Math.max(0, Math.min(tran, dai.scrollLeft + dy * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? dai.clientWidth : 1)));
   return Math.abs(moi - dai.scrollLeft) < 0.5 ? null : moi;
-}
-
-/** Màu theo trạng thái của từng lô: { ma: '#hex' } (trạng thái lạ bị bỏ). */
-export function bangMauLo(thongTin) {
-  const r = {};
-  for (const [ma, t] of Object.entries(thongTin ?? {})) {
-    const m = TRANG_THAI[t?.trangThai]?.mau;
-    if (m) r[ma] = m;
-  }
-  return r;
-}
-
-/** Lọc lô trống theo diện tích (ha, đóng hai đầu) và các hạng mục hạ tầng bắt buộc sẵn sàng. */
-export function locLoTrong(ds, { haMin = 0, haMax = Infinity, sanSang = [] } = {}) {
-  return ds.filter((l) => l.ha >= haMin && l.ha <= haMax && sanSang.every((k) => l.sanSang?.[k] === true));
-}
-
-/** Điểm polyline "x,y x,y …"; `null` bị bỏ nhưng giữ vị trí x theo chỉ số. Giá trị lớn → y nhỏ (ở trên). */
-export function diemSparkline(values, w, h, pad = 4) {
-  const co = values.filter((v) => v != null && Number.isFinite(v));
-  if (!co.length) return '';
-  const lo = Math.min(...co), hi = Math.max(...co), n = values.length;
-  const out = [];
-  values.forEach((v, i) => {
-    if (v == null || !Number.isFinite(v)) return;
-    const x = n < 2 ? w / 2 : pad + (i * (w - 2 * pad)) / (n - 1);
-    const y = hi === lo ? h / 2 : pad + (1 - (v - lo) / (hi - lo)) * (h - 2 * pad);
-    out.push(`${x.toFixed(1)},${y.toFixed(1)}`);
-  });
-  return out.join(' ');
 }
 
 /** Mã phân hệ từ query string (`?phan-he=`); giá trị lạ hoặc màn chưa làm → 'tong-quan'. */

@@ -8,7 +8,7 @@ import { layPhuongAn } from './phuong-an.mjs';
 // Kho dùng node:sqlite. Nạp sau khi đã kiểm, để `npm start` trên Node cũ vẫn chạy được trang bằng bản dựng.
 const coSqlite = await import('node:sqlite').then(() => true, () => false);
 const { Kho } = coSqlite ? await import('./csdl.mjs') : {}, { TEN_TAM } = await import('./cham.mjs');
-const { congBo, datLop, docBan, docLop, don, moDuAn, napLop, quayLai, sua, taoDuAn, thuMucKho, tinhTrang, xuLy } = coSqlite ? await import('./lop.mjs') : {};
+const { boCotMinhHoa, cacLop, congBo, datLop, docBan, docLop, don, moDuAn, napLop, quayLai, sua, taoDuAn, thuMucKho, tinhTrang, xuLy } = coSqlite ? await import('./lop.mjs') : {};
 
 const DUNG = `dùng: npm run kho -- <việc> [--du-an songkhoai] [--data data] [--nguoi tên]
   tinh-trang                                 các lớp, bản đang dùng, bản nháp
@@ -20,6 +20,7 @@ const DUNG = `dùng: npm run kho -- <việc> [--du-an songkhoai] [--data data] [
   cong-bo [<lớp>…] [--ly-do "…"]             đưa bản nháp ra trang
   quay-lai <lớp> <bản> [--bo-nhap]           dùng lại một bản đã công bố
   lich-su [<lớp>]                            các lần công bố; kèm mã lớp: các lần sửa đối tượng
+  bo-minh-hoa                                bỏ các cột số tự sinh (tình trạng, ngày lắp, hạn bảo trì) khỏi mọi lớp   [--cong-bo]
   don [--giu 5]                              xoá bản cũ và ô không còn dùng, giữ chừng này bản công bố của mỗi lớp
   sao-luu <thư mục> [--giu 14]               nén kho của mọi dự án và tài khoản trang quản lý, giữ chừng này bản mỗi dự án`;
 const KB = b => `${Math.round(b / 1024).toLocaleString('vi-VN')} KB`;
@@ -104,6 +105,7 @@ export async function main(argv) {
     if (con[0] || v['tham-so']) { await datLop(da, ma, { phuongAn: con[0], thamSo: v['tham-so'] ? doiSo(v['tham-so']) : undefined }); const b = await xuLy(da, ma, { nguoi, log }); inBang(b.cham, b.phuongAn); console.log(`Bản nháp ${b.ban}. Đưa ra trang: npm run kho -- cong-bo ${ma}`); return; }
     const l = await docLop(da, ma), b = l.moi && await docBan(da, ma, l.moi);
     can(b, `lớp ${ma} chưa được xử lý`);
+    can(b.cham, `lớp ${ma} chứa mô hình 3D, chỉ có một cách hiển thị`);
     inBang(b.cham, b.phuongAn);
     console.log(`${l.tuDong.phuongAn ? 'Máy chọn' : 'Chọn tay'}. ${b.cham.lyDo}`);
     return;
@@ -113,7 +115,7 @@ export async function main(argv) {
     const kho = new Kho(path.join(da.lopDir(ma), 'kho.db'), { chiDoc: true }), d = kho.lay(con[0]);
     kho.dong();
     can(d, `lớp ${ma} không có đối tượng ${con[0]}`);
-    console.log({ khoa: d.khoa, ...d.tt, hinh: { ong: 'ống theo đường tim', luoi: 'hình có sẵn', khoi: 'khối', khong: 'nằm ở lớp khác' }[d.kieu], ...(d.dich ? { dich: d.dich } : {}) });
+    console.log({ khoa: d.khoa, ...d.tt, hinh: { ong: 'ống theo đường tim', luoi: 'hình có sẵn', khoi: 'khối', khong: 'nằm ở lớp khác', 'mo-hinh': 'mô hình 3D' }[d.kieu], ...(d.dich ? { dich: d.dich } : {}) });
     return;
   }
   if (viec === 'sua') {
@@ -132,6 +134,13 @@ export async function main(argv) {
     const kho = new Kho(path.join(da.lopDir(ma), 'kho.db'), { chiDoc: true });
     for (const s of kho.cau('SELECT * FROM sua ORDER BY rowid DESC LIMIT 30').all()) { const a = JSON.parse(s.truoc ?? 'null') ?? {}, b = JSON.parse(s.sau ?? 'null'); console.log(`${s.luc}  ${s.khoa}  ${b ? Object.keys({ ...a, ...b }).filter(k => JSON.stringify(a[k]) !== JSON.stringify(b[k])).map(k => `${k}: ${JSON.stringify(a[k]) ?? '–'} → ${JSON.stringify(b[k]) ?? '–'}`).join(', ') : 'xoá'}${s.nguoi ? `  (${s.nguoi})` : ''}`); }
     kho.dong();
+    return;
+  }
+  if (viec === 'bo-minh-hoa') {
+    const doi = [];
+    for (const lop of await cacLop(da)) { const bo = await boCotMinhHoa(da, lop); if (!bo.length) continue; await xuLy(da, lop, { nguoi }); doi.push(lop); console.log(`${cot(lop, 16)}bỏ ${bo.join(', ')}`); }
+    if (!doi.length) console.log('Không lớp nào có cột số tự sinh.');
+    else if (v['cong-bo']) { const r = await congBo(da, doi, { nguoi, lyDo: v['ly-do'] ?? 'bỏ số tự sinh' }); console.log(`Đã công bố lần ${r.so}.`); } else console.log('Mới là bản nháp. Đưa ra trang: npm run kho -- cong-bo');
     return;
   }
   if (viec === 'don') { const x = await don(da, { giu }); console.log(x.tep || x.ban ? `Đã xoá ${x.ban} bản cũ, ${x.tep} tệp, ${KB(x.bytes)}.` : 'Không có gì để xoá.'); return; }

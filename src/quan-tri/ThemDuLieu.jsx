@@ -2,18 +2,27 @@ import { useEffect, useMemo, useState } from 'react';
 import { choViec, goi, lam, taiLen, useViec } from './goi.js';
 import { dungLuong, tomTatHinh, vn } from './dinh-dang.js';
 import { Cong, Hop, O } from './Chung.jsx';
+import { tamNhin } from './Canh.jsx';
+import { chonMoHinh, LOP_MOI, XemMoHinh } from './ThemMoHinh.jsx';
 import { CachVe } from './muc/HienThi.jsx';
 import { duongRanh, useRanh } from './muc/O.jsx';
 
 const MAU = ['#e5484d', '#0b6b70', '#f59e0b', '#8b5cf6', '#3b82f6', '#2f9e44', '#c2410c', '#be185d'], MOI = ':moi';
 const tenTuTep = t => { const s = t.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim(); return s ? s[0].toUpperCase() + s.slice(1) : 'Lớp mới'; };
-/** Thay dữ liệu: giữ cách vẽ cũ khi các cột nó dùng vẫn còn trong tệp mới. */
-const giuCachVe = (cu, moi, cot) => (['cotCao', 'cotDuongKinh'].every(k => Object.values(cu).every(o => !o[k] || cot.includes(o[k]))) ? cu : moi);
+/** Thay dữ liệu: giữ cách vẽ cũ, bỏ những phần dựa vào cột không còn trong tệp mới (máy chủ cũng làm vậy: nap-tep.mjs giuCot). */
+function giuCachVe(cu, cot) {
+  const ra = Object.fromEntries(Object.entries(cu).map(([k, o]) => [k, Object.fromEntries(Object.entries(o).filter(([c, v]) => !c.startsWith('cot') || cot.includes(v)))]));
+  if (ra.doCao?.nguon === 'cot' && !ra.doCao.cot) delete ra.doCao;
+  return ra;
+}
 
-/** Thả tệp → tải lên → máy chủ đọc thử → xem lại và chỉnh → thêm lớp (hoặc thay dữ liệu của lớp `thay`). */
-export function ThemDuLieu({ thay, tepDau, chung, duAn, dsDuAn, dong, xong }) {
+/**
+ * Thả tệp → tải lên → máy chủ đọc thử → xem lại và chỉnh → thêm lớp (hoặc thay dữ liệu của lớp `thay`). Tệp là mô hình 3D thì thành một vật trong lớp mô hình: `lopMoHinh`: các lớp
+ * mô hình của dự án đang mở, `vaoLop`: lớp chọn sẵn, `thayVat`: { lop, khoa, ten } vật được thay mô hình. `xong(dự án, lớp, { khoa, sua: mở luôn phần đặt chỗ } | undefined)`.
+ */
+export function ThemDuLieu({ thay, thayVat, vaoLop, lopMoHinh = [], tepDau, chung, duAn, dsDuAn, dong, xong }) {
   const [buoc, setBuoc] = useState('chon'), [tienDo, setTienDo] = useState(0), [tep, setTep] = useState(null), [thu, setThu] = useState(null), [chon, setChon] = useState({}), [loi, setLoi] = useState(null), [da, setDa] = useState(duAn ?? MOI), [viecId, setViecId] = useState(null);
-  const viec = useViec().find(v => v.id === viecId), ten = thay ? `Thay dữ liệu lớp ${thay.ten}` : 'Thêm dữ liệu';
+  const viec = useViec().find(v => v.id === viecId), ten = thay ? `Thay dữ liệu lớp ${thay.ten}` : thayVat ? `Thay mô hình của ${thayVat.ten}` : vaoLop ? 'Thêm mô hình' : 'Thêm dữ liệu', laMoHinh = thu?.kieu === 'mo-hinh', lopCo = da === duAn ? lopMoHinh : [];
 
   /** `t`: tệp đã tải lên; `cu`: các lựa chọn đang có; `them`: cách đọc mới (hệ toạ độ, cột toạ độ, lớp trong tệp zip). */
   const docThu = async (t, cu, them, duAnDoc = da) => {
@@ -21,10 +30,17 @@ export function ThemDuLieu({ thay, tepDau, chung, duAn, dsDuAn, dong, xong }) {
     setBuoc('doc'); setLoi(null);
     try {
       const { ketQua: r } = await lam('/api/doc-thu', { duAn: duAnDoc === MOI ? null : duAnDoc, tep: t.tep, ...doc });
+      if (r.kieu === 'mo-hinh') {
+        if (duAnDoc === MOI) throw new Error('mô hình cần một dự án để đặt vào: hãy thêm một tệp bản đồ của khu trước');
+        if (thay) throw new Error('đây là mô hình 3D, còn lớp này chứa dữ liệu bản đồ');
+        setThu(r); setChon({ ...(r.nhieu ? cu : chonMoHinh(r, { ten: tenTuTep(doc.trong?.split('/').pop() ?? t.ten), lopCo, vaoLop, cu })), doc }); setBuoc('xem');
+        return;
+      }
+      if (thayVat || vaoLop) throw new Error('đây không phải là mô hình 3D: chọn tệp GLB, OBJ, hoặc .zip chứa mô hình và ảnh');
       const cot = r.cot?.map(x => x.ten) ?? [], giu = (truoc, goiY) => (truoc !== undefined && (truoc === null || cot.includes(truoc)) ? truoc : goiY ?? null);
       setThu(r);
-      setChon({ ten: cu.ten ?? tenTuTep(t.ten), tenDuAn: cu.tenDuAn ?? tenTuTep(t.ten), mau: cu.mau ?? thay?.mau ?? MAU[Math.floor(Math.random() * MAU.length)], boLoi: false, congBo: cu.congBo ?? chung.macDinh.congBo, doc,
-        cachVe: thay ? giuCachVe(thay.cachVe, r.cachVe, cot) : r.cachVe, cotKhoa: giu(cu.cotKhoa ?? thay?.nguon?.cotKhoa, r.goiY?.khoa), cotTen: giu(cu.cotTen ?? thay?.cotTen, r.goiY?.ten) });
+      setChon({ ten: cu.ten ?? tenTuTep(t.ten), tenDuAn: cu.tenDuAn ?? tenTuTep(t.ten), mau: cu.mau ?? thay?.mau ?? MAU[Math.floor(Math.random() * MAU.length)], boLoi: false, congBo: cu.congBo ?? chung.macDinh.congBo, ngam: cu.ngam ?? r.goiY?.ngam ?? false, doc,
+        cachVe: thay ? giuCachVe(thay.cachVe, cot) : r.cachVe, cotKhoa: giu(cu.cotKhoa ?? thay?.nguon?.cotKhoa, r.goiY?.khoa), cotTen: giu(cu.cotTen ?? thay?.cotTen, r.goiY?.ten) });
       setBuoc('xem');
     } catch (e) { setLoi(e.message); setBuoc('chon'); }
   };
@@ -35,14 +51,22 @@ export function ThemDuLieu({ thay, tepDau, chung, duAn, dsDuAn, dong, xong }) {
     try { const t = await taiLen(f, setTienDo); setTep(t); await docThu(t, {}, {}); } catch (e) { setLoi(e.message); setBuoc('chon'); }
   };
   useEffect(() => { if (tepDau) nhanTep(tepDau); }, []); // chỉ một lần, lúc mở
+  const guiMoHinh = async () => {
+    const vat = thayVat ? { lop: thayVat.lop, thay: thayVat.khoa } : { ten: chon.ten, ...(chon.lop === LOP_MOI ? { tenLop: chon.tenLop, ngam: chon.ngam } : { lop: chon.lop }), ...(thu.viTri && chon.theoTep ? {} : { dat: { ll: tamNhin() ?? undefined, kieuCao: 'dat', soCao: 0, huong: 0 } }) };
+    const r = await goi(`/api/du-an/${da}/nap-mo-hinh`, { tep: tep.tep, tenTep: tep.ten, ...chon.doc, tiLe: chon.tiLe, lat: chon.lat, ...vat });
+    setViecId(r.viec);
+    const v = await choViec(r.viec);
+    if (v.trangThai === 'xong') xong(da, r.ma, { khoa: v.ketQua.khoa, sua: !thayVat }); else { setLoi(v.loi ?? 'Việc đã bị huỷ.'); setBuoc('xem'); }
+  };
   const doiDuAn = v => { setDa(v); docThu(tep, chon, { he: undefined, daoTruc: undefined }, v); };
 
   const gui = async e => {
     e.preventDefault(); setLoi(null); setBuoc('lam'); setViecId(null);
     try {
+      if (laMoHinh) { await guiMoHinh(); return; }
       let ma = da;
       if (da === MOI) { const [t, n, d, b] = thu.hop; ma = (await lam('/api/du-an', { ten: chon.tenDuAn, goc: { lon: (t + d) / 2, lat: (n + b) / 2 } })).ma; setDa(ma); }
-      const r = await goi(`/api/du-an/${ma}/nap`, { tep: tep.tep, tenTep: tep.ten, ...(thay ? { thay: thay.ma } : { ten: chon.ten, tuDong: { congBo: chon.congBo } }), mau: chon.mau, cachVe: chon.cachVe, cotKhoa: chon.cotKhoa, cotTen: chon.cotTen, boLoi: chon.boLoi, ...chon.doc, he: thu.he.ma, daoTruc: thu.he.daoTruc });
+      const r = await goi(`/api/du-an/${ma}/nap`, { tep: tep.tep, tenTep: tep.ten, ...(thay ? { thay: thay.ma } : { ten: chon.ten, ngam: chon.ngam, tuDong: { congBo: chon.congBo } }), mau: chon.mau, cachVe: chon.cachVe, cotKhoa: chon.cotKhoa, cotTen: chon.cotTen, boLoi: chon.boLoi, ...chon.doc, he: thu.he.ma, daoTruc: thu.he.daoTruc });
       setViecId(r.viec);
       const v = await choViec(r.viec);
       if (v.trangThai === 'xong') xong(ma, r.ma); else { setLoi(v.loi ?? 'Việc đã bị huỷ.'); setBuoc('xem'); }
@@ -51,9 +75,14 @@ export function ThemDuLieu({ thay, tepDau, chung, duAn, dsDuAn, dong, xong }) {
 
   return (
     <Hop ten={buoc === 'xem' && tep ? tep.ten : ten} dong={dong} khoa={buoc === 'tai'} rong={buoc === 'xem'}>
-      {buoc === 'chon' && <Tha chung={chung} nhan={nhanTep} loi={loi} dong={dong} />}
+      {buoc === 'chon' && <Tha chung={chung} nhan={nhanTep} loi={loi} dong={dong} chiMoHinh={!!(vaoLop || thayVat)} chiDuLieu={!!thay} />}
       {(buoc === 'tai' || buoc === 'doc') && <div role="status">{buoc === 'tai' ? <>Đang tải lên… <progress value={tienDo} /></> : 'Máy chủ đang đọc tệp…'}</div>}
-      {buoc === 'xem' && <form onSubmit={gui}>
+      {buoc === 'xem' && laMoHinh && <form onSubmit={gui}>
+        <XemMoHinh {...{ thu, chon, setChon, lopCo, thayVat, tep }} docLai={o => docThu(tep, chon, o)} />
+        {loi && <p className="loi" role="alert">{loi}</p>}
+        <div className="chan"><button type="button" className="nut" onClick={() => { setThu(null); setBuoc('chon'); }}>Chọn tệp khác</button>{!thu.nhieu && <button type="submit" className="nut chinh" disabled={!thayVat && (!chon.ten?.trim() || (chon.lop === LOP_MOI && !chon.tenLop?.trim()))}>{thayVat ? 'Thay mô hình' : 'Thêm vào cảnh'}</button>}</div>
+      </form>}
+      {buoc === 'xem' && !laMoHinh && <form onSubmit={gui}>
         <XemLai {...{ thu, chon, setChon, chung, thay, da, dsDuAn, doiDuAn, tep }} docLai={o => docThu(tep, chon, o)} />
         {loi && <p className="loi" role="alert">{loi}</p>}
         <div className="chan"><button type="button" className="nut" onClick={() => { setThu(null); setBuoc('chon'); }}>Chọn tệp khác</button><button type="submit" className="nut chinh" disabled={!thu?.tong || !!thu.he?.hong || (thu.loi.so > 0 && !chon.boLoi) || (!thay && !chon.ten?.trim())}>{thay ? 'Thay dữ liệu' : 'Thêm lớp'}</button></div>
@@ -67,15 +96,15 @@ export function ThemDuLieu({ thay, tepDau, chung, duAn, dsDuAn, dong, xong }) {
   );
 }
 
-function Tha({ chung, nhan, loi, dong }) {
+function Tha({ chung, nhan, loi, dong, chiMoHinh, chiDuLieu }) {
   const [tren, setTren] = useState(false);
   return <>
     <label className={`tha${tren ? ' tren' : ''}`} onDragOver={e => { e.preventDefault(); setTren(true); }} onDragLeave={() => setTren(false)} onDrop={e => { e.preventDefault(); e.stopPropagation(); setTren(false); nhan(e.dataTransfer.files[0]); }}>
-      <b>Thả tệp vào đây, hoặc bấm để chọn</b><span className="mo">GeoJSON, CSV có cột toạ độ, Shapefile nén .zip. Tối đa {vn(chung.tepMB)} MB.</span>
-      <input type="file" accept=".geojson,.json,.csv,.txt,.tsv,.zip" onChange={e => nhan(e.target.files[0])} />
+      <b>Thả tệp vào đây, hoặc bấm để chọn</b>{!chiMoHinh && <span className="mo">Bản đồ: GeoJSON, CSV có cột toạ độ, Shapefile nén .zip.</span>}{!chiDuLieu && <span className="mo">Mô hình 3D: GLB, OBJ, hoặc .zip gồm mô hình và ảnh.</span>}<span className="mo">Tối đa {vn(chung.tepMB)} MB.</span>
+      <input type="file" accept={[...(chiMoHinh ? [] : ['.geojson', '.json', '.csv', '.txt', '.tsv']), ...(chiDuLieu ? [] : ['.glb', '.gltf', '.obj']), '.zip'].join()} onChange={e => nhan(e.target.files[0])} />
     </label>
     {loi && <p className="loi" role="alert">{loi}</p>}
-    <p className="mo nho">Máy chủ tự nhận hệ toạ độ (kinh vĩ độ, VN-2000, UTM), tự dựng hình 3D và chọn cách hiển thị nhanh nhất. Bạn xem lại trước khi thêm.</p>
+    <p className="mo nho">{chiMoHinh ? 'Máy chủ dựng ba mức chi tiết: nhìn xa thì nhẹ, lại gần thì đủ nét.' : 'Máy chủ tự nhận hệ toạ độ (kinh vĩ độ, VN-2000, UTM), tự dựng hình 3D và chọn cách hiển thị nhanh nhất. Bạn xem lại trước khi thêm.'}</p>
     <div className="chan"><button type="button" className="nut" onClick={dong}>Đóng</button></div>
   </>;
 }
@@ -86,7 +115,7 @@ function XemLai({ thu, chon, setChon, chung, thay, da, dsDuAn, doiDuAn, docLai, 
   if (thu.thieuToaDo) return <ChonCot cot={thu.cotTep} docLai={docLai} />;
   const lo = thu.loi;
   return <>
-    <p>{thu.tong ? <>Tìm thấy <b>{tomTatHinh(thu.loaiHinh)}</b>, {thu.cot.length} cột, {dungLuong(tep.co)}.</> : 'Không có đối tượng nào dùng được.'}{thu.coCao && <span className="mo"> Tệp có cao độ, hiện chưa dùng tới.</span>}</p>
+    <p>{thu.tong ? <>Tìm thấy <b>{tomTatHinh(thu.loaiHinh)}</b>, {thu.cot.length} cột, {dungLuong(tep.co)}.</> : 'Không có đối tượng nào dùng được.'}{thu.cao && <> {vn(thu.cao.so)} đối tượng có cao độ, từ {vn(thu.cao.thap)} đến {vn(thu.cao.cao)} m.</>}</p>
     {!!thu.tong && <div className="xem-lai">
       <BanDo thu={thu} duAn={da === MOI ? null : da} goc={dsDuAn.find(d => d.ma === da)?.goc} mau={chon.mau} />
       <div>
@@ -104,11 +133,12 @@ function XemLai({ thu, chon, setChon, chung, thay, da, dsDuAn, doiDuAn, docLai, 
         {!thay && <O nhan="Dự án"><select value={da} onChange={e => doiDuAn(e.target.value)}>{dsDuAn.map(d => <option key={d.ma} value={d.ma}>{d.ten}</option>)}<option value={MOI}>Dự án mới…</option></select></O>}
         {!thay && da === MOI && <O nhan="Tên dự án"><input value={chon.tenDuAn} maxLength={120} required onChange={e => dat({ tenDuAn: e.target.value })} /></O>}
         <O nhan="Màu"><input type="color" value={chon.mau} onChange={e => dat({ mau: e.target.value })} /></O>
-        <CachVe cv={chon.cachVe} doi={cachVe => dat({ cachVe })} loai={loai} cot={thu.cot} />
         <O nhan="Cột mã" ghi={chon.cotKhoa ? 'Mỗi vật một mã, không trùng' : 'Không có mã thì lần thay tệp sau không khớp lại được từng vật'}><select value={chon.cotKhoa ?? ''} onChange={e => dat({ cotKhoa: e.target.value || null })}><option value="">Tự đánh số</option>{thu.cot.map(c => <option key={c.ten}>{c.ten}</option>)}</select></O>
         <O nhan="Cột tên"><select value={chon.cotTen ?? ''} onChange={e => dat({ cotTen: e.target.value || null })}><option value="">Không có</option>{thu.cot.map(c => <option key={c.ten}>{c.ten}</option>)}</select></O>
+        <CachVe cv={chon.cachVe} doi={cachVe => dat({ cachVe })} loai={loai} cot={thu.cot} coZ={thu.coCao} />
       </div>
       <details className="nang-cao"><summary>Các cột trong tệp</summary><div className="cuon"><table><thead><tr><th>Cột</th><th>Kiểu</th><th>Ví dụ</th><th className="so">Có giá trị</th></tr></thead><tbody>{thu.cot.map(c => <tr key={c.ten}><td>{c.ten}</td><td>{c.kieu === 'so' ? 'số' : 'chữ'}</td><td>{c.mau.join(', ')}</td><td className="so">{vn(c.co)}</td></tr>)}</tbody></table></div></details>
+      {!thay && <Cong checked={chon.ngam} onChange={e => dat({ ngam: e.target.checked })}>Lớp ngầm <span className="mo">(người xem thấy trong nhóm Mạng ngầm, ở chế độ nhìn dưới đất)</span></Cong>}
       {!thay && <Cong checked={chon.congBo} onChange={e => dat({ congBo: e.target.checked })}>Công bố ngay khi xử lý xong</Cong>}
     </>}
   </>;

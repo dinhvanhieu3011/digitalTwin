@@ -232,23 +232,26 @@ export function moTep(tep, chon = {}) {
   if (d.length > 4 && d.readUInt32LE(0) === 0x04034b50) return moShp(tep, chon.trong);
   if (d.length > 4 && d.readUInt32BE(0) === 9994) throw new Error('hãy nén cả bộ Shapefile (.shp, .dbf, .prj, .shx) vào một tệp .zip rồi tải lên');
   if (chu.startsWith('{') || chu.startsWith('[')) return moGeojson(tep);
-  if (chu.startsWith('<') || chu.startsWith('SQLite') || chu.startsWith('%PDF') || (d.includes(0) && !(d[0] === 0xff && d[1] === 0xfe))) throw new Error('chưa đọc được loại tệp này; hiện nhận GeoJSON, CSV và Shapefile nén .zip');
+  if (chu.startsWith('<') || chu.startsWith('SQLite') || chu.startsWith('%PDF') || (d.includes(0) && !(d[0] === 0xff && d[1] === 0xfe))) throw new Error('chưa đọc được loại tệp này; hiện nhận GeoJSON, CSV, Shapefile nén .zip, và mô hình GLB, OBJ');
   return moCsv(tep, chon);
 }
 
 // ---------------- kiểm từng đối tượng, đọc thử ----------------
-/** Kiểm hình và bỏ cao độ: toạ độ phải là số, đủ đỉnh. → { type, coordinates } hai chiều. Sai → Error. */
-export function hinhGon(g, doi = null) {
+/** Z dùng được: Shapefile ghi "không có số" bằng một số cực nhỏ. */
+const soZ = v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e5;
+/** Kiểm hình: toạ độ phải là số, đủ đỉnh. → { type, coordinates } hai chiều; `z`: giữ cả cao độ ở đỉnh nào có số. Sai → Error. */
+export function hinhGon(g, doi = null, { z = false } = {}) {
   const sau = { Point: 0, MultiPoint: 1, LineString: 1, MultiLineString: 2, Polygon: 2, MultiPolygon: 3 }[g?.type];
   if (sau === undefined) throw new Error(g ? `chưa vẽ được loại hình ${g.type}` : 'không có hình');
   let it = 0;
   const di = (c, s) => {
     if (s > 0) { if (!Array.isArray(c) || !c.length) throw new Error('hình rỗng'); const r = c.map(x => di(x, s - 1)); if (s === 1 && sau !== 0) it = it ? Math.min(it, r.length) : r.length; return r; }
     if (!Array.isArray(c) || typeof c[0] !== 'number' || typeof c[1] !== 'number' || !Number.isFinite(c[0]) || !Number.isFinite(c[1])) throw new Error('toạ độ không phải là số');
-    if (!doi) return [c[0], c[1]];
+    const cao = z && soZ(c[2]) ? [Math.round(c[2] * 1000) / 1000] : [];
+    if (!doi) return [c[0], c[1], ...cao];
     const [a, b] = doi(c[0], c[1]);
     if (!(Math.abs(a) <= 180 && Math.abs(b) <= 90)) throw new Error('toạ độ nằm ngoài Trái đất');
-    return [Math.round(a * 1e8) / 1e8, Math.round(b * 1e8) / 1e8];
+    return [Math.round(a * 1e8) / 1e8, Math.round(b * 1e8) / 1e8, ...cao];
   };
   const coordinates = di(g.coordinates, sau), loai = loaiHinh(g.type);
   if (loai === 'duong' && it < 2) throw new Error('đường phải có ít nhất hai điểm');
@@ -256,6 +259,7 @@ export function hinhGon(g, doi = null) {
   return { type: g.type, coordinates };
 }
 const dinhDau = c => { while (Array.isArray(c[0])) c = c[0]; return c; };
+const cacZ = c => (Array.isArray(c[0]) ? c.flatMap(cacZ) : soZ(c[2]) ? [c[2]] : []);
 /** Giá trị thuộc tính → số | chữ | null theo kiểu cột. */
 export function giaTri(v, kieu, phay) {
   if (v == null || v === '') return null;
@@ -263,14 +267,32 @@ export function giaTri(v, kieu, phay) {
   return typeof v === 'object' ? JSON.stringify(v) : String(v);
 }
 
-const tu = t => khongDau(t.replace(/([a-zà-ỹ0-9])([A-ZÀ-Ỹ])/gu, '$1 $2')).split(/[^a-z0-9]+/).filter(Boolean);
+/** 'Cao độ đáy', 'caoDoDay', 'cao_do_day' → ['cao', 'do', 'day']. */
+export const tu = t => khongDau(t.normalize('NFC').replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1 $2')).split(/[^a-z0-9]+/).filter(Boolean);
 const LA_MA = t => ['ma', 'khoa', 'id', 'code', 'fid', 'gid', 'uuid', 'guid', 'objectid', 'globalid', 'stt'].findIndex(k => t[0] === k || (k !== 'ma' && k !== 'stt' && t.includes(k)));
+/**
+ * Độ cao nên lấy từ đâu, đoán theo tên cột và loại hình (spec mục 19.2) → { doCao: cách vẽ | null, gieng: { cotDay | cotCao } | null, ngam: nên là lớp ngầm }.
+ * Ống: hai cột cao độ đầu, cuối > Z trong tệp > một cột cao độ > độ sâu chôn. Điểm: có cao độ đáy hoặc độ sâu thì vẽ như hố ga.
+ */
+function goiYCao(cot, loai, coCao) {
+  const C = cot.filter(c => c.kieu === 'so').map(c => ({ ten: c.ten, t: tu(c.ten) })), co = (...k) => t => k.some(x => t.includes(x));
+  const caoDo = t => (t.includes('cao') && t.includes('do')) || co('z', 'caodo', 'elev', 'elevation', 'invert', 'codo')(t), dau = co('dau', 'start', 'us', 'upstream', '1'), cuoi = co('cuoi', 'end', 'ds', 'downstream', '2'), day = co('day', 'invert', 'bottom'), nap = co('nap', 'mieng', 'mat', 'dinh', 'top', 'rim'), sau = t => (t.includes('sau') && co('do', 'chieu', 'chon')(t)) || t.includes('depth');
+  const tim = f => C.find(c => f(c.t))?.ten, doi = t => (day(t) ? 'day' : co('dinh', 'top', 'crown')(t) ? 'dinh' : 'tim'), moc = o => ({ kieu: 'moc', nguon: 'cot', ...o, so: 0 }), z = coCao ? { kieu: 'moc', nguon: 'z', so: 0, doi: 'tim' } : null, cotSau = tim(sau);
+  if (loai.duong) {
+    const a = C.find(c => caoDo(c.t) && dau(c.t)), b = C.find(c => caoDo(c.t) && cuoi(c.t)), m = C.find(c => caoDo(c.t));
+    if (a && b) return { doCao: { ...moc({ cot: a.ten, cotCuoi: b.ten }), doi: doi(a.t) }, gieng: null, ngam: true };
+    return { doCao: z ?? (m ? { ...moc({ cot: m.ten }), doi: doi(m.t) } : cotSau ? { kieu: 'cach-dat', nguon: 'cot', cot: cotSau, nguoc: true, so: 1, doi: 'dinh' } : null), gieng: null, ngam: !!(m || cotSau) };
+  }
+  const cotDay = loai.diem ? tim(t => caoDo(t) && day(t)) : null, tren = tim(t => caoDo(t) && nap(t) && !day(t)) ?? tim(t => caoDo(t) && !day(t) && !cuoi(t));
+  const gieng = cotDay ? { cotDay } : loai.diem && cotSau ? { cotCao: cotSau } : null;
+  return { doCao: tren ? { ...moc({ cot: tren }), doi: 'tim' } : z, gieng, ngam: !!gieng };
+}
 /** Cột nên dùng làm mã, tên, chiều cao, đường kính, đoán theo tên cột. */
-function goiY(cot, donNhat) {
+function goiY(cot, donNhat, loai, coCao) {
   const theo = f => cot.map(c => [c, f(tu(c.ten), c)]).filter(([, d]) => d >= 0).sort((a, b) => a[1] - b[1])[0]?.[0].ten ?? null, so = c => c.kieu === 'so' && c.lon > 0;
   const tang = theo((t, c) => (so(c) && c.lon <= 200 && t.some(k => ['tang', 'floor', 'floors', 'levels', 'storeys'].includes(k)) ? 0 : -1)), cao = theo((t, c) => (so(c) && c.lon <= 1000 && (t.includes('height') || (t.includes('cao') && !t.includes('do'))) ? 0 : -1));
   return { khoa: cot.filter(c => donNhat.has(c.ten)).sort((a, b) => LA_MA(tu(a.ten)) - LA_MA(tu(b.ten)))[0]?.ten ?? null, ten: theo(t => ['ten', 'name', 'title', 'nhan', 'label'].indexOf(t[0])),
-    cao: cao && cao !== tang ? { cot: cao, heSo: 1 } : tang ? { cot: tang, heSo: 3.3 } : null, duongKinh: theo((t, c) => (so(c) && c.lon >= 10 && c.lon <= 10000 ? [t.includes('dn'), t.includes('kinh') && t.includes('duong'), t.includes('diameter')].indexOf(true) : -1)) };
+    cao: cao && cao !== tang ? { cot: cao, heSo: 1 } : tang ? { cot: tang, heSo: 3.3 } : null, duongKinh: theo((t, c) => (so(c) && c.lon >= 10 && c.lon <= 10000 ? [t.includes('dn'), t.includes('kinh') && t.includes('duong'), t.includes('diameter')].indexOf(true) : -1)), ...goiYCao(cot, loai, coCao) };
 }
 
 /**
@@ -282,12 +304,14 @@ export function docThu(tep, { tam = null, he = null, daoTruc = null, ...chon } =
   if (N.nhieu) return { kieu: N.kieu, nhieu: N.nhieu };
   if (N.kieu === 'csv' && !N.toaDo) return { kieu: 'csv', thieuToaDo: true, cotTep: N.cotTep };
   const loi = { so: 0, ds: [] }, loai = { diem: 0, duong: 0, vung: 0 }, C = new Map(), ungVien = new Map(), baoLoi = (so, l) => { loi.so++; if (loi.ds.length < 50) loi.ds.push({ so, loi: l }); };
-  let P = new Float64Array(2048), n = 0, coCao = false;
+  let P = new Float64Array(2048), n = 0;
+  const cao = { so: 0, thap: Infinity, cao: -Infinity };
   for (const d of N.doc()) {
     if (d.loi) { baoLoi(d.so, d.loi); continue; }
     let p;
     try { p = dinhDau(hinhGon(d.geometry).coordinates); if (JSON.stringify(d.tt).length > TOI_DA_TT) throw new Error('thuộc tính dài quá 64 KB'); } catch (e) { baoLoi(d.so, e.message); continue; }
-    if (dinhDau(d.geometry.coordinates)[2]) coCao = true;
+    const Z = cacZ(d.geometry.coordinates);
+    if (Z.some(v => v)) { cao.so++; for (const v of Z) { if (v < cao.thap) cao.thap = v; if (v > cao.cao) cao.cao = v; } }
     loai[loaiHinh(d.geometry.type)]++;
     if (2 * n + 2 > P.length) { const Q = new Float64Array(P.length * 2); Q.set(P); P = Q; }
     P[2 * n] = p[0]; P[2 * n + 1] = p[1]; n++;
@@ -304,7 +328,7 @@ export function docThu(tep, { tam = null, he = null, daoTruc = null, ...chon } =
   }
   const tho = [...C.keys()], ten = tenCot(tho), donNhat = new Set([...ungVien].filter(([k, s]) => s.size === n).map(([k]) => ten[tho.indexOf(k)]));
   const cot = tho.map((k, i) => { const c = C.get(k); return { ten: ten[i], ...(ten[i] !== k ? { goc: k } : {}), kieu: c.so ? 'so' : 'chu', co: c.co, mau: c.mau, ...(c.so ? { lon: c.lon, nho: c.nho } : {}) }; });
-  const chung = { kieu: N.kieu, tong: n, loi, donVi: N.donVi, loaiHinh: loai, cot, goiY: goiY(cot, donNhat), coCao, ...(N.toaDo ? { toaDo: N.toaDo, cotTep: N.cotTep } : {}), ...(N.trong ? { trong: N.trong } : {}) };
+  const chung = { kieu: N.kieu, tong: n, loi, donVi: N.donVi, loaiHinh: loai, cot, goiY: goiY(cot, donNhat, loai, cao.so > 0), coCao: cao.so > 0, cao: cao.so ? cao : null, ...(N.toaDo ? { toaDo: N.toaDo, cotTep: N.cotTep } : {}), ...(N.trong ? { trong: N.trong } : {}) };
   if (!n) return { ...chung, he: null, hop: null, mau: [], xa: null };
   // hệ toạ độ: người dùng chọn > tệp tự khai > đoán theo chỗ dữ liệu rơi xuống
   const mau = Array.from({ length: Math.min(n, 400) }, (_, i) => { const k = Math.floor(i * n / Math.min(n, 400)); return [P[2 * k], P[2 * k + 1]]; }), doan = tuNhan(mau, tam);

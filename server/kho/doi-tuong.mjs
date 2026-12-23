@@ -1,5 +1,6 @@
 // Sửa một đối tượng: kiểm giá trị theo khai báo cột của lớp, tính lại hình, hàng thuộc tính trong ô và phần hiển thị. Thuần, không ghi gì.
 import { doHinh, khoi, luoi, ong, tamGiac } from './hinh.mjs';
+import { cotCuaCachVe, veHinh } from './ve-hinh.mjs';
 
 const json = b => JSON.parse(Buffer.from(b).toString('utf8'));
 
@@ -9,7 +10,8 @@ export function phanCua(lop, tt) {
   return i < 0 ? lop.phan.length - 1 : i;
 }
 
-function kiemGiaTri(lop, ten, v) {
+/** Giá trị người dùng gõ cho cột `ten` → [cột, giá trị đúng kiểu | null]. */
+export function kiemGiaTri(lop, ten, v) {
   const c = lop.cot.find(x => x.ten === ten);
   if (!c) throw new Error(`lớp ${lop.ma} không có cột "${ten}" (có: ${lop.cot.map(x => x.ten).join(', ')})`);
   if (c.chiDoc) throw new Error(`cột "${ten}" không sửa được`);
@@ -20,11 +22,12 @@ function kiemGiaTri(lop, ten, v) {
 }
 
 /**
- * `d`: đối tượng đọc từ kho. `doi`: { thuocTinh: { cột: giá trị | null }, dich: [x Đông, y Bắc, cao] m }. `toLL`: toạ độ kho → kinh, vĩ độ.
+ * `d`: đối tượng đọc từ kho. `doi`: { thuocTinh: { cột: giá trị | null }, dich: [x Đông, y Bắc, cao] m }. `he`: hệ toạ độ của dự án (moDuAn().he). Lớp từ tệp (có `cachVe`)
+ * vẽ lại từ hình gốc, nên vật nằm trên mặt đất dời sang chỗ cao thấp khác vẫn nằm trên mặt đất.
  * → { moi: đối tượng đủ cột, doiHinh: hình hoặc vị trí có đổi, nhac: [lời nhắc] }
  */
-export function apSua(lop, d, { thuocTinh = {}, dich = null }, { toLL }) {
-  const moi = { ...d }, nhac = [];
+export function apSua(lop, d, { thuocTinh = {}, dich = null }, he) {
+  const moi = { ...d }, nhac = [], { toLL } = he, tuGoc = lop.cachVe && d.hinh ? cotCuaCachVe(lop.cachVe) : null; // cột nào làm đổi hình khi vẽ lại từ hình gốc
   let doiHinh = false;
   if (Object.keys(thuocTinh).length) {
     if (!d.tt) throw new Error(`${d.khoa} là phụ kiện, không có hồ sơ: chỉ dời hoặc xoá được`);
@@ -34,6 +37,7 @@ export function apSua(lop, d, { thuocTinh = {}, dich = null }, { toLL }) {
       const [c, v] = kiemGiaTri(lop, ten, tho);
       if (v === null) delete moi.tt[ten]; else moi.tt[ten] = v;
       if (c.hang && moi.hang) moi.hang[c.hang] = v;
+      if (tuGoc) { if (tuGoc.has(ten) && (v ?? null) !== (d.tt[ten] ?? null)) doiHinh = true; continue; }
       if (!(c.duongKinh || c.chieuCao) || v === null || v === d.tt[ten]) continue;
       if (d.kieu !== (c.duongKinh ? 'ong' : 'khoi')) { nhac.push(`${d.khoa}: chỉ có hình sẵn, đổi ${ten} không làm đổi hình`); continue; }
       const h = json(moi.dang), r = v / 2000;
@@ -56,13 +60,13 @@ export function apSua(lop, d, { thuocTinh = {}, dich = null }, { toLL }) {
     if (d.truc) moi.truc = d.truc.map(t => t.map(diem));
     if (lop.cotCaoDay && moi.hang?.[lop.cotCaoDay] > -9999) moi.hang = { ...moi.hang, [lop.cotCaoDay]: moi.hang[lop.cotCaoDay] + c };
     if (d.hinh) {
-      const [o, p] = [toLL(0, 0), toLL(a, b)], dl = p[0] - o[0], dv = p[1] - o[1], di = q => (typeof q[0] === 'number' ? [Math.round((q[0] + dl) * 1e7) / 1e7, Math.round((q[1] + dv) * 1e7) / 1e7] : q.map(di));
-      moi.hinh = { ...d.hinh, coordinates: di(d.hinh.coordinates) };
+      const [o, p] = [toLL(0, 0), toLL(a, b)], dl = p[0] - o[0], dv = p[1] - o[1], di = q => (typeof q[0] === 'number' ? [Math.round((q[0] + dl) * 1e8) / 1e8, Math.round((q[1] + dv) * 1e8) / 1e8, ...q.slice(2)] : q.map(di));
+      moi.hinh = { ...d.hinh, coordinates: di(d.hinh.coordinates) }; // Z trong hình gốc giữ nguyên: phần nâng lên nằm ở `dich`
     }
     moi.dich = (d.dich ?? [0, 0, 0]).map((v, i) => Math.round((v + dich[i]) * 1000) / 1000);
     doiHinh = true;
   }
-  if (doiHinh) Object.assign(moi, doHinh(moi));
+  if (doiHinh) Object.assign(moi, tuGoc ? veHinh(moi.hinh, moi.tt ?? {}, lop.cachVe, he, moi.dich?.[2] ?? 0) : doHinh(moi));
   if (d.phan >= 0 && moi.tt) moi.phan = phanCua(lop, moi.tt);
   return { moi, doiHinh, nhac };
 }

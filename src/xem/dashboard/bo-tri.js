@@ -36,7 +36,6 @@ export const BO_TRI = Object.freeze({
       trai: { left: 16, top: 156, width: 352 },
       lop: { left: 16, bottom: 16, width: 352, maxHeight: 296 },
       phai: PHAI_2520,
-      duoi: { gian: true, left: 384, bottom: 16, width: 1676, height: 128 },
       duoiMatCat: { gian: true, left: 384, bottom: 16, width: 1676, height: 280 },
     },
     k1920: {
@@ -44,7 +43,6 @@ export const BO_TRI = Object.freeze({
       trai: { left: 16, top: 156, width: 300, maxHeight: 600 }, // 156–756
       lop: { left: 16, bottom: 16, width: 300, maxHeight: 292 }, // 772–1064
       phai: PHAI_1920,
-      duoi: { gian: true, left: 332, bottom: 16, width: 1176, height: 112 },
       duoiMatCat: { gian: true, left: 332, bottom: 16, width: 1176, height: 240 },
     },
     k1440: {
@@ -52,7 +50,6 @@ export const BO_TRI = Object.freeze({
       trai: { left: 16, top: 152, width: 280, maxHeight: 476 }, // 152–628
       lop: { left: 16, bottom: 16, width: 280, maxHeight: 240 }, // 644–884
       phai: PHAI_1440,
-      duoi: { gian: true, left: 312, bottom: 16, width: 756, height: 112 },
       duoiMatCat: { gian: true, left: 312, bottom: 16, width: 756, height: 220 },
     },
     k1180: BANG_NGANG,
@@ -64,7 +61,7 @@ export const BO_TRI = Object.freeze({
       trai: { left: 16, top: 156, width: 352, bottom: 16 },
       lopNgam: { left: 384, top: 156, width: 300 },
       phai: PHAI_2520,
-      duoi: { gian: true, left: 384, bottom: 16, width: 1676, height: 168 },
+      duoi: { gian: true, left: 384, bottom: 16, width: 1676, height: 120 },
       duoiMatCat: { gian: true, left: 384, bottom: 16, width: 1676, height: 280 },
     },
     k1920: {
@@ -72,7 +69,7 @@ export const BO_TRI = Object.freeze({
       trai: { left: 16, top: 156, width: 300, bottom: 16 },
       lopNgam: { left: 332, top: 156, width: 280, maxHeight: 400 },
       phai: PHAI_1920,
-      duoi: { gian: true, left: 332, bottom: 16, width: 1176, height: 150 },
+      duoi: { gian: true, left: 332, bottom: 16, width: 1176, height: 112 },
       duoiMatCat: { gian: true, left: 332, bottom: 16, width: 1176, height: 240 },
     },
     k1440: {
@@ -80,7 +77,7 @@ export const BO_TRI = Object.freeze({
       trai: { left: 16, top: 152, width: 280, bottom: 16 },
       lopNgam: { left: 312, top: 152, width: 260, maxHeight: 380 },
       phai: PHAI_1440,
-      duoi: { gian: true, left: 312, bottom: 16, width: 756, height: 150 },
+      duoi: { gian: true, left: 312, bottom: 16, width: 756, height: 112 },
       duoiMatCat: { gian: true, left: 312, bottom: 16, width: 756, height: 220 },
     },
     k1180: BANG_NGANG,
@@ -91,19 +88,16 @@ export const BO_TRI = Object.freeze({
       kpi: KPI_2520,
       trai: { left: 16, top: 156, width: 352, bottom: 16 },
       phai: PHAI_2520,
-      duoi: { gian: true, left: 384, bottom: 16, width: 1676, height: 178 },
     },
     k1920: {
       kpi: KPI_1920,
       trai: { left: 16, top: 156, width: 300, bottom: 16 },
       phai: PHAI_1920,
-      duoi: { gian: true, left: 332, bottom: 16, width: 1176, height: 156 },
     },
     k1440: {
       kpi: KPI_1440,
       trai: { left: 16, top: 152, width: 280, bottom: 16 },
       phai: PHAI_1440,
-      duoi: { gian: true, left: 312, bottom: 16, width: 756, height: 156 },
     },
     k1180: BANG_NGANG,
     k820: BANG_DOC,

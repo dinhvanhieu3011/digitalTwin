@@ -117,8 +117,8 @@ function TrinhDien({ tt, lenh }) {
         {tt.bayDocKenh ? 'Dừng bay' : 'Bay dọc kênh'}
       </button>}
       <nav aria-label="Góc nhìn">
-        {[['toan-canh', 'Toàn cảnh'], ['truc', 'Trục chính'], ['xuong', 'Nhà xưởng'], ['kenh', 'Ven kênh'],
-          ['ke', 'Bờ kè'], ['nut', 'Nút giao'], ['nuoc', 'Xử lý nước']].map(([k, ten]) =>
+        {[['toan-canh', 'Toàn cảnh'], ['truc', 'Trục chính'], ['xuong', 'Nhà xưởng'],
+          ['kenh', 'Ven kênh'], ['nuoc', 'Xử lý nước']].map(([k, ten]) =>
           <button key={k} aria-pressed={tt.trinhDien === k} onClick={() => lenh.trinhDien(k)}>{ten}</button>)}
         <button className="db-show__sun" title="Chuyển giữa buổi sáng, chiều và đêm" aria-label={`Đổi ánh sáng, hiện tại ${gioChu(tt.gio)}`}
           onClick={() => lenh.datGio(tt.gio < 12 ? 16.5 : tt.gio < 18 ? 19 : 8.5)}>
@@ -197,7 +197,6 @@ export default function App({ cauNoi }) {
       <CheDoNhin cheDoNhin={tt.cheDoNhin} haTang={tt.haTang} onChon={(ma) => cauNoi.lenh.datCheDoNhin(ma)} />
       {/* thẻ nổi chỉ ở kiểu rộng: bảng ngang đặt thẻ trong ngăn kéo phải, bảng dọc trong tab "Thông tin" của tấm thẻ */}
       {tt.phanHe !== 'tai-san' && K.kieu === 'rong' ? <TheTaiSan cauNoi={cauNoi} doiTuongChon={tt.doiTuongChon} cheDoNhin={tt.cheDoNhin} kieu="noi" /> : null}
-      <div className="db-minh-hoa">Dữ liệu minh hoạ</div>
       {tt.bimMo ? <Suspense fallback={null}><KhungBim key={tt.bimMo.k} cauNoi={cauNoi} k={tt.bimMo.k} /></Suspense> : null}
     </div>
     </>

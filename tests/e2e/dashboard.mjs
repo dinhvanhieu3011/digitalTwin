@@ -13,12 +13,11 @@ import { createServer } from '../../server/index.mjs';
 import { build } from '../../build.mjs';
 import { BO_MON } from '../../src/xem/che-do-nhin.js';
 import { tuyenGan, locTheoQuyHoach } from '../../src/xem/mat-cat.js';
-import { thongKeTaiSan, dsSapHan } from '../../src/xem/dashboard/tai-san.js';
+import { thongKeTaiSan } from '../../src/xem/dashboard/tai-san.js';
 import { fmtSo } from '../../src/xem/dashboard/logic.js';
 import { pointInRing } from '../../src/geo.js';
 import { ktHienThi } from '../../src/xem/bim/bim-logic.js';
 import { doSau, nhanSau } from '../../src/xem/tai-san.js';
-import { ngayVietNam } from '../../server/tiles/tai-san.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const OUT = path.join(ROOT, 'tests/out');
@@ -35,7 +34,9 @@ const CO_KHUNG = [
   { w: 1532, h: 742, k: 'k1180', cham: true, gian: true },
 ];
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
-const CAM = ['undefined', 'NaN', 'Phú An Tây', '[object Object]'];
+const CAM = ['undefined', 'NaN', 'Phú An Tây', '[object Object]', 'minh hoạ', 'minh họa'];
+// Thứ từng là số bịa hoặc công trình mẫu: không được quay lại trang.
+const BIA = ['Tỷ lệ lấp đầy', 'Doanh thu', 'Phụ tải điện', 'USD/m²', 'Đã cho thuê', 'Nghi rò rỉ', 'Sân bóng', 'Lịch bảo trì', 'COD'];
 
 if (!existsSync(path.join(DATA, 'tiles/songkhoai/hien-hanh.json'))) { console.log('Bỏ qua: chưa có tile data/tiles/songkhoai'); process.exit(0); }
 mkdirSync(OUT, { recursive: true });
@@ -102,7 +103,7 @@ try {
   check(await page.evaluate(() => window.xem.error) === null, 'trang sẵn sàng, không lỗi');
   console.log(`  · G. tới xem.ready: ${page.msSanSang} ms${page.msSanSang > 10_000 ? '  (CẢNH BÁO: > 10 s; SwiftShader chậm hơn máy thật)' : ''}`);
   await idle(page);
-  await page.waitForSelector('.db-tl canvas', { timeout: 60_000 });
+  await page.waitForSelector('.db-ng', { timeout: 60_000 });
   await settle(page);
   const a = await page.evaluate(() => ({
     title: document.title,
@@ -124,7 +125,8 @@ try {
   check(/Inter Variable/.test(a.font) && a.fontNap, 'font Inter gói kèm đã nạp');
   const chuA = await chu(page);
   for (const c of CAM) check(!chuA.includes(c), `chữ trên trang không chứa "${c}"`);
-  check(chuA.includes('Dữ liệu minh hoạ'), 'có nhãn "Dữ liệu minh hoạ"');
+  for (const c of BIA) check(!chuA.includes(c), `Tổng quan: không còn "${c}"`);
+  check(['Nguồn số liệu', 'Chưa có dữ liệu', 'Hạ tầng theo thiết kế', '619,2', '330,2', 'theo amatavn.com'].every(c => chuA.includes(c)), 'Tổng quan: số quy hoạch, thiết kế và bảng nguồn số liệu');
   await page.screenshot({ path: path.join(OUT, 'dashboard-tong-quan.png'), timeout: 240_000 });
   await page.close();
 
@@ -148,7 +150,8 @@ try {
   await settle(page);
   const chuB = await chu(page);
   for (const c of CAM) check(!chuB.includes(c), `Đất đai: không chứa "${c}"`);
-  check(/Đã cho thuê/.test(chuB) && /\d+,\d+\s*ha/.test(chuB), 'bảng Quỹ đất có số');
+  for (const c of BIA) check(!chuB.includes(c), `Đất đai: không còn "${c}"`);
+  check(/Công nghiệp, kho bãi/.test(chuB) && /\d+,\d+\s*ha/.test(chuB) && /Lô chưa xây/.test(chuB), 'bảng Quỹ đất theo loại đất, danh sách lô chưa xây');
   const ma = await page.evaluate(() => document.querySelector('.db-lt').dataset.ma);
   // lô của thẻ đã nạp (SwiftShader: lớp `lo` nạp chậm sau khi idle; bấm sớm thì đúng thiết kế là toast "chưa nạp xong", không bay)
   await page.waitForFunction(m => !!window.xem.lo3d.tamLo(m), ma, { timeout: 240_000 });
@@ -161,22 +164,22 @@ try {
   await settle(page);
   check((await chu(page)).includes(`Lô ${ma}`), `bảng Thông tin lô hiện "Lô ${ma}"`);
   check(new URL(page.url()).searchParams.get('phan-he') === 'dat-dai', 'địa chỉ giữ ?phan-he=dat-dai');
-  // thẻ lô: lô được lấp có nhóm "Hiện trạng" (theo hien-trang-lo.json); lô không được lấp không có
+  // thẻ lô: lô chưa xây nêu mặt bằng (theo hien-trang-lo.json); lô có công trình thì ghi đã có
   if (maLap) {
-    const nhan = { 'da-san-lap': 'đã san lấp', 'chua-gpmb': 'chưa giải phóng mặt bằng' }[bangHt[maLap]];
+    const nhan = { 'da-san-lap': 'Đã san lấp', 'chua-gpmb': 'Chưa giải phóng mặt bằng' }[bangHt[maLap]];
     await page.evaluate(m => window.xem.cauNoi.lenh.chonLo(m), maLap);
     await page.waitForFunction(m => window.xem.cauNoi.get().loChon?.ma === m, maLap, { timeout: 30_000 });
     await settle(page);
     const chuLap = await page.evaluate(() => document.querySelector('.db-li')?.textContent ?? ''); // textContent: không bị text-transform của CSS
-    check(chuLap.includes(`Lô ${maLap}`) && chuLap.includes('Hiện trạng') && chuLap.includes(nhan), `thẻ lô lấp ${maLap}: nhóm "Hiện trạng" + "${nhan}"`);
-    const khac = await page.evaluate(b => ['CN-S-01', 'CN-M-01', 'HT-01'].find(m => !(m in b) && window.xem.lo3d.tim(m)) ?? null, bangHt);
-    check(!!khac, 'có lô không được lấp để so (CN-S-01 / CN-M-01 / HT-01)');
+    check(chuLap.includes(`Lô ${maLap}`) && chuLap.includes('Chưa xây') && chuLap.includes(nhan), `thẻ lô chưa xây ${maLap}: "Chưa xây" + "${nhan}"`);
+    const khac = await page.evaluate(b => ['CN-S-01', 'CN-XL-06', 'HT-01'].find(m => !(m in b) && window.xem.lo3d.tim(m)) ?? null, bangHt);
+    check(!!khac, 'có lô đã xây để so (CN-S-01 / CN-XL-06 / HT-01)');
     if (khac) {
       await page.evaluate(m => window.xem.cauNoi.lenh.chonLo(m), khac);
       await page.waitForFunction(m => window.xem.cauNoi.get().loChon?.ma === m, khac, { timeout: 30_000 });
       await settle(page);
       const chuKhac = await page.evaluate(() => document.querySelector('.db-li')?.textContent ?? '');
-      check(chuKhac.includes(`Lô ${khac}`) && !chuKhac.includes('Hiện trạng') && !chuKhac.includes('chưa giải phóng mặt bằng'), `thẻ lô ${khac} (không lấp): không có nhóm "Hiện trạng"`);
+      check(chuKhac.includes(`Lô ${khac}`) && chuKhac.includes('Đã có') && !chuKhac.includes('Mặt bằng'), `thẻ lô ${khac}: công trình "Đã có"`);
     }
     // trả lô đang chọn về lô của thẻ (phần E kiểm lô chọn còn nguyên sau khi đổi cỡ cửa sổ)
     await page.evaluate(m => window.xem.cauNoi.lenh.chonLo(m), ma);
@@ -500,7 +503,7 @@ try {
     const hc = tuyenMc.canh.flatMap(id => [canhMc.get(id).a, canhMc.get(id).b].map(i => chieuAb(nutMc.get(i)))), nhip = Math.max(...hc) - Math.min(...hc);
     console.log(`  · tuyến ${mc.boMon}: ${tuyenMc.canh.length} cạnh, nhịp hình chiếu ${nhip.toFixed(1)} m, |ab| ${dAb.toFixed(1)} m, s cuối ${sLy[sLy.length - 1].toFixed(1)} m`);
     check(tuyenMc.canh.length * 2 === sLy.length && sLy[sLy.length - 1] <= 1.2 * nhip, `một tuyến: s cuối ${sLy[sLy.length - 1].toFixed(1)} ≤ 1,2 × nhịp hình chiếu (${(1.2 * nhip).toFixed(1)}), ${tuyenMc.canh.length} cạnh`);
-    const td = await page.evaluate(() => ({ td: document.querySelector('.db-td .db-panel__td')?.textContent, canvas: !!document.querySelector('.db-td canvas'), thay: !document.querySelector('.db-tl, .db-lg'), chu: document.querySelector('.db-td__chu')?.textContent ?? null, vet: [...window.__td] }));
+    const td = await page.evaluate(() => ({ td: document.querySelector('.db-td .db-panel__td')?.textContent, canvas: !!document.querySelector('.db-td canvas'), thay: !document.querySelector('.db-lg'), chu: document.querySelector('.db-td__chu')?.textContent ?? null, vet: [...window.__td] }));
     check(td.canvas && td.thay, 'bảng trắc dọc có canvas và thay bảng dưới cũ');
     check(/Trắc dọc/.test(td.td) && td.td.includes(NHAN[mc.boMon]) && /dài/.test(td.td), `tiêu đề "${td.td}" (tên bộ môn ${NHAN[mc.boMon]}, "dài")`);
     const bat = td.vet.some(v => /Đang tính trắc dọc…/.test(v));
@@ -620,7 +623,8 @@ try {
     await page.close();
     page = await moTrang(`${base}/`, { viewport: VIEW_NGAM, dsf: 2 });
     const pr = await page.evaluate(() => ({ dpr: window.devicePixelRatio, pr: window.xem.stage.renderer.getPixelRatio() }));
-    check(pr.dpr === 2 && pr.pr <= 1.5, `deviceScaleFactor 2 → getPixelRatio() = ${pr.pr} (≤ 1,5)`);
+    check(Math.abs(pr.dpr - 2) < 1e-3 && pr.pr <= 1.5, // Chrome bản mới báo 1,99999996
+      `deviceScaleFactor 2 → getPixelRatio() = ${pr.pr} (≤ 1,5)`);
     await page.close();
   }
 
@@ -630,8 +634,8 @@ try {
   else {
     console.log('== O. Nhãn ==');
     const dsNhan = nhanJson.nhan;
-    const loNhan = dsNhan.find(n => n.loai === 'lo'), tba = dsNhan.find(n => n.ten === 'Trạm biến áp 110 kV số 1');
-    check(!!loNhan && !!tba, `nhan.json: ${dsNhan.length} nhãn, có lô CN và "Trạm biến áp 110 kV số 1" (${tba?.ma})`);
+    const loNhan = dsNhan.find(n => n.loai === 'lo'), tba = dsNhan.find(n => n.ma === 'HT-02' && n.loai === 'cong-trinh');
+    check(!!loNhan && !!tba && !dsNhan.some(n => /Sân bóng|số 1$/.test(n.ten)), `nhan.json: ${dsNhan.length} nhãn, có lô CN và "${tba?.ten}", không còn nhãn công trình mẫu`);
     page = await moTrang(`${base}/`, { viewport: WIDE });
     const dang = () => page.evaluate(() => [...document.querySelectorAll('.xm-nhan:not(.is-an)')].map(e => ({ loai: e.dataset.loai, ma: e.dataset.ma ?? null, ten: e.textContent })));
     const choDs = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 120_000, polling: 300 });
@@ -640,7 +644,7 @@ try {
     await page.evaluate(() => window.xem.home()); await settle(page, 8);
     await choDs(() => window.xem.nhan.ds() > 0);
     let d = await dang();
-    check(d.length >= 10, `toàn cảnh: ${d.length} nhãn hiện (≥ 10)`);
+    check(d.length >= 5, `toàn cảnh: ${d.length} nhãn hiện (≥ 5: 5 công trình thật + trục, cổng)`);
     check(!d.some(x => x.loai === 'lo'), 'toàn cảnh: không có nhãn lô');
     check(d.some(x => x.ten === 'Cổng chính') && d.some(x => x.ten === 'Trục chính'), 'toàn cảnh: có "Cổng chính" và "Trục chính"');
     const hop = await page.evaluate(() => {
@@ -730,8 +734,8 @@ try {
     await page.waitForFunction(m => !!window.xem.lo3d.tamLo(m), tba.ma, { timeout: 240_000 });
     await page.evaluate(n => window.xem.stage.flyTo({ x: n.x + 600, y: -n.z, dist: 1800, pitch: 50, ms: 10 }), tba); // lùi xa, ghim lệch khỏi tâm
     await settle(page, 12);
-    await page.waitForFunction(() => [...document.querySelectorAll('.xm-nhan:not(.is-an) .xm-nhan__ten')].some(e => e.textContent === 'Trạm biến áp 110 kV số 1'), null, { timeout: 60_000, polling: 300 });
-    const pinT = await tamPin('Trạm biến áp 110 kV số 1');
+    await page.waitForFunction(t => [...document.querySelectorAll('.xm-nhan:not(.is-an) .xm-nhan__ten')].some(e => e.textContent === t), tba.ten, { timeout: 60_000, polling: 300 });
+    const pinT = await tamPin(tba.ten);
     const tT0 = await camTarget(page);
     check(Math.hypot(tT0[0] - tba.x, tT0[2] - tba.z) > 500, `lùi xa: camera cách ${tba.ten} ${Math.round(Math.hypot(tT0[0] - tba.x, tT0[2] - tba.z))} m (> 500)`);
     await page.mouse.click(pinT.x, pinT.y);
@@ -747,6 +751,7 @@ try {
     await page.waitForFunction(() => window.xem.cauNoi.get().cheDoNhin === 'ngam', null, { timeout: 30_000 });
     await settle(page, 10);
     await choDs(() => window.xem.nhan.ds() > 0);
+    await choDs(() => [...document.querySelectorAll('.xm-nhan:not(.is-an)')].every(e => e.dataset.loai === 'cong-trinh'));
     d = await dang();
     check(d.length > 0 && d.every(x => x.loai === 'cong-trinh'), `chế độ Ngầm: ${d.length} nhãn, đều là công trình`);
     await page.evaluate(() => window.xem.cauNoi.lenh.datCheDoNhin('3d')); await settle(page, 6);
@@ -763,7 +768,7 @@ try {
       const ten = [...document.querySelectorAll('.xm-nhan:not(.is-an) .xm-nhan__ten')].map(e => e.getBoundingClientRect());
       return { db: document.getElementById('dashboard').hidden, n: window.xem.nhan.ds(), che: ten.filter(r => panel.some(p => r.left < p.right && p.left < r.right && r.top < p.bottom && p.top < r.bottom)).length };
     });
-    check(!o14.db && o14.n >= 5 && o14.che === 0, `cửa sổ 1400 px (k1440, Dashboard hiện): ${o14.n} nhãn, ${o14.che} nhãn dưới panel`);
+    check(!o14.db && o14.n >= 3 && o14.che === 0, `cửa sổ 1400 px (k1440, Dashboard hiện): ${o14.n} nhãn, ${o14.che} nhãn dưới panel`);
     await page.close();
 
     // bản dựng cũ không có nhan.json (máy chủ trả 404 như bản ≤ v40): chạy như trước, không lỗi, không toast
@@ -836,9 +841,8 @@ try {
     const chiTietP = {};
     for (const b of ['chieu-sang', 'cay-xanh']) chiTietP[b] = await fetch(`${base}/3d/songkhoai/tai-san/chi-tiet-${b}.json`).then(r => r.json());
     // ---- P.1 ----
-    const p1 = await page.evaluate(() => ({ n: window.xem.taiSan.ds.length, homNay: window.xem.cauNoi.get().taiSan?.homNay }));
+    const p1 = await page.evaluate(() => ({ n: window.xem.taiSan.ds.length }));
     check(p1.n > 5000, `P.1 xem.taiSan.ds.length = ${p1.n} (> 5000)`);
-    check(p1.homNay === ngayVietNam(meta.ngayDung), `P.1 cauNoi.taiSan.homNay = ${p1.homNay} = ngày dựng giờ Việt Nam (${meta.ngayDung})`);
 
     // ---- P.2 / P.3 ----
     const LOAI_P = ['den', 'van', 'ho-ga', 'rmu', 'tba', 'tru-cuu-hoa', 'cay', 'kenh'];
@@ -937,7 +941,7 @@ try {
         await choThe(muc.k);
       }
       const chu = await chuThe();
-      check(chu.includes('Thông số (IFC)') && chu.includes('minh hoạ'), `P.2 [${loai}] thẻ có "Thông số (IFC)" và "minh hoạ"`);
+      check(chu.includes('Thông số (IFC)') && !/minh hoạ|Lắp đặt & bảo trì|Đơn vị lắp đặt/.test(chu), `P.2 [${loai}] thẻ có "Thông số (IFC)", không có hồ sơ tự sinh`);
       const sai = ['-1', '-9999', 'NaN', 'undefined'].filter(c => chu.includes(c));
       check(sai.length === 0, `P.2 [${loai}] thẻ không chứa -1 / -9999 / NaN / undefined${sai.length ? ' — CÓ: ' + sai.join(', ') + ' trong: ' + chu.replace(/\s+/g, ' ').slice(0, 400) : ''}`);
       // dấu chọn: vòng chân đèn / gốc cây, lớp phủ mặt nước — không chìm / không nổi > 1 m
@@ -988,38 +992,37 @@ try {
       }
       await boChonP();
     }
-    // TBA 110 kV (lô HT-08): khung BIM mở GLB công trình của thư viện
-    await page.evaluate(() => window.xem.cauNoi.lenh.bayToiTaiSan('lo:HT-08'));
-    await choThe('lo:HT-08');
+    // Trạm cấp nước sạch (lô HT-02): khung BIM mở GLB công trình của thư viện
+    await page.evaluate(() => window.xem.cauNoi.lenh.bayToiTaiSan('lo:HT-02'));
+    await choThe('lo:HT-02');
     const msHt = await moBimP();
     const tepHt = await dataTep();
-    check(msHt != null && /\/mo-hinh\//.test(tepHt ?? ''), `P.3 [lo:HT-08] khung BIM: data-tep ${tepHt}, sanSang sau ${msHt} ms`);
+    check(msHt != null && /\/mo-hinh\//.test(tepHt ?? ''), `P.3 [lo:HT-02] khung BIM: data-tep ${tepHt}, sanSang sau ${msHt} ms`);
     if (msHt != null) await dongBimP(); else await page.evaluate(() => window.xem.cauNoi.lenh.dongBim());
     await boChonP();
     if (await page.evaluate(() => window.xem.cauNoi.get().loChon)) await page.evaluate(() => window.xem.cauNoi.set({ loChon: null, phanHe: 'tong-quan' }));
 
-    // ---- P.10: thẻ công trình XLNT có nhóm "Quan trắc nước thải tự động" (thật, amatavn.com) + "Số đo trực tuyến" (minh hoạ); lô khác thì không ----
+    // ---- P.10: thẻ công trình XLNT chỉ có số chủ đầu tư công bố, không có số đo; lô khác thì không có nhóm đó ----
     const nhomThe = () => page.evaluate(() => [...document.querySelectorAll('.db-ts .db-ts__nhom')].map(n => ({
-      ten: n.querySelector('.db-ts__ntt')?.textContent ?? '', chip: n.querySelector('.db-ts__nguon')?.textContent ?? '', mh: !!n.querySelector('.db-ts__nguon--mh'),
+      ten: n.querySelector('.db-ts__ntt')?.textContent ?? '', chip: n.querySelector('.db-ts__nguon')?.textContent ?? '',
       dong: [...n.querySelectorAll('.db-li__d')].map(d => d.textContent),
     })));
-    for (const maXl of ['HT-04', 'HT-01']) {
+    for (const maXl of ['HT-01']) {
       await page.evaluate(k => window.xem.cauNoi.lenh.bayToiTaiSan(k), `lo:${maXl}`);
       await choThe(`lo:${maXl}`);
       const ng = await nhomThe();
-      const qt = ng.find(g => g.ten === 'Quan trắc nước thải tự động'), sd = ng.find(g => g.ten === 'Số đo trực tuyến');
-      check(!!qt && qt.chip === 'amatavn.com' && !qt.mh && qt.dong.some(d => d.includes('16.000 m³/ngày')), `P.10 [lo:${maXl}] nhóm "Quan trắc nước thải tự động": chip "${qt?.chip}", ${qt?.dong.length} dòng, có 16.000 m³/ngày`);
-      check(!!sd && sd.chip === 'minh hoạ' && sd.mh && sd.dong.some(d => /^COD/.test(d)) && sd.dong.some(d => /^Cập nhật lần cuối/.test(d)), `P.10 [lo:${maXl}] nhóm "Số đo trực tuyến": chip "${sd?.chip}" (minh hoạ), ${sd?.dong.length} dòng`);
+      const qt = ng.find(g => g.ten === 'Xử lý nước thải');
+      check(!!qt && qt.chip === 'amatavn.com' && qt.dong.some(d => d.includes('16.000 m³/ngày')), `P.10 [lo:${maXl}] nhóm "Xử lý nước thải": chip "${qt?.chip}", ${qt?.dong.length} dòng, có 16.000 m³/ngày`);
       const chuQt = await chuThe();
-      check(!/QCVN|Sở TN|camera/i.test(chuQt), `P.10 [lo:${maXl}] thẻ không nêu QCVN / Sở / camera`);
+      check(!/QCVN|Sở TN|camera|COD|TSS|NH4/i.test(chuQt), `P.10 [lo:${maXl}] thẻ không nêu QCVN / Sở / camera / chỉ tiêu đo`);
       await boChonP();
     }
-    await page.evaluate(() => window.xem.cauNoi.lenh.bayToiTaiSan('lo:HT-08'));
-    await choThe('lo:HT-08');
-    check(!(await nhomThe()).some(g => g.ten === 'Quan trắc nước thải tự động' || g.ten === 'Số đo trực tuyến'), 'P.10 [lo:HT-08] lô không phải XLNT: không có nhóm quan trắc nước thải');
+    await page.evaluate(() => window.xem.cauNoi.lenh.bayToiTaiSan('lo:HT-02'));
+    await choThe('lo:HT-02');
+    check(!(await nhomThe()).some(g => g.ten === 'Xử lý nước thải'), 'P.10 [lo:HT-02] lô không phải XLNT: không có nhóm xử lý nước thải');
     await boChonP();
 
-    // ---- P.7: kênh nhiều phần (số đo cả phần tử, thước = mô hình), bấm phần phụ; đèn có "Lần thay bóng" ----
+    // ---- P.7: kênh nhiều phần (số đo cả phần tử, thước = mô hình), bấm phần phụ ----
     const dongThe = nhan => page.evaluate(n => [...document.querySelectorAll('.db-ts .db-li__d')].find(d => d.querySelector('.db-li__nhan')?.textContent === n)?.querySelector('.db-li__gt')?.textContent ?? null, nhan);
     const soVN = t => (t == null ? null : Number(t.replace(/[^\d,]/g, '').replace(',', '.')));
     const ctNuoc = await fetch(`${base}/3d/songkhoai/tai-san/chi-tiet-mat-nuoc.json`).then(r => r.json());
@@ -1083,19 +1086,8 @@ try {
     }
     check(!!p7, `P.7 bấm điểm trong phần phụ (vanhPhu) của kênh nhiều phần → chọn đúng kênh${p7 ? ` (${p7.m.ten}, ${p7.d.map(v => v.toFixed(0)).join('; ')})` : ` (${nhieuPhan.length} kênh nhiều phần)`}`);
     if (p7) await boChonP();
-    // đèn có lần thay bóng
-    const denThay = Object.entries(chiTietP['chieu-sang']).find(([, c]) => typeof c?.hoSo?.den?.lanThayBong === 'string')?.[0];
-    check(!!denThay, `P.7 có đèn có hoSo.den.lanThayBong (${denThay})`);
-    if (denThay) {
-      await page.evaluate(k => window.xem.cauNoi.lenh.bayToiTaiSan(k), denThay);
-      await choThe(denThay);
-      const ngay = chiTietP['chieu-sang'][denThay].hoSo.den.lanThayBong.split('-').reverse().join('/');
-      const lt = await dongThe('Lần thay bóng');
-      check(lt === ngay, `P.7 thẻ đèn ${denThay}: "Lần thay bóng" ${lt} (= ${ngay})`);
-      await boChonP();
-    }
 
-    // ---- P.4: cây ước tính (không có trong danh mục) không chọn được ----
+    // ---- P.4: không còn cây ước tính: mọi cây trong cảnh đều có trong danh mục IFC ----
     await page.evaluate(() => window.xem.home()); await nghi();
     /** Gốc các instance cây (mesh vật liệu 'cay' có thân: bỏ bụi) của các ô tat-ca đang hiện, không có cây danh mục trong 3 m. */
     const cayUoc = await page.evaluate(() => {
@@ -1116,49 +1108,31 @@ try {
       });
       return out;
     });
-    console.log(`  · ${cayUoc.length} cây có thân không thuộc danh mục (cây ước tính) trong các ô đang nạp`);
-    let p4 = null;
-    for (const [x, y, z, h] of cayUoc.slice(0, 8)) {
-      await camP(x, y, z, 30, 10); await nghi();
-      // lại tìm đúng instance quanh (x, z) sau khi ô chi tiết nạp; bấm điểm giữa tán (đỉnh thân + 1,5 m)
-      const diem = [x, y + h + 1.5, z];
-      const [sx, sy] = await manHinhP(diem);
-      const trung = await page.evaluate(([sx, sy]) => {
-        const t = window.xem, r = t.stage._ray(sx, sy), hh = r.intersectObject(t.tiles['tat-ca'].group, true).find(h => h.object.visible !== false);
-        return hh ? { vl: hh.object.material?.name ?? null, gan: t.taiSan.timGan(hh.point.x, -hh.point.z, ['cay'], 3)?.k ?? null } : null;
-      }, [sx, sy]);
-      if (trung?.vl !== 'cay' || trung.gan) continue;
-      await page.evaluate(([sx, sy]) => window.xem.pick(sx, sy), [sx, sy]);
-      await settle(page, 6);
-      p4 = { x, z, sx, sy, dt: (await ttP()).dt, the: await page.evaluate(() => !!document.querySelector('.db-ts')) };
-      break;
-    }
-    check(!!p4, 'P.4 tìm được cây ước tính có tán trúng tia trong khung nhìn');
-    if (p4) check(!p4.the && p4.dt === null, `P.4 bấm tán cây ước tính (${p4.x.toFixed(0)}, ${(-p4.z).toFixed(0)}) → không thẻ, doiTuongChon null`);
+    check(cayUoc.length === 0, `P.4 mọi cây trong cảnh đều là cây của IFC (${cayUoc.length} cây lạ)`);
 
     // ---- P.5: màn 11 ----
     await page.evaluate(() => window.xem.home()); await nghi();
     await page.evaluate(() => window.xem.cauNoi.set({ phanHe: 'tai-san' }));
-    await page.waitForSelector('.db-bt__d', { timeout: 60_000 });
+    await page.waitForSelector('.db-ts-cay__ds .db-tn', { timeout: 60_000 });
     await settle(page, 4);
-    const tk = thongKeTaiSan(dmTs.taiSan, dmTs.homNay);
+    const tk = thongKeTaiSan(dmTs.taiSan);
     const soChieuSang = dmTs.taiSan.filter(m => m.b === 'chieu-sang').length;
     const p5 = await page.evaluate(() => ({
-      kpi: [...document.querySelectorAll('.db-kpi__o')].find(e => e.querySelector('.db-kpi__nhan')?.textContent === 'Tổng tài sản')?.querySelector('.db-kpi__so')?.textContent ?? null,
+      kpi: [...document.querySelectorAll('.db-kpi__o')].find(e => e.querySelector('.db-kpi__nhan')?.textContent === 'Thiết bị, hố ga, đèn')?.querySelector('.db-kpi__so')?.textContent ?? null,
       cs: [...document.querySelectorAll('.db-tn:not(.db-tn--2):not(.db-tn--la)')].find(e => e.querySelector('.db-tn__ten')?.textContent === 'Chiếu sáng')?.querySelector('.db-tn__so')?.textContent ?? null,
     }));
-    check(p5.kpi === fmtSo(tk.tong), `P.5 KPI "Tổng tài sản" = ${p5.kpi} (thongKeTaiSan.tong ${tk.tong})`);
+    check(p5.kpi === fmtSo(tk.tong), `P.5 KPI "Thiết bị, hố ga, đèn" = ${p5.kpi} (thongKeTaiSan.tong ${tk.tong})`);
     check(p5.cs === fmtSo(soChieuSang, 0), `P.5 cây danh mục: "Chiếu sáng" ${p5.cs} (= ${soChieuSang} mục chieu-sang)`);
-    const phuBt = await page.evaluate(() => document.querySelector('.db-bt .db-panel__phu')?.textContent ?? '');
-    check(phuBt.endsWith('· minh hoạ'), `P.5 tiêu đề phụ "Lịch bảo trì": "${phuBt}" (ghi minh hoạ)`);
-    const dau = dsSapHan(dmTs.taiSan, dmTs.homNay, 1)[0];
+    check(!(await chu(page)).includes('Lịch bảo trì'), 'P.5 không còn lịch bảo trì tự sinh');
+    const dau = dmTs.taiSan.find(m => m.l === 'van' && m.v);
+    await page.evaluate(() => { const bam = t => [...document.querySelectorAll('.db-tn')].find(e => e.querySelector('.db-tn__ten')?.textContent === t)?.click(); bam('Cấp nước'); return new Promise(r => setTimeout(() => { bam('Van'); setTimeout(r, 200); }, 200)); });
     const tg0 = await camTarget(page);
-    await page.evaluate(() => document.querySelector('.db-bt__d').click());
+    await page.evaluate(() => document.querySelector('.db-tn--la').click());
     await page.waitForFunction(k => window.xem.cauNoi.get().doiTuongChon?.khoa === k, dau.k, { timeout: 30_000 }).catch(() => {});
     await page.waitForFunction(t => { const v = window.xem.stage.controls.target; return Math.hypot(v.x - t[0], v.z - t[2]) > 10 && !window.xem.stage._fly; }, tg0, { timeout: 60_000 }).catch(() => {});
     const tg1 = await camTarget(page);
     const kd = (await ttP()).dt?.khoa;
-    check(kd === dau.k && Math.hypot(tg1[0] - tg0[0], tg1[2] - tg0[2]) > 10, `P.5 bấm dòng đầu "Sắp đến hạn bảo trì" (${dau.k}, ${dau.l}) → doiTuongChon.khoa ${kd}, camera dời ${Math.hypot(tg1[0] - tg0[0], tg1[2] - tg0[2]).toFixed(0)} m`);
+    check(kd === dau.k && Math.hypot(tg1[0] - tg0[0], tg1[2] - tg0[2]) > 10, `P.5 bấm van đầu tiên trong cây tài sản (${dau.k}, ${dau.l}) → doiTuongChon.khoa ${kd}, camera dời ${Math.hypot(tg1[0] - tg0[0], tg1[2] - tg0[2]).toFixed(0)} m`);
     await page.screenshot({ path: path.join(OUT, 'dashboard-tai-san.png'), timeout: 240_000 });
     // ---- P.5b: bộ lọc bộ môn dạng nút thả; Ngầm bỏ cây trong cảnh và 3 nhóm không phải hạ tầng ngầm khỏi cây + nút thả ----
     const NHOM_NOI = ['Cây xanh', 'Kênh, hồ', 'Công trình hạ tầng'];
@@ -1181,13 +1155,13 @@ try {
     await chonBm('cap-nuoc'); await settle(page, 2);
     const cB2 = await nhomCay(), nB2 = await nutBm();
     check(cB2.length === 2 && nB2.nhan === '2 bộ môn', `P.5b chọn thêm Cấp nước: nút "${nB2.nhan}", cây ${JSON.stringify(cB2)}`);
-    // Esc chỉ đóng danh sách: đối tượng đang chọn (từ dòng bảo trì ở trên) còn nguyên
+    // Esc chỉ đóng danh sách: đối tượng đang chọn (từ cây tài sản ở trên) còn nguyên
     const khoaTruoc = (await ttP()).dt?.khoa;
     await page.keyboard.press('Escape'); await settle(page, 2);
     check(!(await nutBm()).ds && (await ttP()).dt?.khoa === khoaTruoc && !!khoaTruoc, `P.5b Esc → đóng danh sách, doiTuongChon còn (${khoaTruoc})`);
     // chạm ngoài đóng
     await page.evaluate(() => document.querySelector('.db-ts-bm__nut').click());
-    await page.mouse.move(900, 300); await page.evaluate(() => document.querySelector('.db-bt').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+    await page.mouse.move(900, 300); await page.evaluate(() => document.querySelector('.db-kpi').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
     await settle(page, 2);
     check(!(await nutBm()).ds, 'P.5b chạm ngoài → đóng danh sách');
     // Ngầm: cây trong cảnh ẩn; cây tài sản + nút thả bỏ 3 nhóm; lựa chọn Cây xanh (nếu có) bị bỏ qua
@@ -1491,7 +1465,7 @@ try {
     const MAN_Q = [['tong-quan', 'Tổng quan KCN'], ['dat-dai', 'Đất đai & Quy hoạch'], ['tai-san', 'Tài sản & Bảo trì']];
     const denQ = dmQ.taiSan.filter(m => m.l === 'den' && m.s === 'da-lam' && m.bim);
     /**
-     * Hộp các phần tử con hiện của .db-khung (px thiết kế, trừ chú thích "Dữ liệu minh hoạ" không nhận chuột và khung BIM phủ cả khung):
+     * Hộp các phần tử con hiện của .db-khung (px thiết kế, trừ khung BIM phủ cả khung):
      * tràn khung, chồng nhau (trừ nút chế độ nhìn đặt trên thanh chỉ số — có chủ đích); khung bảng: nút < 36 px thiết kế (trừ công tắc
      * 26×14 có vùng chạm nới bằng ::after).
      */
@@ -1499,7 +1473,7 @@ try {
       const k = document.querySelector('#dashboard .db-khung');
       const kr = k.getBoundingClientRect(), s = kr.width / k.offsetWidth, W = k.offsetWidth, H = k.offsetHeight;
       const hop = r => ({ x0: (r.left - kr.left) / s, y0: (r.top - kr.top) / s, x1: (r.right - kr.left) / s, y1: (r.bottom - kr.top) / s });
-      const ds = [...k.children].filter(e => !e.matches('.db-minh-hoa, .db-bim') && !e.closest('[hidden]'))
+      const ds = [...k.children].filter(e => !e.matches('.db-bim') && !e.closest('[hidden]'))
         .map(e => ({ e, ten: [...e.classList].join('.'), ...hop(e.getBoundingClientRect()) }))
         .filter(d => d.x1 - d.x0 > 0.5 && d.y1 - d.y0 > 0.5);
       const thieu = can.filter(sel => !ds.some(d => d.e.matches(sel))); // khối phải có (hiện, có hộp) ở khung / màn / trạng thái này
@@ -1524,19 +1498,20 @@ try {
      * tt: 'trong' | 'mo-het' (bảng ngang: hai ngăn + dải mở) | 'tab' (bảng dọc) | 'chon' | 'mat-cat' | 'mat-cat-dai' (bảng ngang: + dải mở).
      */
     const KHOI_RONG = {
-      'tong-quan': ['.db-tq-trai', '.db-lopds', '.db-cbl'], 'dat-dai': ['.db-dd-trai', '.db-li', '.db-ln'], 'tai-san': ['.db-ts-cay', '.db-bt'],
+      'tong-quan': ['.db-tq-trai', '.db-lopds', '.db-ng'], 'dat-dai': ['.db-dd-trai', '.db-li', '.db-ln'], 'tai-san': ['.db-ts-cay'],
     };
-    const DUOI_RONG = { 'tong-quan': '.db-tl', 'dat-dai': '.db-lg' };
+    const DUOI_RONG = { 'dat-dai': '.db-lg' }; // Tổng quan chỉ có panel dưới ở Mặt cắt
     const canCo = (kieu, man, tt) => {
       const chon = tt === 'chon' || tt.startsWith('mat-cat'), cat = tt.startsWith('mat-cat');
       if (kieu === 'bang-doc') return ['.db-top', '.db-the.is-mo', '.db-cdn'];
       if (kieu === 'bang-ngang') {
         const ngan = tt === 'mo-het' ? ['.db-ngan--trai', '.db-ngan--phai'] : chon ? ['.db-ngan-tay--trai', '.db-ngan--phai'] : ['.db-ngan-tay--trai', '.db-ngan-tay--phai'];
-        return ['.db-top', '.db-kpi', '.db-cdn', tt === 'mo-het' || tt === 'mat-cat-dai' ? '.db-dai.is-mo' : '.db-dai:not(.is-mo)', ...ngan];
+        const dai = man === 'dat-dai' || cat ? [tt === 'mo-het' || tt === 'mat-cat-dai' ? '.db-dai.is-mo' : '.db-dai:not(.is-mo)'] : [];
+        return ['.db-top', '.db-kpi', '.db-cdn', ...dai, ...ngan];
       }
       const ds = ['.db-top', '.db-kpi', '.db-cdn', ...KHOI_RONG[man]];
       if (man === 'tai-san') ds.push(chon ? '.db-ts.db-ts--panel' : '.db-ts-rong');
-      else { ds.push(cat ? '.db-td' : DUOI_RONG[man]); if (chon) ds.push('.db-ts.db-ts--noi'); }
+      else { if (cat || DUOI_RONG[man]) ds.push(cat ? '.db-td' : DUOI_RONG[man]); if (chon) ds.push('.db-ts.db-ts--noi'); }
       return ds;
     };
     const kiemHop = async (pg, nhan, can = []) => {
@@ -1755,8 +1730,8 @@ try {
         await boChonQ(pg);
       }
 
-      // ---- thanh chỉ số tràn (k1920 / k1440, thanh cuộn ẩn): lăn chuột dọc trên dải → cuộn ngang; trang không cuộn ----
-      if (c.k === 'k1920' || c.k === 'k1440') {
+      // ---- thanh chỉ số tràn (k1440, thanh cuộn ẩn; k1920 đủ chỗ cho mọi ô): lăn chuột dọc trên dải → cuộn ngang; trang không cuộn ----
+      if (c.k === 'k1440') {
         await pg.evaluate(() => window.xem.cauNoi.set({ phanHe: 'tong-quan' }));
         await pg.waitForFunction(() => [...document.querySelectorAll('.db-kpi__td')].some(e => e.textContent === 'Tổng quan KCN'), null, { timeout: 60_000 });
         await settle(pg, 4);
@@ -1809,7 +1784,8 @@ try {
 
       // ---- khung bảng ngang: nhãn tránh ngăn đang mở; chạm chọn; kéo xoay; chạm đóng ngăn (không chọn) ----
       if (kieu === 'bang-ngang') {
-        await pg.evaluate(() => window.xem.home()); await choIdle(pg);
+        // nhìn lệch sang tây để cụm công trình thật (phía tây khu) rơi vào vùng ngăn phải và cả giữa cảnh
+        await pg.evaluate(() => window.xem.stage.flyTo({ x: -2300, y: -150, dist: 3000, pitch: 46, azimuth: -24, ms: 10 })); await settle(pg, 12); await choIdle(pg);
         await pg.waitForFunction(() => window.xem.nhan.ds() > 0, null, { timeout: 120_000, polling: 300 });
         await choNhan(pg);
         // vùng ngăn phải khi mở (bo-tri nganPhai) đo trên ngăn thật: mở, đo hộp, đóng

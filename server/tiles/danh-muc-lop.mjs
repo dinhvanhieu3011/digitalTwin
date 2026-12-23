@@ -18,8 +18,6 @@ export const CAC_LOP = Object.freeze([
   { ma: 'mat-phang', ten: 'Nền sơ đồ', nhom: 'nen', tile: ['mat-phang'] },
   ...BO_MON.map(b => ({ ma: b.ma, ten: b.nhan, nhom: 'ngam', mau: b.mau, tile: [`ngam-${b.ma}`, `qh-${b.ma}`], nguon: BO_MON_LOP[b.ma] })),
 ]);
-/** Cột sinh minh hoạ (không phải số đo thật), xem server/tiles/ho-so.mjs. */
-export const COT_MINH_HOA = Object.freeze(['tinhTrang', 'ngayLapDat', 'hanBaoTri']);
 
 const docJson = async f => JSON.parse(await fs.readFile(f, 'utf8'));
 const docNeuCo = async f => { try { return await docJson(f); } catch (e) { if (e.code === 'ENOENT') return null; throw e; } };
@@ -149,7 +147,7 @@ export async function lapDanhMucLop(ban) {
         const hinh = vanh.length ? (vanh.length === 1 ? { type: 'Polygon', coordinates: [vanhLL(vanh[0])] } : { type: 'MultiPolygon', coordinates: vanh.map(v => [vanhLL(v)]) })
           : Array.isArray(c.truc) ? (c.truc.length === 1 ? { type: 'LineString', coordinates: c.truc[0].map(ll) } : { type: 'MultiLineString', coordinates: c.truc.map(d => d.map(ll)) })
           : Array.isArray(m.v) ? { type: 'Point', coordinates: ll(m.v) } : null;
-        out.push(feature(m.k, hinh, { khoa: m.k, boMon: boMon.length > 1 ? b : undefined, loai: m.l, ten: m.ten ?? m.t, trangThai: m.s, dn: c.dn, vatLieu: c.vatLieu, daiM: m.d, tinhTrang: m.tt, ngayLapDat: m.n, hanBaoTri: m.h }));
+        out.push(feature(m.k, hinh, { khoa: m.k, boMon: boMon.length > 1 ? b : undefined, loai: m.l, ten: m.ten ?? m.t, trangThai: m.s, dn: c.dn, vatLieu: c.vatLieu, daiM: m.d }));
       }
     }
     return out;
@@ -181,12 +179,12 @@ function hopBao(ds) {
   for (const d of ds) if (d.geometry) di(d.geometry.coordinates);
   return b;
 }
-/** Cột → { ten, kieu: 'so' | 'chu', giaTri? (khi ít giá trị khác nhau), minhHoa? } theo thứ tự xuất hiện. */
+/** Cột → { ten, kieu: 'so' | 'chu', giaTri? (khi ít giá trị khác nhau) } theo thứ tự xuất hiện. */
 function cacCot(ds) {
   const cot = new Map();
   for (const d of ds) for (const [k, v] of Object.entries(d.properties)) { if (!cot.has(k)) cot.set(k, new Set()); cot.get(k).add(v); }
   return [...cot].map(([ten, gt]) => {
     const kieu = [...gt].every(v => typeof v === 'number') ? 'so' : 'chu';
-    return { ten, kieu, ...(kieu === 'chu' && gt.size <= 30 && gt.size < ds.length ? { giaTri: [...gt].sort() } : {}), ...(COT_MINH_HOA.includes(ten) ? { minhHoa: true } : {}) };
+    return { ten, kieu, ...(kieu === 'chu' && gt.size <= 30 && gt.size < ds.length ? { giaTri: [...gt].sort() } : {}) };
   });
 }

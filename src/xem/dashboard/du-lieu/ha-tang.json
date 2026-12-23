@@ -1,0 +1,56 @@
+{
+ "ban": "v55",
+ "mang": [
+  {
+   "ma": "cap-nuoc",
+   "km": 50.6,
+   "thietBi": 280,
+   "daLam": 0.32
+  },
+  {
+   "ma": "tai-su-dung",
+   "km": 25.9,
+   "thietBi": 173,
+   "daLam": 0.35
+  },
+  {
+   "ma": "thoat-mua",
+   "km": 21.4,
+   "thietBi": 856,
+   "daLam": 0.31
+  },
+  {
+   "ma": "thoat-thai",
+   "km": 23.2,
+   "thietBi": 525,
+   "daLam": 0.34
+  },
+  {
+   "ma": "dien-trung-the",
+   "km": 54.6,
+   "thietBi": 52,
+   "daLam": 0.4
+  },
+  {
+   "ma": "dien-ha-the",
+   "km": 15.1,
+   "thietBi": 33,
+   "daLam": 0.68
+  },
+  {
+   "ma": "chieu-sang",
+   "km": 47.7,
+   "thietBi": 1304,
+   "daLam": 0.42
+  },
+  {
+   "ma": "thong-tin",
+   "km": 91.7,
+   "thietBi": 310,
+   "daLam": 0.44
+  }
+ ],
+ "km": 330.2,
+ "cay": 5710,
+ "den": 1281
+}

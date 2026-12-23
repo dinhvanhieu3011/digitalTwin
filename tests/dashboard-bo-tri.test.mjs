@@ -13,9 +13,9 @@ const chong = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1
 test('BO_TRI: 3 màn, mỗi màn đủ 3 khung kiểu rộng, cùng bộ khoá', () => {
   assert.deepEqual(Object.keys(BO_TRI), MAN);
   const khoa = {
-    'tong-quan': ['kpi', 'trai', 'lop', 'phai', 'duoi', 'duoiMatCat'],
+    'tong-quan': ['kpi', 'trai', 'lop', 'phai', 'duoiMatCat'],
     'dat-dai': ['kpi', 'trai', 'lopNgam', 'phai', 'duoi', 'duoiMatCat'],
-    'tai-san': ['kpi', 'trai', 'phai', 'duoi'],
+    'tai-san': ['kpi', 'trai', 'phai'],
   };
   for (const man of MAN) {
     for (const k of RONG) assert.deepEqual(Object.keys(BO_TRI[man][k]).sort(), [...khoa[man]].sort(), `${man} ${k}`);
@@ -30,20 +30,18 @@ test('BO_TRI.k2520 khớp đúng toạ độ cũ của 3 màn (kể cả thứ t
       kpi, phai,
       trai: { left: 16, top: 156, width: 352 },
       lop: { left: 16, bottom: 16, width: 352, maxHeight: 296 },
-      duoi: { left: 384, bottom: 16, width: 1676, height: 128 },
       duoiMatCat: { left: 384, bottom: 16, width: 1676, height: 280 },
     },
     'dat-dai': {
       kpi, phai,
       trai: { left: 16, top: 156, width: 352, bottom: 16 },
       lopNgam: { left: 384, top: 156, width: 300 },
-      duoi: { left: 384, bottom: 16, width: 1676, height: 168 },
+      duoi: { left: 384, bottom: 16, width: 1676, height: 120 },
       duoiMatCat: { left: 384, bottom: 16, width: 1676, height: 280 },
     },
     'tai-san': {
       kpi, phai,
       trai: { left: 16, top: 156, width: 352, bottom: 16 },
-      duoi: { left: 384, bottom: 16, width: 1676, height: 178 },
     },
   };
   for (const man of MAN) {
@@ -114,9 +112,8 @@ test('cột trái / phải theo spec: k1920 300 / 380, k1440 280 / 340; panel d�
       const B = BO_TRI[man][k];
       assert.equal(B.trai.width, trai, `${man} ${k} trái`);
       assert.equal(B.phai.width, phai, `${man} ${k} phải`);
-      const ht = hopCua(B.trai, k), hp = hopCua(B.phai, k), hd = hopCua(B.duoi, k), hk = hopCua(B.kpi, k);
-      assert.equal(hd.x0, ht.x1 + 16, `${man} ${k}: dưới bắt đầu sau cột trái 16 px`);
-      assert.equal(hd.x1, hp.x0 - 16, `${man} ${k}: dưới kết thúc trước cột phải 16 px`);
+      const ht = hopCua(B.trai, k), hp = hopCua(B.phai, k), hk = hopCua(B.kpi, k);
+      for (const hd of [B.duoi, B.duoiMatCat].filter(Boolean).map((st) => hopCua(st, k))) assert.deepEqual([hd.x0, hd.x1], [ht.x1 + 16, hp.x0 - 16], `${man} ${k}: panel dưới cách hai cột 16 px`);
       assert.equal(hk.x1, hp.x0 - 16, `${man} ${k}: thanh chỉ số tới trước cột phải 16 px`);
     }
   }
@@ -241,10 +238,10 @@ test('mọi khung ngang, mọi dW: thanh chỉ số và dải dưới vẫn các
     for (const k of ['k2520', 'k1920', 'k1440']) {
       for (const dW of [0, 137, 513]) {
         const B = BO_TRI[man][k];
-        const hp = hopCua(B.phai, k, dW), hk = hopCua(B.kpi, k, dW), hd = hopCua(B.duoi, k, dW);
+        const hp = hopCua(B.phai, k, dW), hk = hopCua(B.kpi, k, dW);
         assert.equal(hp.x1, KHUNG[k].w + dW - 16, `${man} ${k} dW=${dW}: cột phải sát mép phải`);
         assert.equal(hk.x1, hp.x0 - 16, `${man} ${k} dW=${dW}: thanh chỉ số`);
-        assert.equal(hd.x1 - hd.x0, B.duoi.width + dW, `${man} ${k} dW=${dW}: dải dưới giãn`);
+        for (const st of [B.duoi, B.duoiMatCat].filter(Boolean)) { const hd = hopCua(st, k, dW); assert.equal(hd.x1 - hd.x0, st.width + dW, `${man} ${k} dW=${dW}: dải dưới giãn`); }
       }
     }
   }

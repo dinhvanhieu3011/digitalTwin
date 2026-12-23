@@ -21,7 +21,7 @@ function Nhom({ g }) {
     <div className="db-bim__nhom">
       <div className="db-ts__nt">
         <span className="db-ts__ntt">{g.ten}</span>
-        {g.nguon ? <span className={`db-ts__nguon${g.minhHoa ? ' db-ts__nguon--mh' : ''}`}>{g.nguon}</span> : null}
+        {g.nguon ? <span className="db-ts__nguon">{g.nguon}</span> : null}
       </div>
       {thuong.map(([nhan, gia], i) => (
         <div className="db-li__d" key={i}>
@@ -109,7 +109,7 @@ export default function KhungBim({ cauNoi, k }) {
   const batTuXoay = () => { const b = !tuXoay; setTuXoay(b); xem()?.datTuXoay(b); };
 
   const the = ho
-    ? noiDungThe({ muc: ho.muc, chiTiet: ho.chiTiet, row: cauNoi.get().doiTuongChon?.row, lonLat: ho.lonLat, nguonTep: ho.nguonTep, xy: cauNoi.get().doiTuongChon?.xy, quanTrac: layDuLieu('quan-trac-nuoc-thai') })
+    ? noiDungThe({ muc: ho.muc, chiTiet: ho.chiTiet, row: cauNoi.get().doiTuongChon?.row, lonLat: ho.lonLat, nguonTep: ho.nguonTep, xy: cauNoi.get().doiTuongChon?.xy, nuocThai: layDuLieu('nuoc-thai') })
     : null;
   const pset = dongPset(ho?.chiTiet?.thongSo?.pset);
   const nguonIfc = ho?.nguonTep ? `IFC · ${ho.nguonTep}` : 'IFC';

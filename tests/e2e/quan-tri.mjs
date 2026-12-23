@@ -54,7 +54,7 @@ try {
   ok(vat, 'lại gần thì bấm trúng được ống');
   await p.mouse.click(vat.x, vat.y); await p.waitForSelector('.vat');
   ok((await p.textContent('.vat')).includes(vat.khoa), 'bấm vào hình: bảng mở đúng vật đó');
-  ok(await p.evaluate(() => window.canhQuanTri.kho._toSang.phu.length) >= 2, 'vật đang chọn được tô sáng cả hình lẫn đường tim');
+  ok(await p.evaluate(() => { const ds = window.canhQuanTri.kho._toSang.phu, m = ds.find(x => x.userData.toSang); return ds.length >= 2 && m.matrixWorld.elements.every((v, i) => Math.abs(v - m.parent.matrixWorld.elements[i]) < 1e-6); }), 'vật đang chọn được tô sáng cả hình lẫn đường tim, nằm đúng trên vật');
   await p.click('.vat button:text-is("Sửa")'); await p.fill('.vat .o:has-text("Đường kính") input', '900'); await p.click('button:text-is("Lưu vào bản nháp")');
   await p.waitForFunction(() => /chưa công bố/.test(document.querySelector('.dau [role=status]')?.textContent)); await coHinh();
   ok(/chưa công bố, bản \d+/.test(await trangThai()), `sửa xong thành bản nháp: ${await trangThai()}`);

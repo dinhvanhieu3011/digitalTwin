@@ -11,6 +11,17 @@ import { moNguon } from './nguon.js';
 import { thayNetXa, boNetXa, chinhMatPhu } from './net-xa.js';
 import { chonTai, ToSang } from './chon.js';
 
+/**
+ * Chuẩn 3D Tiles: `transform` nhân luôn sai số hình học của tile và mọi tile con với hệ số phóng lớn nhất. Bộ nạp 0.5.4 chưa làm, nên mô hình phóng to hay thu nhỏ khi đặt
+ * sẽ đổi mức chi tiết sai lúc. Gắn vào bước đọc tile của bộ nạp.
+ */
+const heSo = new WeakMap();
+export function nhanSaiSo(tile, cha) {
+  const m = tile.transform, s = (heSo.get(cha) ?? 1) * (m ? Math.max(...[0, 4, 8].map(i => Math.hypot(m[i], m[i + 1], m[i + 2]))) : 1);
+  heSo.set(tile, s);
+  if (Math.abs(s - 1) > 1e-6) tile.geometricError *= s;
+}
+
 const TRAN_DEM_BYTE = 0.7 * 2 ** 30; // bộ nhớ đệm chung các lớp (ngoài `lo`)
 
 export class KhoLop {
@@ -106,6 +117,7 @@ export class KhoLop {
     // kiểm tra thêm từng mesh trong ô cho cả lượt vẽ màu và lượt vẽ bóng.
     t.autoDisableRendererCulling = false;
     t.registerPlugin({ name: 'LOP_TAI', fetchData: (url, opts) => this._tai(ten, url, opts) });
+    t.registerPlugin({ name: 'NHAN_SAI_SO', preprocessNode: (tile, thuMuc, cha) => nhanSaiSo(tile, cha) });
     // autoDispose: false — không có DRACO/KTX2 (bản 0.5.4 gọi dispose() trên loader null khi gỡ plugin)
     t.registerPlugin(new GLTFExtensionsPlugin({ meshoptDecoder: MeshoptDecoder, metadata, rtc: false, autoDispose: false }));
     t.errorTarget = 1;
@@ -122,7 +134,8 @@ export class KhoLop {
     t.setResolutionFromRenderer(this.camera, this.renderer);
     placeGroup(t.group, this.maTran);
     t.group.name = `_3dtiles-${ten}`;
-    t.addEventListener('load-model', ({ scene }) => {
+    t.addEventListener('load-model', ({ scene, tile }) => {
+      if (tile?.extras?.khoa != null) scene.userData.khoaVat = tile.extras.khoa; // lớp mô hình: cả tệp hình là một vật, nhiều vật dùng chung tệp nên khoá nằm ở mục lục
       thayNetXa(scene, { quyHoach: ten.startsWith('qh-') });
       chinhMatPhu(scene, this.renderer);
       this._toSang?.them(ten, scene);

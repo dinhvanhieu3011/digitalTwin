@@ -20,7 +20,7 @@ export function App() {
 }
 
 function TrangChinh({ toi, thoat }) {
-  const [dc, setDc] = useState(docDiaChi), [chung, setChung] = useState(null), [dsDuAn, setDsDuAn] = useState(null), [tt, setTt] = useState(null), [them, setThem] = useState(null), [matKhau, setMatKhau] = useState(false), [loi, setLoi] = useState(null);
+  const [dc, setDc] = useState(docDiaChi), [chung, setChung] = useState(null), [dsDuAn, setDsDuAn] = useState(null), [tt, setTt] = useState(null), [them, setThem] = useState(null), [moVat, setMoVat] = useState(null), [matKhau, setMatKhau] = useState(false), [loi, setLoi] = useState(null);
   const viec = useViec();
   useEffect(() => { const f = () => setDc(docDiaChi()); addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
   useEffect(theoDoi, []);
@@ -34,8 +34,8 @@ function TrangChinh({ toi, thoat }) {
   useEffect(() => ngheXong(v => { // việc nào xong cũng có thể đổi danh sách lớp
     if (v.loai === 'doc-thu') return;
     if (v.duAn === duAn) napLai();
-    if (v.loai === 'tao-du-an' || v.loai === 'go' || v.loai === 'nap-tep') napDuAn();
-    if (v.trangThai === 'hong') bao(`${v.moTa}: ${v.loi}`, true); else if (v.loai === 'nap-tep' && v.trangThai === 'xong') bao(`${v.moTa}: xong`);
+    if (['tao-du-an', 'go', 'nap-tep', 'nap-mo-hinh'].includes(v.loai)) napDuAn();
+    if (v.trangThai === 'hong') bao(`${v.moTa}: ${v.loi}`, true); else if (['nap-tep', 'nap-mo-hinh'].includes(v.loai) && v.trangThai === 'xong') bao(`${v.moTa}: xong`);
   }), [duAn, napLai, napDuAn]);
 
   const lopDung = tt?.lop.find(l => l.ma === lop) ?? null, lopNen = lopDung ? null : tt?.nen?.lop.find(l => l.ma === lop) ?? null;
@@ -68,9 +68,9 @@ function TrangChinh({ toi, thoat }) {
         {mayChu ? <MayChu chung={chung} setChung={setChung} duAn={duAn} tt={tt} viec={viec} />
           : dsDuAn && !dsDuAn.length ? <div className="trong"><h1>Chưa có dự án nào</h1><p>Bấm Thêm dữ liệu rồi thả một tệp vào: dự án mới được tạo ngay từ tệp đó.</p></div>
             : lopNen && chung ? <TrangNen key={`${duAn}/${lop}`} duAn={duAn} tt={tt} l={lopNen} chung={chung} /> : tt && !tt.lop.length ? <div className="trong"><h1>{tt.ten} chưa có lớp nào</h1><p>Bấm Thêm dữ liệu để đưa lớp đầu tiên vào.</p></div>
-              : lopDung && chung && tt.ma === duAn && <TrangLop key={`${duAn}/${lop}`} duAn={duAn} tt={tt} lop={lop} muc={muc} chung={chung} viec={dangLam} thay={l => setThem({ thay: l })} />}
+              : lopDung && chung && tt.ma === duAn && <TrangLop key={`${duAn}/${lop}`} duAn={duAn} tt={tt} lop={lop} muc={muc} chung={chung} viec={dangLam} them={setThem} moVat={moVat?.lop === lop && moVat.duAn === duAn ? moVat : null} />}
       </main>
-      {them && chung && <ThemDuLieu {...them} chung={chung} duAn={duAn} dsDuAn={dsDuAn ?? []} dong={() => setThem(null)} xong={async (d, l) => { setThem(null); await napDuAn(); if (d === duAn) await napLai(); di(d, l); }} />}
+      {them && chung && <ThemDuLieu {...them} chung={chung} duAn={duAn} dsDuAn={dsDuAn ?? []} lopMoHinh={tt?.lop.filter(l => l.moHinh) ?? []} dong={() => setThem(null)} xong={async (d, l, vat) => { setThem(null); await napDuAn(); if (d === duAn) await napLai(); di(d, l); if (vat) setMoVat({ duAn: d, lop: l, ...vat }); }} />}
       {matKhau && <DoiMatKhau dong={() => setMatKhau(false)} />}
     </div>
   );

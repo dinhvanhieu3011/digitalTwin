@@ -8,6 +8,7 @@ import { HangDoi } from '../server/quan-tri/hang-doi.mjs';
 import { createServerQuanTri } from '../server/quan-tri/index.mjs';
 import { moTaiKhoan } from '../server/quan-tri/tai-khoan.mjs';
 import { duAnMau, khuNha, LOP_NHA, LOP_ONG, mangOng } from './helpers/kho-mau.mjs';
+import { goiZip, objHop } from './helpers/mo-hinh-mau.mjs';
 
 async function mo(t, { lop = [[LOP_ONG, mangOng(6)], [LOP_NHA, khuNha(8)]], congBoSan = true, ...tuy } = {}) {
   const m = await duAnMau(t, { lop }), dist = path.join(m.data, 'dist');
@@ -125,6 +126,46 @@ test('thả tệp vào: tải lên → đọc thử → thêm lớp → công b�
   assert.equal(moi.ma, 'thanh-pho-thu');
   await viec('/api/du-an/thanh-pho-thu/nap', { tep: lai, ten: 'Điểm', boLoi: true });
   assert.deepEqual([(await goi('/3d/thanh-pho-thu/meta.json')).j.kho.phang, (await goi('/api/du-an')).j.map(d => d.soLop)], [false, [1, 2]]);
+});
+
+test('thả mô hình 3D vào: tải lên → đọc thử → đặt vào lớp mới → dời, nhân bản, thay mô hình → công bố', async t => {
+  const { goi, vao, viec, da, data } = await mo(t, { lop: [[LOP_NHA, khuNha(4)]] });
+  await vao();
+  const gui = async (ten, nd) => (await goi(`/api/tep?ten=${encodeURIComponent(ten)}`, { method: 'POST', body: nd, dau: { 'content-type': 'application/octet-stream' } })).j.tep, ll = (x, y) => da.he.toLL(x, y);
+  const doc = async (tep, them = {}) => (await viec('/api/doc-thu', { tep, duAn: 'thu', ...them })).ketQua;
+  const zip = await gui('nha.zip', goiZip([['nha.obj', Buffer.from(objHop(12000, 8000, 6000, { mtl: 'nha.mtl' }))], ['nha.mtl', Buffer.from('newmtl tuong\nKd 0.8 0.2 0.2\nmap_Kd mat.png\n')]])), thu = await doc(zip);
+  assert.deepEqual([thu.kieu, thu.dinhDang, thu.tiLe, thu.lat, thu.kichThuoc, thu.coTep, thu.tamGiac, thu.anhThieu, thu.viTri], ['mo-hinh', 'obj', 0.001, 0, [12, 8, 6], [12000, 6000, 8000], 12, ['mat.png'], null]);
+  assert.deepEqual((await doc(await gui('hai.zip', goiZip([['a.obj', Buffer.from(objHop(1, 1, 1))], ['b.obj', Buffer.from(objHop(1, 1, 1))]])))).nhieu, ['a.obj', 'b.obj']);
+  const fbx = await viec('/api/doc-thu', { tep: await gui('a.fbx', Buffer.from('Kaydara FBX Binary  \0')), duAn: 'thu' });
+  assert.deepEqual([fbx.trangThai, /FBX.*GLB/.test(fbx.loi)], ['hong', true]);
+
+  const nap = await viec('/api/du-an/thu/nap-mo-hinh', { tep: zip, tenTep: 'nha.zip', ten: 'Nhà điều hành', tenLop: 'Công trình', dat: { ll: ll(30, 40), huong: 15 } });
+  assert.deepEqual([nap.trangThai, nap.ma, nap.ketQua.khoa, nap.ketQua.ban], ['xong', 'cong-trinh', 'nha-dieu-hanh', 1], nap.loi);
+  assert.equal((await goi('/api/du-an/thu/nap-mo-hinh', { than: { tep: zip, ten: 'x', lop: 'cong-trinh' } })).status, 410, 'tệp tạm xoá sau khi dùng');
+  const l = (await goi('/api/du-an/thu/lop/cong-trinh')).j;
+  assert.deepEqual([l.moHinh, l.loaiHinh, l.ban.moHinh.map(m => [m.ten, m.kichThuoc, m.so, m.muc.length])], [true, ['mo-hinh'], [['nha.zip', [12, 8, 6], 1, 1]]]);
+  const d = (await goi('/api/du-an/thu/lop/cong-trinh/dong/nha-dieu-hanh')).j;
+  assert.deepEqual([d.dat.huong, d.dat.kieuCao, d.tt.ten], [15, 'dat', 'Nhà điều hành']);
+  const sua = await viec('/api/du-an/thu/lop/cong-trinh/sua', { ds: [{ khoa: 'nha-dieu-hanh', dat: { ll: ll(-20, 5) }, datCu: d.dat }, { banSaoCua: 'nha-dieu-hanh', dat: { ll: ll(60, 0) } }] });
+  assert.deepEqual([sua.trangThai, sua.ketQua.khoa, sua.moTa], ['xong', ['nha-dieu-hanh', 'nha-dieu-hanh_2'], 'Sửa 2 đối tượng'], sua.loi);
+  const them = await viec('/api/du-an/thu/nap-mo-hinh', { tep: await gui('bon.obj', objHop(3, 3, 9)), tenTep: 'bon.obj', ten: 'Bồn', lop: 'cong-trinh', tiLe: 1, lat: 0, dat: { ll: ll(0, 90), kieuCao: 'moc', soCao: 1 } });
+  assert.deepEqual([them.trangThai, them.ketQua.khoa], ['xong', 'bon'], them.loi);
+  const thay = await viec('/api/du-an/thu/nap-mo-hinh', { tep: await gui('moi.obj', objHop(5, 5, 5)), tenTep: 'moi.obj', lop: 'cong-trinh', thay: 'nha-dieu-hanh_2' });
+  assert.deepEqual([thay.trangThai, (await goi('/api/du-an/thu/lop/cong-trinh/dong/nha-dieu-hanh_2')).j.tt.moHinh], ['xong', 'moi.obj'], thay.loi);
+  assert.deepEqual([(await goi('/api/du-an/thu/nap-mo-hinh', { than: { tep: zip, ten: 'x', lop: 'nha' } })).status, (await goi('/api/du-an/thu/nap-mo-hinh', { than: { tep: zip, ten: '', tenLop: 'a' } })).status], [400, 400]);
+
+  assert.equal((await viec('/api/du-an/thu/lop/cong-trinh/dat', { ngam: true, ten: 'Bể ngầm' })).trangThai, 'xong');
+  await viec('/api/du-an/thu/cong-bo', { lop: ['cong-trinh'] });
+  const meta = (await goi('/dung/3d/thu/meta.json')).j, t0 = meta.kho.them.find(x => x.ma === 'cong-trinh');
+  assert.deepEqual([t0.ten, t0.ngam, t0.moHinh, t0.soDoiTuong], ['Bể ngầm', true, true, 3]);
+  assert.equal((await goi(`/dung/3d/thu/${meta.kho.tile['cong-trinh']}`)).status, 200);
+  assert.deepEqual((await goi('/dung/ogc/thu/collections/cong-trinh/items/bon')).j.properties.ten, 'Bồn');
+  await fs.mkdir(path.join(data, 'tiles', 'thu', 'v1', 'goi'), { recursive: true });
+  await fs.writeFile(path.join(data, 'tiles', 'thu', 'hien-hanh.json'), '{"rev":1}');
+  await fs.writeFile(path.join(data, 'tiles', 'thu', 'v1', 'goi', 'cao-do.json'), JSON.stringify({ caoDoGoc: 2, duong: [], lo: [{ cao: 350, ds: [0, 0, 50, 0, 0, -50] }] }));
+  const [lon, lat] = ll(10, 10);
+  assert.deepEqual((await goi(`/api/du-an/thu/mat-dat?lon=${lon}&lat=${lat}`)).j, { cao: 1.5, caoDo: 1.5 });
+  assert.equal((await goi('/api/du-an/thu/mat-dat?lon=x&lat=1')).status, 400);
 });
 
 test('trang theo dõi việc qua một kết nối: thấy việc bắt đầu, nhật ký, kết quả', async t => {

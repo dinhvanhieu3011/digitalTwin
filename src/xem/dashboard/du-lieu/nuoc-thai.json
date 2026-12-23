@@ -1,0 +1,13 @@
+{
+  "nguon": {
+    "ten": "amatavn.com",
+    "url": "https://amatavn.com/vi/industrial-parks/amata-city-ha-long-industrial-park/",
+    "ngayDoc": "2026-12-17"
+  },
+  "congSuatToanKcm3Ngay": 16000,
+  "tyLeNuocThaiTrenNuocCap": 0.8,
+  "tram": {
+    "HT-04": "Trạm xử lý nước thải số 1",
+    "HT-01": "Trạm xử lý nước thải số 2"
+  }
+}
