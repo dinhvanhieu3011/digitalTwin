@@ -38,7 +38,7 @@ export default function TongQuan({ cauNoi, khung }) {
   const matCat = tt.cheDoNhin === 'mat-cat';
   const kpi = <KpiBar icon="tong-quan" tieuDe="Tổng quan KCN" phu="Hôm nay" items={KPI} style={kieuHop(B.kpi)} />;
   const lop = (st) => (
-    <LayerToggles lopBat={tt.lopBat} lopLo={tt.lopLo} onBat={(ma, b) => cauNoi.lenh.batLop(ma, b)} style={st}
+    <LayerToggles lopBat={tt.lopBat} lopThem={tt.lopThem} lopLo={tt.lopLo} onBat={(ma, b) => cauNoi.lenh.batLop(ma, b)} style={st}
       ngam={{ lopNgam: tt.lopNgam, quyHoach: tt.quyHoach, haTang: tt.haTang, onBatLop: (ma, b) => cauNoi.lenh.batLopNgam(ma, b), onBatQuyHoach: (b) => cauNoi.lenh.batQuyHoach(b) }} />
   );
 

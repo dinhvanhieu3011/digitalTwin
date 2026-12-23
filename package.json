@@ -5,12 +5,12 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13"
   },
   "scripts": {
     "build": "node build.mjs",
-    "dev": "node server/tiles/toi-uu.mjs --neu-can --cong-bo && node server/index.mjs --dev",
-    "start": "node build.mjs && node server/tiles/toi-uu.mjs --neu-can --cong-bo && node server/index.mjs",
+    "dev": "node server/tiles/toi-uu.mjs --neu-can --cong-bo && node --no-warnings server/kho/lenh.mjs neu-can && node --no-warnings server/index.mjs --dev",
+    "start": "node build.mjs && node server/tiles/toi-uu.mjs --neu-can --cong-bo && node --no-warnings server/kho/lenh.mjs neu-can && node --no-warnings server/index.mjs",
     "test": "node --test \"tests/**/*.test.mjs\"",
     "test:e2e": "node tests/e2e/dashboard.mjs",
     "test:toc-do": "node tests/e2e/do-tai.mjs",
@@ -20,6 +20,9 @@
     "tiles:cong-bo": "node server/tiles/phien-ban.mjs cong-bo",
     "tiles:quay-lai": "node server/tiles/phien-ban.mjs quay-lai",
     "tiles:don": "node server/tiles/phien-ban.mjs don",
+    "kho": "node --no-warnings server/kho/lenh.mjs",
+    "quan-tri": "node build.mjs --quan-tri && node --no-warnings server/quan-tri/index.mjs",
+    "quan-tri:mat-khau": "node --no-warnings server/quan-tri/index.mjs mat-khau",
     "mang-sang": "node scripts/mang-sang.mjs"
   },
   "dependencies": {
@@ -33,6 +36,7 @@
     "polygon-clipping": "0.15.7",
     "react": "18.3.1",
     "react-dom": "18.3.1",
+    "sharp": "0.35.6",
     "shpjs": "^6.1.0",
     "three": "0.186.1"
   },

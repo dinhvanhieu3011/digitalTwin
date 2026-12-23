@@ -75,3 +75,14 @@ test('build lại vào thư mục cũ: dọn file cũ, không để sót', async
   assert.ok(!existsSync(path.join(out, 'assets', 'rac-cu.js')));
   assert.ok(r.files.includes('index.html') && r.files.some(f => f.startsWith('assets/')));
 });
+
+test('trang quản lý đóng gói riêng: trang công khai không chứa nó, nó không gọi ra ngoài', async t => {
+  const ra = await fs.mkdtemp(path.join(os.tmpdir(), 'twin-build-qt-'));
+  t.after(() => fs.rm(ra, { recursive: true, force: true }));
+  const { files } = await build({ out: ra, trang: 'quan-tri' }), trangChu = await fs.readFile(path.join(ra, 'index.html'), 'utf8');
+  assert.match(trangChu, /<title>Máy chủ 3D<\/title>[\s\S]*<script type="module" src="assets\/[^"]+\.js">/, 'địa chỉ tương đối để chạy được dưới đường dẫn con');
+  const chu = (await Promise.all(files.filter(f => /\.(js|css)$/.test(f)).map(f => fs.readFile(path.join(ra, f), 'utf8')))).join('\n');
+  assert.ok(chu.includes('/api/dang-nhap'));
+  for (const c of ['fonts.googleapis', 'jsdelivr', 'unpkg.com', 'cdnjs.']) assert.ok(!chu.includes(c), c);
+  for (const f of tep.filter(f => f.endsWith('.js'))) assert.ok(!(await fs.readFile(path.join(out, 'assets', f), 'utf8')).includes('/api/dang-nhap'), `${f} của trang công khai chứa mã trang quản lý`);
+});

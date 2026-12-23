@@ -22,7 +22,7 @@ export const ADOPTED = Object.freeze(['nha', 'duong', 'cau', 'nuoc', 'mang-xanh'
 const FLAT = new Set(['duong', 'nuoc', 'mang-xanh', 'nen', 'lo', 'duong-noi-bo', 'duong-ht']);
 /** Không đổ bóng: mặt phẳng + hạ tầng quy hoạch (vẽ mờ: bóng đặc của vật mờ trông sai). */
 const KHONG_BONG = new Set([...FLAT, 'ngam-qh', 'san-xa', 'grass', 'khop_lo_co', 'khop_lo_duong_noi_bo',
-  'khop_lo_san_be_tong', 'concrete_road', 'asphalt']);
+  'khop_lo_san_be_tong', 'concrete_road', 'asphalt', 'them-mat']);
 /** Độ đục của hạ tầng quy hoạch (lớp qh-*). */
 export const NGAM_QH_MO = 0.35;
 const RENAME = { _ainfo: 'aInfo', _aroad: 'aRoad' };
@@ -50,10 +50,12 @@ export function makeMats() {
   ngam.name = 'ngam';
   const ngamQh = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide, transparent: true, opacity: NGAM_QH_MO, depthWrite: false });
   ngamQh.name = 'ngam-qh';
+  // Lớp lấy từ kho (server/kho/dung.mjs) không ghi pháp tuyến cho hình toàn mặt phẳng: tệp nhẹ hơn một nửa. flatShading tính lại đúng hướng từng mặt.
+  const phang = m => { const p = m.clone(); p.flatShading = true; return p; };
   return {
     nha: buildingMaterial(), duong: roadMaterial(), cau, nuoc: waterMaterial(),
     'mang-xanh': flatMaterial('green'), den: lampMaterial(), xe: vehicleMaterial(), 'duong-noi-bo': noiBo, 'duong-ht': duongHt,
-    ngam, 'ngam-qh': ngamQh,
+    ngam, 'ngam-qh': ngamQh, 'ngam-phang': phang(ngam), 'ngam-qh-phang': phang(ngamQh),
   };
 }
 
@@ -97,7 +99,8 @@ export function adoptMesh(mesh, mats, { tongMau = false, soCay = null } = {}) {
     }
   }
   const name = Array.isArray(mesh.material) ? null : mesh.material?.name ?? '';
-  const shared = name != null && Object.hasOwn(mats, name) ? mats[name] : null;
+  const phang = !g.getAttribute('normal') && name != null && Object.hasOwn(mats, `${name}-phang`) ? mats[`${name}-phang`] : null;
+  const shared = phang ?? (name != null && Object.hasOwn(mats, name) ? mats[name] : null);
   if (shared) {
     if (shared.userData.colorFromTile && mesh.material !== shared) {
       // màu/màu đỉnh theo tile đầu tiên (mọi tile cùng một màu của bộ dựng); vật liệu glTF của tile để thư viện tự huỷ khi dỡ
@@ -167,7 +170,7 @@ export function boDangKyCay(root, soCay) {
 export function adoptScene(root, mats, opts = {}) {
   let n = 0;
   root.traverse(o => {
-    if (!o.isMesh || o.userData.netXa) return; // nét nhìn xa của lớp ngầm (src/lop/net-xa.js) có vật liệu riêng
+    if (!o.isMesh || o.userData.netXa || o.material?.name === 'anh-xa') return; // mức nhìn xa (src/lop/net-xa.js) có vật liệu riêng
     adoptMesh(o, mats, opts);
     if (Object.values(mats).includes(o.material)) n++;
   });

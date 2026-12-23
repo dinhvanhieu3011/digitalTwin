@@ -244,3 +244,20 @@ test('chưa build (không có dist/index.html) → 404 có lời nhắc, không 
     await fs.rm(trong, { recursive: true, force: true });
   }
 });
+
+test('máy chủ công khai chỉ dùng built-in của Node và các tệp trong server/ (máy chủ thật không có src/ và node_modules)', async () => {
+  const goc = path.resolve('server'), daXem = new Set(), hang = [path.join(goc, 'index.mjs')];
+  for (let f; (f = hang.pop());) {
+    if (daXem.has(f)) continue;
+    daXem.add(f);
+    const ma = await fs.readFile(f, 'utf8');
+    for (const [, ten] of ma.matchAll(/(?:^|\n)\s*(?:import|export)[^;'"]*?from\s*'([^']+)'/g)) {
+      if (ten.startsWith('node:')) continue;
+      assert.ok(ten.startsWith('.'), `${path.basename(f)} dùng thư viện ${ten}`);
+      const d = path.resolve(path.dirname(f), ten);
+      assert.ok(d.startsWith(goc + path.sep), `${path.basename(f)} dùng tệp ngoài server/: ${ten}`);
+      hang.push(d);
+    }
+  }
+  assert.ok([...daXem].some(f => f.endsWith('phuc-vu.mjs')));
+});

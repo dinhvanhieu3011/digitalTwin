@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Đóng gói thư mục data/ (không nằm trong git) để chạy ở máy khác.
 //
-//   node scripts/dong-goi-du-lieu.mjs                 → du-lieu-chay.tar.gz  (đủ để chạy trang: tile hiện hành + GLB được tham chiếu)
+//   node scripts/dong-goi-du-lieu.mjs                 → du-lieu-chay.tar.gz  (đủ để chạy trang: tile hiện hành + GLB được tham chiếu + kho lớp)
 //   node scripts/dong-goi-du-lieu.mjs --day-du        → du-lieu-day-du.tar.gz (cả data/: IFC gốc, thư viện GLB, bản tile cũ… ~500 MB)
 //   node scripts/dong-goi-du-lieu.mjs --du-an khac    → dự án khác trong data/tiles/ (mặc định songkhoai)
 //   node scripts/dong-goi-du-lieu.mjs --ra duong/dan.tar.gz
@@ -58,6 +58,8 @@ if (dayDu) {
   for (const b of [...bam].sort()) (co(rel('data', 'mo-hinh', b)) ? muc : khongCo).push(co(rel('data', 'mo-hinh', b)) ? rel('data', 'mo-hinh', b) : b);
   console.log(`Bản tile v${rev}, ${bam.size - khongCo.length}/${bam.size} tệp mo-hinh được tham chiếu`);
   if (khongCo.length) console.warn('Cảnh báo: thiếu trong data/mo-hinh/: ' + khongCo.join(', '));
+  // Kho lớp (server/kho/): chạy `npm run kho -- don` trước cho nhẹ. Không đưa vào git: máy kia tự nhập lại từ ô thô.
+  if (!vaoGit && co(rel('data', 'kho', duAn))) muc.push(rel('data', 'kho', duAn));
 }
 
 if (vaoGit) {
@@ -78,7 +80,8 @@ const ds = `.ds-dong-goi-${process.pid}.txt`;
 fs.writeFileSync(path.join(ROOT, ds), muc.join('\n') + '\n');
 try {
   // Chạy tar ở gốc dự án với đường dẫn tương đối: GNU tar (Git Bash) hiểu 'e:\...' là máy từ xa.
-  execFileSync('tar', ['-czf', path.relative(ROOT, ra) || ra, '-T', ds], { cwd: ROOT, stdio: 'inherit' });
+  // data/quan-tri: tài khoản và tệp đang tải lên của trang quản lý, không rời khỏi máy
+  execFileSync('tar', ['-czf', path.relative(ROOT, ra) || ra, '--exclude=data/quan-tri', '-T', ds], { cwd: ROOT, stdio: 'inherit' });
 } finally { fs.rmSync(path.join(ROOT, ds), { force: true }); }
 const mb = (fs.statSync(ra).size / 1048576).toFixed(1);
 console.log(`Xong: ${ra} (${mb} MB)\nMáy đích: giải nén ở gốc dự án → tar -xzf ${path.basename(ra)}`);

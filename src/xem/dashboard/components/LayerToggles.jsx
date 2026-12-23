@@ -24,15 +24,16 @@ function Dong({ ten, mau, bat, onChange, mo }) {
 }
 
 /**
- * Lớp hiển thị: 3 lớp thật điều khiển cảnh 3D qua `batLop`; 2 lớp chưa có dữ liệu bị mờ; Mạng ngầm (LopNgam) điều khiển 7 bộ môn.
+ * Lớp hiển thị: 3 lớp thật và các lớp thêm từ trang quản lý (`lopThem`) điều khiển cảnh 3D qua `batLop`; 2 lớp chưa có dữ liệu bị mờ; Mạng ngầm (LopNgam) điều khiển 7 bộ môn.
  * `lopLo === false` → Ranh lô mờ. Thiếu `ngam` → không vẽ phần mạng ngầm.
  */
-export default function LayerToggles({ lopBat, lopLo = true, onBat, ngam, style, className }) {
+export default function LayerToggles({ lopBat, lopThem = [], lopLo = true, onBat, ngam, style, className }) {
   return (
     <Panel tieuDe="Lớp hiển thị" phu="Bộ lọc: Vận hành" style={style} className={`db-lopds${className ? ` ${className}` : ''}`}>
       {THAT.map((l) => (
         <Dong key={l.ma} ten={l.ten} mau={l.mau} mo={l.ma === 'lo' && lopLo === false} bat={lopBat?.[l.ma] !== false} onChange={(b) => onBat?.(l.ma, b)} />
       ))}
+      {lopThem.map((l) => <Dong key={l.ma} ten={l.ten} mau={l.mau} bat={lopBat?.[l.ma] === true} onChange={(b) => onBat?.(l.ma, b)} />)}
       {MO.map((l) => <Dong key={l.ten} ten={l.ten} mau={l.mau} bat={false} mo />)}
       {ngam ? <LopNgam kieu="nhung" {...ngam} /> : null}
     </Panel>

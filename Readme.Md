@@ -10,7 +10,7 @@ số liệu vận hành là minh hoạ, đối tượng trên 3D (lô, đường
 
 ## Yêu cầu
 
-- Node.js 22 trở lên.
+- Node.js 22.13 trở lên (kho lớp dùng SQLite có sẵn trong Node). Node cũ hơn vẫn chạy được trang bằng bản dựng, không có kho lớp.
 - Thư mục `data/` (khoảng 500 MB: tile 3D, lô, công trình, mô hình GLB, IFC gốc). Thư mục này **không nằm trong git**; chép tay
   vào gốc dự án. Tối thiểu để trang chạy: `data/tiles/songkhoai/`. Để chép sang máy khác dùng
   `node scripts/dong-goi-du-lieu.mjs` (xem "Chép dữ liệu sang máy khác" dưới).
@@ -21,7 +21,7 @@ số liệu vận hành là minh hoạ, đối tượng trên 3D (lô, đường
 
 ```bash
 npm install
-npm start          # build, tối ưu tile nếu bản đang dùng chưa tối ưu (lần đầu khoảng 40 giây), rồi mở máy chủ
+npm start          # build; lần đầu tối ưu tile (khoảng 40 giây) và nhập kho lớp (khoảng 20 giây); rồi mở máy chủ
 ```
 
 Mở `http://127.0.0.1:8080/`.
@@ -175,6 +175,8 @@ npx playwright install chromium  # một lần
 npm run test:e2e                 # mở trang thật trên dữ liệu thật, ảnh chụp ra tests/out/
 npm run test:toc-do              # đo tốc độ người xem cảm nhận được, so với đích (cần Chrome có card đồ hoạ)
 node tests/e2e/lop-mau.mjs       # trang mẫu dùng lớp
+node tests/e2e/kho-lop.mjs       # sửa một ống trong kho: người xem chỉ tải lại ô đã đổi
+node tests/e2e/quan-tri.mjs      # trang quản lý: đăng nhập, sửa, công bố, quay lại, thả tệp thành lớp mới, trang công khai tự có lớp đó
 ```
 
 `npm run test:e2e` có nhiều nhóm. A–G (đợt 0): hai màn hiện có và các tình huống dễ gặp lúc demo (mất mạng, thiếu bản tile, tham số địa chỉ
@@ -208,6 +210,82 @@ sang ống thật), tạo bản đồ Cao độ, Ngập 3D, kè, gói tải mộ
 `data/du-an/<dự án>/cong-thuc.json`; không có tệp thì dùng mặc định trong `server/tiles/cong-thuc.mjs`. Mỗi bản có `bao-cao.json`: dung lượng từng
 lớp, từng ô, chỗ vượt ngân sách, phần làm không được. Tile hỏng thì không công bố được; mất một tính năng hoặc vượt ngân sách thì phải ghi `--ly-do`.
 
+## Kho lớp 3D: sửa đối tượng, chọn phương án, công bố từng lớp
+
+7 mạng ngầm và lô đất nằm trong **kho** `data/kho/<dự án>/`, mỗi lớp một tệp SQLite và phiên bản riêng. Sửa một ống thì chỉ dựng lại ô chứa nó (khoảng 0,2
+giây), và người đã mở trang trước đó chỉ tải lại khoảng 75 KB. Các lớp nền (đường, công trình, cây, thiết bị, kè) vẫn lấy từ bản dựng `v<N>`.
+
+```bash
+npm run kho -- tinh-trang                                 # các lớp, bản đang dùng, bản nháp
+npm run kho -- phuong-an cap-nuoc                         # bảng chấm: mỗi phương án tải bao nhiêu, thấy được bao nhiêu
+npm run kho -- phuong-an cap-nuoc luoi+anh                # chọn tay rồi xử lý lại; `tu-dong`: trả lại cho máy chọn
+npm run kho -- sua cap-nuoc "ifc:00xLFs…" dn=315 trangThai=da-lam    # sửa một đối tượng → bản nháp
+TWIN_NHAP=1 node server/index.mjs                         # xem thử mọi bản nháp (PowerShell: $env:TWIN_NHAP=1; …)
+npm run kho -- cong-bo cap-nuoc --ly-do "đổi ống"         # người xem thấy ngay, không khởi động lại máy chủ
+npm run kho -- quay-lai cap-nuoc 1                        # dùng lại bản 1 của riêng lớp này
+npm run kho -- nhap-ban-dung --cong-bo                    # nhập lại từ bản dựng đang dùng (sau khi dựng lại dữ liệu IFC)
+```
+
+`npm run kho` không kèm gì in ra mọi lệnh. Máy tự chọn phương án bằng cách chấm từng cách ở ba tầm nhìn: loại cách nào thấy ít hơn 90 % so với cách thấy rõ
+nhất, rồi lấy cách nhanh nhất; nhanh ngang nhau thì lấy cách đơn giản nhất.
+
+| Phương án | Hợp với |
+|---|---|
+| Một tệp (`mot-tep`) | Lớp nhỏ |
+| Lưới + nét từ xa (`luoi+net`) | Ống, cáp, đường |
+| Lưới + ảnh từ trên (`luoi+anh`) | Nhiều vật dày đặc |
+| Vật to trước + ảnh từ trên (`to-truoc+anh`) | Thành phố, cần thấy nhà cao tầng nổi khối từ xa |
+| Lưới (`luoi`), Vật to trước (`to-truoc`) | Để so sánh |
+
+Cùng mã này đã thử với thành phố giả một triệu nhà trên 36 × 36 km (máy dev, mạng giả lập 30 ms, 50 Mbps): mở 0,9 giây, bay tới một quận 0,9 giây, tới một khu
+phố 0,2 giây; xử lý cả lớp 49 giây với 0,9 GB RAM; sửa một nhà 0,3–0,4 giây; tra cứu 1–90 ms.
+
+Chưa làm được trong kho: nối PostGIS, mô hình GLB và IFC, quét laser, lặp mẫu (cây, đèn). Bản đồ Cao độ, Ngập và trắc dọc vẫn tính từ bản dựng nên không đổi
+theo khi sửa đối tượng trong kho.
+
+## Trang quản lý
+
+Mọi việc ở trên làm được trên web, kiểu GeoServer hoặc Cesium ion, không cần dòng lệnh:
+
+```bash
+npm run quan-tri                       # mở http://127.0.0.1:8090/ ; lần đầu in ra tài khoản admin và mật khẩu, chỉ một lần
+npm run quan-tri:mat-khau -- <tên>     # thêm người, hoặc đặt lại mật khẩu
+```
+
+Chạy song song với `npm start`: hai máy chủ dùng chung `data/`, công bố ở trang quản lý thì trang công khai thấy ngay ở lần mở kế tiếp.
+
+- **Thêm lớp:** thả tệp GeoJSON, CSV có cột toạ độ hoặc Shapefile nén `.zip`. Máy tự nhận dấu ngăn cách, bảng mã, cột toạ độ, hệ toạ độ (kinh vĩ độ, VN-2000 mọi kinh
+  tuyến trục, UTM, Web Mercator), nêu từng dòng hỏng, cho xem trước vị trí trên bản đồ. Công bố xong thì lớp tự có trong "Lớp hiển thị" của trang chính, bấm vào vật thì
+  đọc được các cột của tệp.
+- **Sửa:** bấm vào vật trên hình 3D hoặc trong bảng; sửa thuộc tính, dời, xoá. Ra bản nháp, xem thử ngay trong trang, công bố khi vừa ý. Hai người cùng sửa một vật thì
+  người lưu sau phải xem lại.
+- **Mỗi lớp** có bảng dữ liệu, phương án (máy chọn hoặc tự chọn), cách hiển thị, bản đồ ô, lịch sử và quay lại, địa chỉ để dùng ở nơi khác.
+- **Trang Máy chủ:** hàng đợi, bản nháp đang chờ, dọn tệp cũ, ổ đĩa, RAM.
+
+Việc nặng chạy ở tiến trình con có trần bộ nhớ, mỗi lúc một việc: việc hỏng thì chỉ việc đó hỏng, bản đang công bố không đổi. Đo trên máy dev: tệp GeoJSON 268 MB có một
+triệu nhà, đọc thử 9 giây, từ lúc bấm Thêm lớp tới lúc xem được 2 phút, đỉnh 0,85 GB RAM; tìm chữ trong một triệu dòng 1,6 giây.
+
+| Biến môi trường | Mặc định | |
+|---|---|---|
+| `PORT`, `HOST` | 8090, 127.0.0.1 | Chỉ mở ra ngoài qua nginx có HTTPS |
+| `TWIN_CONG_KHAI` | `http://127.0.0.1:8080` | Địa chỉ trang công khai, hiện trong mục Dùng lớp |
+| `QUAN_TRI_RAM_MB` | 1536 | Trần bộ nhớ của tiến trình xử lý |
+| `QUAN_TRI_TEP_MB` | 500 | Tệp tải lên lớn nhất; nginx cũng phải nới `client_max_body_size` |
+| `QUAN_TRI_DUONG` | trống | Đường dẫn con khi đứng chung tên miền, vd `/quan-tri` |
+
+Tài khoản (mật khẩu băm scrypt) và tệp đang tải lên nằm ở `data/quan-tri/`, không vào git và không vào gói `dong-goi-du-lieu.mjs`. Xem, xoá người:
+`node server/quan-tri/index.mjs ds-nguoi`, `… xoa-nguoi <tên>`.
+
+**Bản đang chạy thật:** <https://bansaoso.c2tech.vn/quan-tri/>, trên server 105. Từ 2026-12-23 server giữ bản gốc của kho lớp; `data/kho` ở máy dev chỉ để thử, đừng chép đè lên server.
+Tệp systemd và nginx ở `scripts/may-chu-105/`. Lệnh trên server phải chạy bằng đúng người dùng của dịch vụ, ví dụ:
+
+```bash
+cd /opt/digitaltwin && runuser -u digitaltwin-qt -- env TWIN_DATA=/opt/digitaltwin/data /opt/node24/bin/node --no-warnings server/kho/lenh.mjs tinh-trang
+```
+
+Sao lưu: `npm run kho -- sao-luu <thư mục> [--giu 14]` nén kho của mọi dự án và tài khoản; trên server chạy tự động lúc 02:15 vào `/var/backups/digitaltwin`. Khôi phục: dừng
+dịch vụ quản lý, giải nén vào `data/kho`, chạy lại.
+
 ## Máy chủ lớp
 
 Theo chuẩn **OGC API – Features** nên QGIS (Add WFS / OGC API – Features Layer) và phần mềm GIS khác nối thẳng vào được. Chỉ đọc.
@@ -217,9 +295,10 @@ Theo chuẩn **OGC API – Features** nên QGIS (Add WFS / OGC API – Features 
 | `/ogc/songkhoai/collections` | Danh mục lớp: tên, hộp bao, cột, số đối tượng, địa chỉ 3D Tiles |
 | `/ogc/songkhoai/collections/cap-nuoc/items?loai=van&limit=10` | Đối tượng (GeoJSON), lọc theo cột; `bbox=tây,nam,đông,bắc`, `offset` |
 | `/ogc/songkhoai/collections/cap-nuoc/items/<khoá>` | Một đối tượng kèm hồ sơ |
+| `/3d/songkhoai/<lớp>/tileset.json` | Hình 3D (3D Tiles 1.1) cho Cesium, QGIS. Địa chỉ cố định: công bố bản mới thì nơi đang nối tự thấy |
 
-Cột `tinhTrang`, `ngayLapDat`, `hanBaoTri` là số liệu minh hoạ; danh mục có ghi rõ. Danh mục và đối tượng nằm sẵn trong từng phiên bản
-(`lop.json`, `doi-tuong/<lớp>.geojson`).
+Cột `tinhTrang`, `ngayLapDat`, `hanBaoTri` là số liệu minh hoạ; danh mục có ghi rõ. Lớp trong kho đọc từ bản chụp SQLite của bản đang dùng; lớp nền đọc
+`lop.json`, `doi-tuong/<lớp>.geojson` của bản dựng. Lớp trên 20.000 đối tượng chỉ lọc được theo cột ít giá trị khác nhau, hoặc phải kèm `bbox`.
 
 ## Dùng lớp trong trang web
 
@@ -233,19 +312,24 @@ kho.danhSach({ nhom: 'ngam' });                           // có những lớp n
 const { tong, doiTuong } = await kho.tim('cap-nuoc', { loc: { loai: 'van' }, toiDa: 20 });
 const van = await kho.xem('cap-nuoc', doiTuong[0].khoa);  // kèm hồ sơ
 const cho = kho.viTri(106.8151679, 20.9786256);           // kinh, vĩ độ → vị trí trong cảnh
+const vat = kho.chonTai(x, y);                            // bấm trúng vật nào (toạ độ màn hình −1…1) → { lop, khoa } ; lớp trong kho
+kho.toSang('cap-nuoc', van.khoa, van.hinh);               // tô sáng một vật; kho.toSang(null) để thôi
 // mỗi khung hình, trước khi vẽ:
 kho.capNhat();
 ```
 
 Tìm bản đang dùng, tải theo gói, đổi mức xa / gần, đặt đúng toạ độ và biên dịch shader trước đều nằm trong `src/lop/`; trang chính cũng dùng bộ này. Ví dụ
-chạy được: `src/vi-du/lop.js`, mở tại `/vi-du/lop.html`.
+chạy được: `src/vi-du/lop.js`, mở tại `/vi-du/lop.html` (dự án khác: `?du-an=<mã>`).
 
 ## Cấu trúc
 
 | Đường dẫn | Nội dung |
 |---|---|
-| `index.html`, `vi-du/lop.html`, `build.mjs` | Mẫu trang và bộ đóng gói (esbuild → `dist/`). Không đọc dữ liệu |
+| `index.html`, `vi-du/lop.html`, `quan-tri.html`, `build.mjs` | Mẫu trang và bộ đóng gói (esbuild → `dist/`; `--quan-tri` → `dist-quan-tri/`). Không đọc dữ liệu |
 | `server/index.mjs` | Máy chủ chỉ đọc: `dist/`, `/3d/<dự án>/…`, `/ogc/<dự án>/…` (`lop-ogc.mjs`), `/mo-hinh/…`. Chỉ dùng built-in của Node |
+| `server/kho/` | Kho lớp: `csdl` (SQLite), `hinh`, `chia` (chia ô), `xa` (mức nhìn xa), `dung`, `tho` (dựng ô), `cham` (chấm phương án), `lop` (vòng đời của lớp), `lenh` (dòng lệnh), `phuc-vu` (phần máy chủ công khai dùng) |
+| `server/quan-tri/` | Máy chủ quản lý: `index`, `api`, `tai-khoan`, `hang-doi` + `tho-viec` (hàng đợi và tiến trình xử lý), `tho-tra` (tra bảng), `doc-tep`, `he-toa-do`, `nap-tep` (tệp → lớp) |
+| `src/quan-tri/` | Giao diện trang quản lý (React); hình 3D trong trang dùng đúng `src/lop/` |
 | `src/lop/` | Bộ dùng lớp cho trang web (xem "Dùng lớp trong trang web") |
 | `src/xem/main.js` | Điểm vào của trang: cảnh 3D, nạp tile, chọn lô, cầu nối sang dashboard |
 | `src/xem/dashboard/` | Dashboard React: `logic.js` (danh sách phân hệ), `man/` (mỗi phân hệ một màn), `components/`, `du-lieu/` (JSON minh hoạ) |
@@ -602,8 +686,9 @@ Số đo (tile v49, 2026-12-15; v50 2026-12-16 chỉ đổi mặt nước — c�
 | 2 (rút gọn) | Bảng công trình đặc biệt, nhãn nổi, so ảnh vệ tinh 6 vị trí (khoanh lại nhà xưởng chưa làm) | **Xong** (tile v42) |
 | Hồ sơ tài sản | Danh mục tài sản từ IFC, hồ sơ bảo trì minh hoạ, thẻ tài sản, khung BIM 360°, màn 11 Tài sản & Bảo trì; nhìn xuyên đối tượng ngầm, cống theo hình IFC (cả lớp ngầm, tối giản), kết nối hai đầu tuyến | **Xong** (tile v53, e2e P; 6 ảnh khung BIM chờ duyệt) |
 | Nhiều khung | Dashboard xem được trên laptop, màn trình chiếu, máy tính bảng ngang / dọc (cảm ứng): 5 khung thiết kế, ngăn kéo, dải dưới, tấm thẻ có tab; bỏ ngưỡng 1600 px | **Xong** (e2e Q; 15 ảnh `tests/out/khung.html` chờ duyệt) |
-| FE nhanh, máy chủ lớp | Phiên bản tile tự chứa, nháp / công bố / quay lại; mức nhìn xa cho lớp ngầm; biên dịch shader trước; máy chủ lớp OGC; bộ dùng lớp cho trang web ([spec](docs/superpowers/specs/2026-12-22-quan-tri-du-lieu-design.md), đợt A) | **Xong ở máy dev** (tile v54), chưa đưa lên máy chủ |
-| Trang quản trị dữ liệu | Đợt B–D của spec trên | Chưa làm |
+| FE nhanh, máy chủ lớp | Phiên bản tile tự chứa, nháp / công bố / quay lại; mức nhìn xa cho lớp ngầm; biên dịch shader trước; máy chủ lớp OGC; bộ dùng lớp cho trang web ([spec](docs/superpowers/specs/2026-12-22-quan-tri-du-lieu-design.md), đợt A) | **Xong** (tile v54, đang chạy ở bansaoso.c2tech.vn) |
+| Máy chủ 3D, đợt 1 | Kho đối tượng, phương án tự chọn hoặc chọn tay, phiên bản từng lớp, sửa từng đối tượng; thử với thành phố một triệu nhà ([spec](docs/superpowers/specs/2026-12-23-may-chu-3d-design.md)) | **Xong ở máy dev**, chưa đưa lên máy chủ |
+| Máy chủ 3D, đợt 2–4 | Trang quản lý trên web; tải tệp lên và nối PostGIS; địa hình, ảnh vệ tinh cỡ thành phố | Chưa làm |
 | 3 | Cấp điện, Cấp nước, Thoát nước, Xử lý nước thải | Chưa làm |
 | 4 | Khách hàng, Môi trường, An ninh, Giao thông | Chưa làm |
 | 5 | Kịch bản demo, số liệu "trực tiếp", hiệu năng | Chưa làm |

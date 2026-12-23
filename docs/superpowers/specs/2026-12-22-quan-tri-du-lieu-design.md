@@ -1,7 +1,7 @@
 # Trang quản trị dữ liệu và tối ưu tải FE — Thiết kế
 
 Ngày: 2026-12-22. Dự án: Digital Twin KCN Amata Sông Khoai. Thiết kế tổng thể: `2026-12-11-digital-twin-song-khoai-design.md`.
-Trạng thái: chủ dự án đồng ý làm ngay đợt A, thêm mức nhìn xa, máy chủ lớp và cách FE dùng lớp đơn giản (2026-12-22). Đợt B–D chờ duyệt tiếp.
+Trạng thái: chủ dự án đồng ý làm ngay đợt A, thêm mức nhìn xa, máy chủ lớp và cách FE dùng lớp đơn giản (2026-12-22). Đợt B–D được thay bằng `2026-12-23-may-chu-3d-design.md`.
 
 Tài liệu này thay đổi mục 3 "Không làm" của thiết kế tổng thể: dự án có thêm đăng nhập và máy chủ ghi dữ liệu, nhưng **chỉ trong
 trang quản trị**. Trang công khai vẫn chỉ đọc, không đăng nhập.

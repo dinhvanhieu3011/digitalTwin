@@ -1,0 +1,41 @@
+# Trang quan ly lop 3D: bansaoso.c2tech.vn/quan-tri (nginx chuyen vao, xem nginx-quan-tri.conf). Nguoi dung rieng, chi ghi duoc hai thu muc duoi.
+[Unit]
+Description=Digital Twin: quan ly lop 3D (bansaoso.c2tech.vn/quan-tri)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/digitaltwin
+Environment=PORT=8142
+Environment=HOST=127.0.0.1
+Environment=TWIN_DATA=/opt/digitaltwin/data
+Environment=TWIN_CONG_KHAI=https://bansaoso.c2tech.vn
+Environment=QUAN_TRI_DUONG=/quan-tri
+Environment=QUAN_TRI_RAM_MB=1024
+Environment=QUAN_TRI_TEP_MB=500
+Environment=KHO_LUONG=2
+ExecStart=/opt/node24/bin/node --no-warnings /opt/digitaltwin/server/quan-tri/index.mjs
+Restart=on-failure
+RestartSec=3
+User=digitaltwin-qt
+Group=www-data
+# tep moi: nhom www-data (trang cong khai) doc duoc, nguoi khac thi khong
+UMask=0027
+# may con khoang 2,3 GB RAM: tien trinh xu ly vuot tran thi chi no bi dung, trang van chay
+MemoryMax=1500M
+OOMPolicy=continue
+CPUWeight=40
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/opt/digitaltwin/data/kho /opt/digitaltwin/data/quan-tri
+
+[Install]
+WantedBy=multi-user.target

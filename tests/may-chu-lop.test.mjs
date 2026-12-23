@@ -66,11 +66,11 @@ test('trang gốc, chuẩn hỗ trợ, mô tả API: đủ liên kết để ph�
   assert.ok(api.body.paths['/collections/cap-nuoc/items'].get.parameters.some(p => p.name === 'loai' && p.schema.enum.length === 2));
 });
 
-test('danh mục lớp: chỉ lớp có đối tượng, có địa chỉ 3D Tiles của đúng bản, ghi rõ cột minh hoạ', async () => {
+test('danh mục lớp: chỉ lớp có đối tượng, có địa chỉ 3D Tiles cố định, ghi rõ cột minh hoạ', async () => {
   const { collections } = (await j('/ogc/sk/collections')).body;
   assert.deepEqual(collections.map(c => c.id), ['cap-nuoc']);
   const [c] = collections;
-  assert.deepEqual(c.links.filter(l => l.type === 'application/json+3dtiles').map(l => l.href), [`${chinh.url}/3d/sk/v54/ngam-cap-nuoc/tileset.json`, `${chinh.url}/3d/sk/v54/qh-cap-nuoc/tileset.json`]);
+  assert.deepEqual(c.links.filter(l => l.type === 'application/json+3dtiles').map(l => l.href), [`${chinh.url}/3d/sk/ngam-cap-nuoc/tileset.json`, `${chinh.url}/3d/sk/qh-cap-nuoc/tileset.json`]);
   assert.match(c.description, /tinhTrang là số liệu minh hoạ/);
   assert.deepEqual((await j('/ogc/sk/collections/cap-nuoc')).body, c);
 });

@@ -31,9 +31,9 @@ export function khoGoi(theoLop, tai = (...a) => fetch(...a)) {
   }
   return {
     nap,
-    /** `ten` = '<lớp>/<tệp>' (đường dẫn trong thư mục phiên bản). → Uint8Array | null */
-    async lay(ten, signal) {
-      const tep = await nap(ten.split('/')[0]);
+    /** `ten`: tên tệp trong gói. `lop`: lớp có gói đó; bỏ trống thì là đoạn đầu của `ten` ('<lớp>/<tệp>' của bản dựng). → Uint8Array | null */
+    async lay(ten, signal, lop = ten.split('/')[0]) {
+      const tep = await nap(lop);
       signal?.throwIfAborted();
       return tep?.get(ten) ?? null;
     },

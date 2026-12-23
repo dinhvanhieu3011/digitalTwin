@@ -46,15 +46,17 @@ export async function doanTheoLop(ban, { caoDoGoc, boDoanNganM }) {
   return out;
 }
 
-async function glbNet(diem, mau) {
+/** Mức nhìn xa → GLB: `diem` = các đoạn thẳng [x, y, z] × 2, `cham` = các điểm [x, y, z] (trang vẽ thành chấm tròn cỡ cố định). Một trong hai có thể trống. */
+export async function glbNet(diem, mau, cham = null) {
   const doc = new Document();
   doc.setLogger(new Logger(Logger.Verbosity.SILENT));
   const buffer = doc.createBuffer();
   const c = new THREE.Color(mau); // THREE.Color giữ giá trị tuyến tính, đúng hệ của baseColorFactor
   const vl = doc.createMaterial('ngam-xa').setBaseColorFactor([c.r, c.g, c.b, 1]).setMetallicFactor(0);
-  const prim = doc.createPrimitive().setMode(Primitive.Mode.LINES).setMaterial(vl)
-    .setAttribute('POSITION', doc.createAccessor().setType('VEC3').setArray(diem).setBuffer(buffer));
-  const scene = doc.createScene().addChild(doc.createNode('Tuyến ngầm').setMesh(doc.createMesh().addPrimitive(prim)));
+  const scene = doc.createScene(), them = (ten, kieu, mang) => scene.addChild(doc.createNode(ten).setMesh(doc.createMesh().addPrimitive(
+    doc.createPrimitive().setMode(kieu).setMaterial(vl).setAttribute('POSITION', doc.createAccessor().setType('VEC3').setArray(mang).setBuffer(buffer)))));
+  if (diem.length) them('Tuyến ngầm', Primitive.Mode.LINES, diem);
+  if (cham?.length) them('Điểm', Primitive.Mode.POINTS, cham);
   doc.getRoot().setDefaultScene(scene);
   await doc.transform(quantize({ quantizePosition: 16 }));
   return Buffer.from(await (await getIO()).writeBinary(doc));

@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { getIO, writeGlb } from './gltf-out.mjs';
+import { dongGoi } from './goi.mjs';
 import { matDuongDaDung, cayTrenDuong } from './cay-trang-tri.mjs';
 import { taoPho, datTru, lapBo, lienMach, kheNuoc, goiDuong } from './pho.mjs';
 import { catNen } from './cat-nen.mjs';
@@ -16,6 +17,8 @@ import { matNgap } from './mat-ngap.mjs';
 import { lopKhop } from './cong-thuc.mjs';
 import { chinhCho } from '../../src/scene/tong-mau.js';
 import { laTenNha, laVatLieuNha } from '../../src/xem/nha.js';
+
+export { dongGoi };
 
 // Dữ liệu gốc của layer-cong-trinh: ảnh nằm liên tiếp ở đầu BIN. Giữ nguyên chính xác
 // phần đã nén meshopt và metadata; chuyển ảnh sang URI băm dùng chung giữa các lá.
@@ -190,14 +193,6 @@ export async function taoMucGiua(glb, root) {
   });
   const { buf } = await writeGlb(objects, { features: { name: 'cong_trinh', ids: 'ctIndex', props } });
   return buf;
-}
-
-// Một lượt tải cho nhiều tệp nhỏ. Header: u32 LE độ dài JSON, [[tên, số byte], ...], rồi nối các tệp. Tên = '<lớp>/<tệp>'.
-export function dongGoi(files) {
-  const header = Buffer.from(JSON.stringify(files.map(([name, buf]) => [name, buf.length])));
-  const size = Buffer.alloc(4);
-  size.writeUInt32LE(header.length);
-  return Buffer.concat([size, header, ...files.map(([, buf]) => buf)]);
 }
 
 /** Ô thô của bộ dựng (t-0-1….glb), không gồm tệp do các bước sau thêm. */

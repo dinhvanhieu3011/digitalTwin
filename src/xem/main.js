@@ -10,7 +10,8 @@ import './xem.css';
 import * as THREE from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'; // bộ nạp tile đã kéo vào gói: không tăng cỡ
-import { KhoLop, moNguon, layJson as getJson, KhongThay as NotFound } from '../lop/index.js';
+import { chonTai, KhoLop, moNguon, layJson as getJson, KhongThay as NotFound } from '../lop/index.js';
+import { apChiTiet, apDanhMuc } from '../../server/kho/ho-so-de.mjs';
 import { Stage } from '../scene/stage.js';
 import { U } from '../scene/materials.js';
 import { GIO_MAC_DINH } from '../scene/khong-khi.js';
@@ -310,6 +311,7 @@ function adoptLots(scene) {
     g.setAttribute('position', new THREE.BufferAttribute(boundaryEdges(o.geometry), 3));
     const line = new THREE.LineSegments(g, lotEdgeMat);
     line.name = '_vien-lo';
+    line.renderOrder = 1; // sau mặt đất trong suốt (chế độ Ngầm), trước nét các tuyến ngầm
     line.userData.xemOwned = true;
     line.raycast = () => {};
     line.matrixAutoUpdate = false;
@@ -381,11 +383,22 @@ function apDungLop() {
     xem.tiles['tat-ca'].forEachLoadedModel(sc => apDungNha(sc, w.nha));
   }
   if (lopNhan) { lopNhan.hien(w.nhan); nhanKhoa = null; if (!w.nhan) nhanHienCuoi = []; }
+  if (afterDone) for (const l of lopThem) for (const { ma } of l.tile) { // lớp thêm từ trang quản lý: tải sau khung hình đầu, tắt thì gỡ hẳn khỏi bộ nhớ
+    if (w[l.ma] === true) { if (!xem.tiles[ma] && layerOk(ma)) xem.tiles[ma] = makeTiles(ma); } else if (xem.tiles[ma]) { kho.go(ma); stage.sun.shadow.needsUpdate = true; }
+  }
+}
+// Lớp thêm (server/quan-tri): công bố ở trang quản lý là có mặt trong "Lớp hiển thị", không phải sửa trang này. meta.kho.them: [{ ma, ten, mau, tile, batSan, … }]
+let lopThem = [];
+function nhanLopThem() {
+  lopThem = meta.kho?.them ?? [];
+  for (const l of lopThem) { lopYeuCau[l.ma] = l.batSan; for (const t of l.tile) TEN_LOP[t.ma] = l.ten; }
+  if (lopThem.length) cauNoi.set({ lopThem, lopBat: { ...lopYeuCau } });
 }
 cauNoi.dangKyLenh({
   batLop(ten, bat) {
     if (!Object.hasOwn(lopYeuCau, ten)) return;
     lopYeuCau[ten] = !!bat;
+    if (!bat && cauNoi.get().doiTuongChon?.cls === 'lop-them' && cauNoi.get().doiTuongChon.lop === ten) boChonDoiTuong();
     apDungLop();
     cauNoi.set({ lopBat: { ...lopYeuCau } });
   },
@@ -431,13 +444,14 @@ function afterFirstFrame() {
   afterDone = true;
   if (!xem.error) $('status').hidden = true;
   baoCanhDaHien();
-  if (!xem.tiles.lo && layerOk('lo')) { xem.tiles.lo = makeTiles('lo'); apDungLop(); }
+  if (!xem.tiles.lo && layerOk('lo')) xem.tiles.lo = makeTiles('lo');
+  apDungLop();
 }
 
 // ---------------- lớp phụ không có trong bản dựng, hoặc gốc lớp hỏng ----------------
 // lo, mat-phang không thuộc tat-ca: thiếu thì trang vẫn chạy, chỉ tắt viền + chọn lô (lo) hoặc nền Sơ đồ (mat-phang).
 const TEN_LOP = { lo: 'lô đất', 'mat-phang': 'mặt phẳng (nền Sơ đồ)' };
-const tenLop = l => TEN_LOP[l] ?? `hạ tầng ${l}`;
+const tenLop = l => TEN_LOP[l] ?? `hạ tầng ${l}`; // lớp thêm: nhanLopThem điền tên
 const hauQua = l => (l === 'lo' ? 'tắt viền và chọn lô' : l === 'mat-phang' ? 'tắt nền Sơ đồ' : 'không hiện lớp này');
 xem.degraded = [];
 const layerOk = lop => !!meta?.layers?.[lop] && !xem.degraded.includes(lop);
@@ -673,6 +687,7 @@ cauNoi.dangKyLenh({
 // ---------------- bấm chọn: nhà / công trình (tat-ca) trước, rồi lô → bảng Thông tin lô (màn Đất đai) ----------------
 function clearHilite() {
   boNhanSau();
+  kho?.toSang(null);
   if (!hilite) return;
   stage.scene.remove(hilite);
   hilite.traverse(o => o.geometry?.dispose());
@@ -1056,6 +1071,22 @@ function boChonDoiTuong() {
   clearHilite();
   cauNoi.set({ doiTuongChon: null });
 }
+/** Bấm vào vật của một lớp thêm: tô sáng, thẻ bên phải đọc thuộc tính từ máy chủ lớp. */
+function chonLopThem({ lop, khoa, hang, diem }) {
+  clearHilite();
+  xem.picked = { cls: 'lop-them', row: hang };
+  kho.toSang(lop, khoa);
+  cauNoi.set({ loChon: null, doiTuongChon: { cls: 'lop-them', lop, khoa, row: hang, xy: [diem.x, -diem.z] } });
+}
+cauNoi.dangKyLenh({
+  /** → { lop: tên lớp, mau, ten, dong: [[cột, giá trị], …] } | null */
+  async xemLopThem(ma, khoa) {
+    const l = lopThem.find(x => x.ma === ma), d = l && await kho.xem(ma, khoa);
+    if (!d) return null;
+    const { khoa: k, hinh, ...tt } = d;
+    return { lop: l.ten, mau: l.mau, ten: String(tt[l.cotTen] ?? k), dong: Object.entries(tt).filter(([c, v]) => c !== l.cotTen && v != null).map(([c, v]) => [c, typeof v === 'number' ? v.toLocaleString('vi-VN', { maximumFractionDigits: 3 }) : String(v)]) };
+  },
+});
 function pick(clientX, clientY) {
   if (!taiSanXong) { napTaiSan().then(() => pick(clientX, clientY)); return; } // danh mục chưa về: chờ rồi mới chọn
   const ray = stage._ray(clientX, clientY);
@@ -1080,6 +1111,8 @@ function pick(clientX, clientY) {
   if (n && !chiLo && cauHinhCanh(cauNoi.get().cheDoNhin).hienNgam) { chonHaTang(n.hit, n.f, n.lop); return; }
   // thiết bị nổi (lớp thiet-bi trong tat-ca): mọi chế độ; cột đèn, cây, kênh / hồ, công trình lớn của lô có hồ sơ tài sản
   const diem = h1?.object.userData.tamGoc?.[h1.instanceId] ?? xyCua(h1);
+  const them = !chiLo && lopThem.length ? chonTai(kho, ray) : null;
+  if (them && (!h1 || them.xa <= h1.distance + 0.5)) { chonLopThem(them); return; }
   const viec = viecChon({ f1, h1: h1 ? { vatLieu: h1.object.material?.name, diem } : null, kho: khoTaiSan, chiChonLo: chiLo });
   if (viec.kieu === 'ha-tang') { chonHaTang(h1, f1, 'tat-ca'); return; }
   // thiết bị quy hoạch (qh-thiet-bi) nạp ở mọi chế độ khi bật Quy hoạch: chọn được nếu không bị nhà / công trình che
@@ -1297,9 +1330,11 @@ xem.nhan = { ds: () => lopNhan?.soHien() ?? 0, tat: () => !lopHieuLuc().nhan };
 // cảnh) thì tải ngay. Bản dựng cũ không có / hỏng → im lặng, taiSan giữ null, bấm cảnh như cũ.
 let dangNapTaiSan = null, taiSanXong = false;
 function napTaiSan() {
-  return (dangNapTaiSan ??= getJson(`${base}/tai-san/danh-muc.json`).then(dm => {
+  // `de`: các đối tượng đã sửa trong kho lớp, đè lên hồ sơ của bản dựng
+  return (dangNapTaiSan ??= Promise.all([getJson(`${base}/tai-san/danh-muc.json`), kho.nguon.thayDoi()]).then(([dm, de]) => {
     if (!dm || typeof dm !== 'object' || !Array.isArray(dm.taiSan)) return;
-    khoTaiSan = taoKhoTaiSan(dm, { layChiTiet: b => getJson(`${base}/tai-san/chi-tiet-${encodeURIComponent(b)}.json`) });
+    const layChiTiet = async b => { const o = await getJson(`${base}/tai-san/chi-tiet-${encodeURIComponent(b)}.json`); for (const k of Object.keys(de)) if (Object.hasOwn(o, k)) o[k] = apChiTiet(o[k], de[k]); return o; };
+    khoTaiSan = taoKhoTaiSan({ ...dm, taiSan: apDanhMuc(dm.taiSan, de) }, { layChiTiet });
     xem.taiSan = khoTaiSan;
     cauNoi.set({ taiSan: { homNay: khoTaiSan.homNay, soMuc: khoTaiSan.ds.length } });
   }).catch(() => {}).finally(() => { taiSanXong = true; }));
@@ -1369,6 +1404,7 @@ async function load() {
   xem.kho = kho;
   xem.tiles = kho.tiles;
   xem.rev = meta.rev;
+  nhanLopThem();
   xem.canhNhanh = kho.nguon.toiUu;
   kho.nguon.goi.nap('cong-trinh');
 
@@ -1394,7 +1430,8 @@ async function load() {
   imagery = createImagery(stage);
   imagery.onError = () => onNenError();
   xem.imagery = imagery;
-  lotEdgeMat = new THREE.LineBasicMaterial({ color: EDGE_SODO });
+  // Không ghi chiều sâu: nhìn từ vài km, bộ đệm chiều sâu chỉ phân biệt được khoảng 4 m nên viền lô sẽ xén nét các tuyến ngầm thành đứt đoạn.
+  lotEdgeMat = new THREE.LineBasicMaterial({ color: EDGE_SODO, depthWrite: false });
   hiFillMat = new THREE.MeshBasicMaterial({ color: HILITE, transparent: true, opacity: 0.22, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8, side: THREE.DoubleSide });
   hiLineMat = new THREE.LineBasicMaterial({ color: HILITE, depthTest: false, depthWrite: false, transparent: true });
   hiNgamMat = new THREE.MeshBasicMaterial({ color: HILITE, transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8, side: THREE.DoubleSide });

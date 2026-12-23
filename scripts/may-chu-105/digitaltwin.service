@@ -1,0 +1,24 @@
+# Trang cong khai bansaoso.c2tech.vn (chi doc). Node 24 vi kho lop dung node:sqlite.
+[Unit]
+Description=Digital Twin KCN Amata Song Khoai (bansaoso.c2tech.vn)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/digitaltwin
+Environment=PORT=8140
+Environment=HOST=127.0.0.1
+Environment=TWIN_DATA=/opt/digitaltwin/data
+ExecStart=/opt/node24/bin/node --no-warnings /opt/digitaltwin/server/index.mjs
+Restart=on-failure
+RestartSec=3
+User=www-data
+Group=www-data
+MemoryMax=256M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/opt/digitaltwin
+
+[Install]
+WantedBy=multi-user.target

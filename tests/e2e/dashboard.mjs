@@ -358,16 +358,19 @@ try {
       return { k, net, ong };
     }));
     check(netXa.length >= 7 && netXa.every(x => x.net === 1 && x.ong === 0), `toàn cảnh: ${netXa.length} lớp ngầm đều ở mức nhìn xa (${netXa.filter(x => x.net !== 1 || x.ong).map(x => `${x.k} ${x.net}/${x.ong}`).join(', ') || 'mỗi lớp một nét, không ống'})`);
-    await page.evaluate(() => window.xem.stage.flyTo({ x: -300, y: 0, dist: 600, pitch: 55, ms: 10 }));
-    await settle(page, 8); await idle(page); await settle(page, 8);
-    const conNet = await page.evaluate(() => { let n = 0; for (const [k, t] of Object.entries(window.xem.tiles)) if (t && /^(ngam|qh)-/.test(k)) t.group.traverseVisible(o => { if (o.userData.netXa) n++; }); return n; });
-    check(conNet === 0, `lại gần: không còn nét nhìn xa (${conNet})`);
-    const tgLop = await page.evaluate(() => Object.fromEntries(Object.entries(window.xem.tiles).filter(([k]) => /^ngam-/.test(k)).map(([k, t]) => {
+    const tgLop = () => page.evaluate(() => Object.fromEntries(Object.entries(window.xem.tiles).filter(([k]) => /^ngam-/.test(k)).map(([k, t]) => {
       let n = 0; t.forEachLoadedModel(sc => { if (sc.parent) sc.traverse(o => { if (o.isMesh && o.visible) n += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); }); });
       return [k, Math.round(n)];
     })));
-    const tamGiacNgam = Object.values(tgLop).reduce((a, b) => a + b, 0);
-    check(Object.keys(tgLop).length === 7 && Object.values(tgLop).every(n => n > 100) && tamGiacNgam > 10_000 && tamGiacNgam < 150_000, `lại gần: mỗi lớp ngầm có ống thật, chỉ những ô trong tầm nhìn: ${tamGiacNgam} tam giác (cả khu: 231.930; mỗi lớp > 100: ${Object.entries(tgLop).map(([k, n]) => k.slice(5) + ' ' + n).join(', ')})`);
+    const toi = async (x, y) => { await page.evaluate(([x, y]) => window.xem.stage.flyTo({ x, y, dist: 600, pitch: 55, ms: 10 }), [x, y]); await settle(page, 8); await idle(page); await settle(page, 8); };
+    await toi(-1650, -650); // nút giao có đủ 7 mạng đã làm
+    const taiNut = await tgLop();
+    check(Object.keys(taiNut).length === 7 && Object.values(taiNut).every(n => n > 100), `nút giao: mỗi lớp ngầm có ống thật (${Object.entries(taiNut).map(([k, n]) => `${k.slice(5)} ${n}`).join(', ')})`);
+    await toi(-300, 0);
+    const conNet = await page.evaluate(() => { let n = 0; for (const [k, t] of Object.entries(window.xem.tiles)) if (t && /^(ngam|qh)-/.test(k)) t.group.traverseVisible(o => { if (o.userData.netXa) n++; }); return n; });
+    check(conNet === 0, `lại gần: không còn nét nhìn xa (${conNet})`);
+    const tamGiacNgam = Object.values(await tgLop()).reduce((a, b) => a + b, 0);
+    check(tamGiacNgam > 0 && tamGiacNgam < 150_000, `lại gần: chỉ hiện những ô trong tầm nhìn: ${tamGiacNgam} tam giác (cả khu: 231.930)`);
     check(await page.evaluate(() => window.xem.stage.sun.castShadow === false), 'Ngầm: đổ bóng tắt (sun.castShadow === false)');
     const matNgam = await matDat();
     const sai = matNgam.filter(m => { const g = base3d.find(b => b.uuid === m.uuid); return g && Math.abs(m.opacity - g.opacity * 0.25) > 1e-6; });

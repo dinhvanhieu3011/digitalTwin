@@ -1,0 +1,19 @@
+# Sao luu kho lop va tai khoan trang quan ly vao /var/backups/digitaltwin, giu 14 ban. Goi boi digitaltwin-sao-luu.timer.
+[Unit]
+Description=Digital Twin: sao luu kho lop 3D
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/digitaltwin
+ExecStart=/opt/node24/bin/node --no-warnings /opt/digitaltwin/server/kho/lenh.mjs sao-luu /var/backups/digitaltwin --giu 14 --data /opt/digitaltwin/data
+User=digitaltwin-qt
+Group=www-data
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=512M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/backups/digitaltwin /opt/digitaltwin/data/kho

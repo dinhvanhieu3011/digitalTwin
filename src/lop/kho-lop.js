@@ -6,9 +6,10 @@ import { LRUCache, DEFAULT_LRU_CACHE } from '3d-tiles-renderer/core';
 import { TilesRenderer } from '3d-tiles-renderer/three';
 import { GLTFExtensionsPlugin } from '3d-tiles-renderer/three/plugins';
 import { makeEllipsoidProjection } from '../saban/proj.js';
-import { sceneFromGoc, heightOf, placeGroup } from '../xem/frame.js';
+import { enuToEcefMatrix, sceneFromGoc, heightOf, placeGroup } from '../xem/frame.js';
 import { moNguon } from './nguon.js';
-import { thayNetXa, boNetXa } from './net-xa.js';
+import { thayNetXa, boNetXa, chinhMatPhu } from './net-xa.js';
+import { chonTai, ToSang } from './chon.js';
 
 const TRAN_DEM_BYTE = 0.7 * 2 ** 30; // bộ nhớ đệm chung các lớp (ngoài `lo`)
 
@@ -21,7 +22,7 @@ export class KhoLop {
     this.tiles = {};
     this.maTran = sceneFromGoc(nguon.meta.goc, heightOf(nguon.meta.caoDo));
     this._chieu = makeEllipsoidProjection(nguon.meta.goc.lat, nguon.meta.goc.lon);
-    this._danhMuc = null;
+    this._danhMuc = { lop: nguon.meta.kho?.them ?? [] }; // đủ dùng cho các lớp thêm; moKhoLop() nạp danh mục đầy đủ
   }
 
   /**
@@ -68,14 +69,23 @@ export class KhoLop {
   /** Tra đối tượng, xem nguon.js. */
   tim(ma, dieuKien) { return this.nguon.tim(ma, dieuKien); }
   xem(ma, khoa) { return this.nguon.xem(ma, khoa); }
+  /** Đối tượng tại điểm (x, y) trên màn hình, đơn vị −1…1 như three.js → { lop, khoa, hang, diem } | null. Chỉ các lớp trong kho; nhìn từ xa thì chưa có vật để chọn. */
+  chonTai(x, y) { const tia = new THREE.Raycaster(); tia.setFromCamera(new THREE.Vector2(x, y), this.camera); return chonTai(this, tia); }
+  /** Tô sáng một đối tượng; bỏ trống `khoa` để thôi. `hinh`: trường `hinh` của kho.xem(), có thì nhìn từ xa cũng thấy. */
+  toSang(ma, khoa = null, hinh = null) { (this._toSang ??= new ToSang(this)).dat(ma, khoa, hinh); return this; }
   /** Kinh độ, vĩ độ (độ), độ cao so với mặt đất của cảnh (m) → vị trí trong cảnh. */
-  viTri(lon, lat, cao = 0) { const [x, y] = this._chieu.toXY(lon, lat); return new THREE.Vector3(x, cao, -y); }
+  viTri(lon, lat, cao = 0) {
+    // dự án cỡ thành phố: mặt đất cong, đặt đúng theo ellipsoid; khu nhỏ: cảnh là mặt phẳng chung với các lớp nền
+    if (this.nguon.meta.kho && !this.nguon.meta.kho.phang) return new THREE.Vector3().setFromMatrixPosition(enuToEcefMatrix(lon, lat, heightOf(this.nguon.meta.caoDo) + cao)).applyMatrix4(this.maTran);
+    const [x, y] = this._chieu.toXY(lon, lat);
+    return new THREE.Vector3(x, cao, -y);
+  }
   /** Tâm và bán kính cả khu, để đặt camera ban đầu. */
   khu() {
     const v = this.nguon.meta.vung, a = this.viTri(v.tay, v.nam), b = this.viTri(v.dong, v.bac);
     return { tam: a.clone().add(b).multiplyScalar(0.5), banKinh: a.distanceTo(b) / 2 };
   }
-  huy() { for (const ten of Object.keys(this.tiles)) this.go(ten); }
+  huy() { this._toSang?.dat(null, null); for (const ten of Object.keys(this.tiles)) this.go(ten); }
 
   // ---------------- dùng bên trong ----------------
   _tile(ma, quyHoach) {
@@ -91,16 +101,16 @@ export class KhoLop {
   }
   /** Bộ nạp của một lớp tile, đã đặt đúng chỗ trong cảnh, chưa thêm vào cảnh. */
   tao(ten, { metadata = true } = {}) {
-    const t = new TilesRenderer(`${this.nguon.goc}/${ten}/tileset.json`);
+    const t = new TilesRenderer(this.nguon.diaChi(ten));
     // Một ô công trình có thể rộng hơn cả màn hình khi đến gần. Three.js
     // kiểm tra thêm từng mesh trong ô cho cả lượt vẽ màu và lượt vẽ bóng.
     t.autoDisableRendererCulling = false;
-    t.registerPlugin({ name: 'LOP_TAI', fetchData: (url, opts) => this._tai(url, opts) });
+    t.registerPlugin({ name: 'LOP_TAI', fetchData: (url, opts) => this._tai(ten, url, opts) });
     // autoDispose: false — không có DRACO/KTX2 (bản 0.5.4 gọi dispose() trên loader null khi gỡ plugin)
     t.registerPlugin(new GLTFExtensionsPlugin({ meshoptDecoder: MeshoptDecoder, metadata, rtc: false, autoDispose: false }));
     t.errorTarget = 1;
-    // Lớp ngầm khi lại gần: chỉ tải các ô trong tầm nhìn. Mặc định bộ nạp lấy mọi ô con của ô gốc, tức là cả khu.
-    if (/^(ngam|qh)-/.test(ten)) t.loadSiblings = t.loadAncestors = false;
+    // Lớp có mức nhìn xa, khi lại gần: chỉ tải các ô trong tầm nhìn. Mặc định bộ nạp lấy mọi ô con của ô gốc, tức là cả khu.
+    if (this.nguon.trongKho(ten) || /^(ngam|qh)-/.test(ten)) t.loadSiblings = t.loadAncestors = false;
     // Bộ nhớ đệm LRU: mặc định MỘT cái dùng chung mọi lớp, trần 0,4 GB; v43 (17 công trình lấp lô) dùng ~445 MB → vượt, lớp `lo` (nạp cuối)
     // bị từ chối ("stats.refused") → mất viền + chọn lô, không báo lỗi. Nên: các lớp khác dùng bộ nhớ chung nâng lên 0,7 GB (đang dùng ~445 MB
     // của 0,7 GB); riêng `lo` (~0,3 MB) có bộ nhớ đệm RIÊNG nên không bao giờ bị lớp khác chiếm chỗ.
@@ -114,19 +124,21 @@ export class KhoLop {
     t.group.name = `_3dtiles-${ten}`;
     t.addEventListener('load-model', ({ scene }) => {
       thayNetXa(scene, { quyHoach: ten.startsWith('qh-') });
+      chinhMatPhu(scene, this.renderer);
+      this._toSang?.them(ten, scene);
       queueMicrotask(() => this._bienDich(scene)); // sau khi trang gắn xong vật liệu của mình (cùng sự kiện này)
     });
     t.addEventListener('dispose-model', ({ scene }) => boNetXa(scene));
     return t;
   }
-  /** Tệp của bộ nạp: lấy từ gói nếu có, không thì tải rời. Lỗi HTTP ném Error không kèm đường dẫn. */
-  async _tai(url, opts) {
-    const p = new URL(url, location.href).pathname, goc = new URL(`${this.nguon.goc}/`, location.href).pathname;
+  /** Tệp mà bộ nạp của lớp tile `lop` hỏi: lấy từ gói nếu có, không thì tải rời. Lỗi HTTP ném Error không kèm đường dẫn. */
+  async _tai(lop, url, opts) {
+    const cuaKho = this.nguon.trongKho(lop), p = new URL(url, location.href).pathname, goc = new URL(`${cuaKho ? this.nguon.day : this.nguon.goc}/`, location.href).pathname;
     const ten = p.startsWith(goc) ? decodeURIComponent(p.slice(goc.length)) : null;
     await this._truocKhiTai?.(ten);
-    const data = ten && await this.nguon.goi.lay(ten, opts?.signal);
+    const data = ten && await this.nguon.goi.lay(ten, opts?.signal, cuaKho ? lop : undefined);
     if (data) return new Response(data, ten.endsWith('.json') ? { headers: { 'Content-Type': 'application/json' } } : undefined);
-    const r = await fetch(url, { ...opts, credentials: 'omit' });
+    const r = await this.nguon.tai(url, { ...opts, credentials: 'omit' });
     if (!r.ok) throw new Error(`tile: máy chủ trả ${r.status}`);
     return r;
   }

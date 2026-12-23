@@ -11,7 +11,8 @@ const MAC_DINH = () => ({
   loChon: null, // { ma, hang } — hang: hàng thuộc tính của tile lô
   hienTrangLo: null, // { <mã lô>: 'da-san-lap' | 'chua-gpmb' } từ <bản>/hien-trang-lo.json; null khi bản dựng cũ không có
   lopLo: true,  // false khi khoá xem không có quyền lớp lô
-  lopBat: { lo: true, nha: true, nhan: true },
+  lopBat: { lo: true, nha: true, nhan: true }, // thêm mã của từng lớp thêm
+  lopThem: [],  // lớp đưa lên từ trang quản lý: [{ ma, ten, mau }]
   ten: '',
   phu: '',
   thongBao: null,
@@ -52,6 +53,7 @@ export function taoCauNoi(init = {}) {
     batQuyHoach: goi('batQuyHoach'),
     chonDoiTuong: goi('chonDoiTuong'),
     chiTietTaiSan: goi('chiTietTaiSan', Promise.resolve(null)),
+    xemLopThem: goi('xemLopThem', Promise.resolve(null)),
     danhMucTaiSan: goi('danhMucTaiSan', null),
     bayToiTaiSan: goi('bayToiTaiSan', Promise.resolve(false)),
     chonTaiSan: goi('chonTaiSan'),

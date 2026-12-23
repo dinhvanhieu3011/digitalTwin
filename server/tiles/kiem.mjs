@@ -1,4 +1,4 @@
-// Kiểm tile bằng 3d-tiles-validator (spec 5.2 bước 8). Chạy trong TIẾN TRÌNH RIÊNG: `node server/tiles/kiem.mjs <thư mục>` → in
+// Kiểm tile bằng 3d-tiles-validator (spec 5.2 bước 8). Chạy trong TIẾN TRÌNH RIÊNG: `node server/tiles/kiem.mjs <thư mục>…` → in
 // một dòng JSON { errors: string[], warnings: string[] } ra stdout.
 // Vì sao tách tiến trình: validator kéo sharp 0.32 (libvips riêng) trong khi @gltf-transform/functions 4.x kéo sharp 0.35; nạp cả
 // hai trong một tiến trình thì hoặc libvips in hàng loạt "GLib-GObject-CRITICAL" ra stderr (0.35 trước), hoặc sharp 0.35 không nạp
@@ -8,8 +8,9 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
-/** Mọi `tileset.json` dưới `dir` (đường dẫn tương đối, '/' , sắp xếp). */
+/** Mọi `tileset.json` dưới `dir` (đường dẫn tương đối, '/' , sắp xếp). `dir` là một tệp mục lục (kho đối tượng đặt tên theo mã băm) → chỉ tệp đó. */
 async function findTilesets(dir) {
+  if ((await fs.stat(dir)).isFile()) return [''];
   const all = await fs.readdir(dir, { recursive: true });
   return all.map(f => f.split(path.sep).join('/')).filter(f => f === 'tileset.json' || f.endsWith('/tileset.json')).sort();
 }
@@ -52,10 +53,10 @@ export async function validateDir(dir) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const dir = process.argv[2];
-  if (!dir) { process.stderr.write('dùng: node server/tiles/kiem.mjs <thư mục>\n'); process.exit(2); }
-  validateDir(dir).then(
-    r => process.stdout.write(JSON.stringify(r) + '\n'),
+  const ds = process.argv.slice(2), gop = { errors: [], warnings: [] };
+  if (!ds.length) { process.stderr.write('dùng: node server/tiles/kiem.mjs <thư mục | tệp mục lục>…\n'); process.exit(2); }
+  (async () => { for (const d of ds) { const r = await validateDir(d); gop.errors.push(...r.errors); gop.warnings.push(...r.warnings); } })().then(
+    () => process.stdout.write(JSON.stringify(gop) + '\n'),
     e => { process.stderr.write(String(e?.stack ?? e) + '\n'); process.exitCode = 1; },
   );
 }

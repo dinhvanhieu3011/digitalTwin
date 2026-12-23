@@ -16,7 +16,35 @@ const NGAY_RE = /^\d{2}\/\d{2}\/\d{4}$/; // dòng lịch sử bảo trì của n
  * Bản dựng chưa có hồ sơ tài sản (chiTietTaiSan → null): thẻ dựng từ hàng thuộc tính của tile, nút BIM tắt.
  * Đối tượng ngầm (tuyến; điểm chìm dưới mặt đất — laNgam) khi chưa ở chế độ Ngầm: thêm nút "Xem dưới đất".
  */
-export default function TheTaiSan({ cauNoi, doiTuongChon, cheDoNhin = '3d', kieu = 'noi', style }) {
+export default function TheTaiSan(props) {
+  return props.doiTuongChon?.cls === 'lop-them' ? <TheLopThem {...props} /> : <The {...props} />;
+}
+
+/** Thẻ của một vật thuộc lớp thêm từ trang quản lý: mọi cột của tệp gốc, đúng tên người dùng đặt. */
+function TheLopThem({ cauNoi, doiTuongChon: { lop, khoa, row }, kieu = 'noi', style }) {
+  const [kq, setKq] = useState(null), k = `${lop}/${khoa}`, d = kq?.k === k ? kq.d : null;
+  useEffect(() => {
+    let huy = false;
+    cauNoi.lenh.xemLopThem(lop, khoa).then((x) => { if (!huy) setKq({ k, d: x }); }, () => { if (!huy) setKq({ k, d: null }); });
+    return () => { huy = true; };
+  }, [cauNoi, lop, khoa, k]);
+  return (
+    <Panel style={style} className={`db-ts db-ts--${kieu === 'panel' ? 'panel' : 'noi'}`} tieuDe="Thông tin đối tượng">
+      <div className="db-ts__dau">
+        <span className="db-ts__cham" style={{ background: d?.mau ?? '#8E949C' }} />
+        <span className="db-ts__chu"><span className="db-ts__ten">{d?.ten ?? row?.ten ?? khoa}</span>{d ? <span className="db-ts__phu">{d.lop}</span> : null}</span>
+        <button type="button" className="db-ts__dong" aria-label="Đóng thông tin đối tượng" title="Bỏ chọn" onClick={() => cauNoi.lenh.chonDoiTuong(null)}>✕</button>
+      </div>
+      {kq?.k !== k ? <div className="db-ts__tai">Đang tải…</div> : d ? (
+        <div className="db-ts__than"><div className="db-ts__nhom">{d.dong.map(([nhan, gia]) => (
+          <div className="db-li__d" key={nhan}><span className="db-li__nhan">{nhan}</span><span className="db-li__gt db-ts__gt">{gia}</span></div>
+        ))}</div></div>
+      ) : <div className="db-ts__tai">Chưa đọc được thông tin.</div>}
+    </Panel>
+  );
+}
+
+function The({ cauNoi, doiTuongChon, cheDoNhin = '3d', kieu = 'noi', style }) {
   const k = khoaCua(doiTuongChon);
   const hien = !!k || doiTuongChon?.cls === 'ha_tang';
   const xy = doiTuongChon?.xy;

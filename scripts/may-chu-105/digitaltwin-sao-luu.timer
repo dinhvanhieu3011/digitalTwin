@@ -1,0 +1,10 @@
+# 02:15 sang gio Viet Nam (19:15 UTC)
+[Unit]
+Description=Digital Twin: sao luu kho lop 3D hang dem
+
+[Timer]
+OnCalendar=*-*-* 19:15:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
